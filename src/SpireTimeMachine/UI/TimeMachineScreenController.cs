@@ -565,8 +565,8 @@ public sealed partial class TimeMachineScreenController
             IsIncompatible = isIncompatible
         });
 
-        // Plan C decluttered left catalog row: pure entity name + group (+ optional multi-version hint)
-        // on the left, clean current-active status pill on the right. Five-tier impact badges now live
+        // Plan C decluttered left catalog row: pure entity name + group on the left,
+        // clean current-active status pill on the right. Five-tier impact badges now live
         // unambiguously alongside each specific `vA -> vB` transition in the right stage's patch timeline.
         var rowBox = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         rowBox.AddThemeConstantOverride("separation", 10);
@@ -591,17 +591,6 @@ public sealed partial class TimeMachineScreenController
         groupLbl.VerticalAlignment = VerticalAlignment.Center;
         groupLbl.MouseFilter = Control.MouseFilterEnum.Ignore;
         leftLine.AddChild(groupLbl);
-
-        if (timeline.Snapshots.Count > 1)
-        {
-            string multiHint = lang == "eng"
-                ? $"· {timeline.Snapshots.Count} versions"
-                : $"· {timeline.Snapshots.Count}个版本";
-            var multiLbl = CreateLabel(multiHint, 12, MutedCream);
-            multiLbl.VerticalAlignment = VerticalAlignment.Center;
-            multiLbl.MouseFilter = Control.MouseFilterEnum.Ignore;
-            leftLine.AddChild(multiLbl);
-        }
 
         if (isIncompatible)
         {
