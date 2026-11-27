@@ -153,7 +153,7 @@
       "tier": "DataOnly",
       "directions": ["PlayerBuff"],
       "summary": {
-        "zhs": "移除[消耗]词条（回调后恢复消耗）",
+        "zhs": "移除「消耗」词条（回调后恢复消耗）",
         "eng": "Removed Exhaust keyword"
       },
       "rollbackTo": {
@@ -210,7 +210,7 @@
       "tier": "FullRework",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "重做：获得 15(16) 格挡+每点力量额外 5(8) 格挡 → 获得 15(20) 格挡+手牌攻击牌耗能减 1",
+        "zhs": "重做：获得 15(16) 格挡，每点力量额外获得 5(8) 格挡 → 获得 15(20) 格挡，手牌中攻击牌耗能减 1",
         "eng": "Reworked: 15(16) Block + 5(8) per Strength → 15(20) Block + Attacks in Hand cost 1 less until played"
       },
       "rollbackTo": {
@@ -233,8 +233,8 @@
       "tier": "FullRework",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "重做：1 费自选目标 9(11) 伤+本回合每弃牌 +4(5) 伤 → 3 费奇巧对生命最低敌人 19(23) 伤",
-        "eng": "Reworked: 1-cost targeted 9(11) dmg + 4(5) per discard → 3-cost Sly 19(23) dmg to lowest-HP enemy"
+        "zhs": "重做：1 费，自选目标造成 9(11) 伤，本回合每弃 1 张牌 +4(5) 伤 → 3 费、奇巧，对生命最低敌人造成 19(23) 伤",
+        "eng": "Reworked: 1-cost, targeted 9(11) dmg + 4(5) per discard → 3-cost, Sly, 19(23) dmg to lowest-HP enemy"
       },
       "rollbackTo": {
         "handlerId": "CARD.MEMENTO_MORI@0.111.1",
@@ -298,8 +298,8 @@
       "tier": "FullRework",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "招式重做：回合2「辐射」11(A9:13)伤+11(13)格挡→「刺击」15(A9:17)伤；回合4「脉动」移除 20(A8:22)格挡改为施加 1 层易伤",
-        "eng": "Move rework: Turn 2 Radiate 11(A9:13) dmg + 11(13) Block → Jab 15(A9:17) dmg; Turn 4 Pulsate 20(A8:22) Block → 1 Vulnerable"
+        "zhs": "招式重做：回合 2「辐射」11(A9:13) 伤并获得 11(13) 格挡 →「刺击」15(A9:17) 伤；回合 4「脉动」移除 20(A8:22) 格挡，改为施加 1 层易伤",
+        "eng": "Move rework: Turn 2 Radiate (11(A9:13) dmg + 11(13) Block) → Jab (15(A9:17) dmg); Turn 4 Pulsate: 20(A8:22) Block → 1 Vulnerable"
       },
       "rollbackTo": {
         "handlerId": "MONSTER.INFESTED_PRISM@0.111.1",

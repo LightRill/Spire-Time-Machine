@@ -415,7 +415,7 @@
       "tier": "DataOnly",
       "directions": ["PlayerNerf"],
       "summary": {
-        "zhs": "新增[消耗]词条（回调后不再消耗）",
+        "zhs": "新增「消耗」词条（回调后不再消耗）",
         "eng": "Now Exhausts (rollback removes Exhaust)"
       },
       "rollbackTo": {
@@ -563,7 +563,7 @@
       "tier": "BehaviorPatch",
       "directions": ["MixedLeansBuff"],
       "summary": {
-        "zhs": "重做：28(36) 群伤+永久失 3 集中 → 24(30) 群伤+仅本回合失 3 集中",
+        "zhs": "重做：28(36) 群伤，永久失去 3 点集中 → 24(30) 群伤，仅本回合失去 3 点集中",
         "eng": "Reworked: 28(36) AOE + permanent -3 Focus → 24(30) AOE + temporary -3 Focus this turn"
       },
       "rollbackTo": {
@@ -966,7 +966,7 @@
       "tier": "DataOnly",
       "directions": ["PlayerBuff"],
       "summary": {
-        "zhs": "移除[消耗]词条（回调后恢复消耗）",
+        "zhs": "移除「消耗」词条（回调后恢复消耗）",
         "eng": "Removed Exhaust keyword"
       },
       "rollbackTo": {
@@ -1306,7 +1306,7 @@
       "tier": "DataOnly",
       "directions": ["PlayerBuff"],
       "summary": {
-        "zhs": "移除[消耗]词条（回调后恢复消耗）",
+        "zhs": "移除「消耗」词条（回调后恢复消耗）",
         "eng": "Removed Exhaust keyword"
       },
       "rollbackTo": {
@@ -1393,7 +1393,7 @@
       "tier": "DataOnly",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "升级效果由「费用 1→0（仍消耗）」改为「移除[消耗]（仍 1 费）」",
+        "zhs": "升级效果由「费用 1→0（保留消耗）」改为「移除消耗（维持 1 费）」",
         "eng": "Upgrade changed from Cost 1→0 (keeps Exhaust) to removing Exhaust (stays 1 cost)"
       },
       "rollbackTo": {
@@ -1419,8 +1419,8 @@
       "tier": "DataOnly",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "未升级由「每种充能球 +2 集中+消耗（升级去消耗）」改为「每种 +1 集中无消耗（升级变 +2）」",
-        "eng": "Unupgraded changed from +2 Focus per unique Orb + Exhaust (upgrade removes Exhaust) to +1 Focus no Exhaust (upgrade +2)"
+        "zhs": "未升级由「每种充能球 +2 集中，消耗（升级移除消耗）」改为「每种充能球 +1 集中，不消耗（升级变为 +2）」",
+        "eng": "Unupgraded changed from \"+2 Focus per unique Orb, Exhaust (upgrade removes Exhaust)\" to \"+1 Focus, no Exhaust (upgrade +2)\""
       },
       "rollbackTo": {
         "card": {
@@ -1439,7 +1439,7 @@
       "tier": "DataOnly",
       "directions": ["MixedLeansBuff"],
       "summary": {
-        "zhs": "升级效果由「获得[固有]」改为「费用 1→0」",
+        "zhs": "升级效果由「获得固有」改为「费用 1→0」",
         "eng": "Upgrade changed from gaining Innate to Cost 1→0"
       },
       "rollbackTo": {
@@ -1483,8 +1483,8 @@
       "tier": "FullRework",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "重做：消耗所有手牌（≥9 张得 1 层无实体，不消耗）→ 消耗自身并打出消耗堆所有虚无牌",
-        "eng": "Reworked: Exhaust Hand (≥9 cards grants 1 Intangible, no Exhaust) → Exhaust & play all Ethereal cards in Exhaust Pile"
+        "zhs": "重做：消耗所有手牌（≥9 张时获得 1 层无实体，自身不消耗） → 消耗自身，打出消耗堆中所有虚无牌",
+        "eng": "Reworked: Exhaust Hand (≥9 cards grants 1 Intangible; self does not Exhaust) → Exhaust & play all Ethereal cards in Exhaust Pile"
       },
       "rollbackTo": {
         "handlerId": "CARD.EIDOLON@0.107.1",
@@ -1509,8 +1509,8 @@
       "tier": "FullRework",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "重做：2(1) 费按手牌攻击牌数产费（本回合禁再产费）→ 3 费 15(16) 格挡+力量倍率格挡",
-        "eng": "Reworked: 2(1)-cost Energy per Attack in Hand (no further Energy gain) → 3-cost 15(16) Block + 5(8) per Strength"
+        "zhs": "重做：2(1) 费，按手牌攻击牌数产费（本回合不可再产费） → 3 费，获得 15(16) 格挡，每点力量额外获得 5(8) 格挡",
+        "eng": "Reworked: 2(1)-cost, Energy per Attack in Hand (no further Energy gain) → 3-cost, 15(16) Block + 5(8) per Strength"
       },
       "rollbackTo": {
         "handlerId": "CARD.EXPECT_A_FIGHT@0.107.1",
@@ -1584,7 +1584,7 @@
       "tier": "BehaviorPatch",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "移除[奇巧]词条，费用 3→2，新增给予所有敌人 1(2) 层虚弱",
+        "zhs": "移除「奇巧」词条，费用 3→2，新增给予所有敌人 1(2) 层虚弱",
         "eng": "Removed Sly, Cost 3→2, added 1(2) Weak to ALL enemies"
       },
       "rollbackTo": {
@@ -1611,7 +1611,7 @@
       "tier": "FullRework",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "重做：1 费罕见能力（每挂 3 次毒群伤 11(15)）→ 3 费稀有技能（全体 9(12) 毒并立即触发中毒）",
+        "zhs": "重做：1 费、罕见能力（每施加 3 次中毒，造成 11(15) 群伤） → 3 费、稀有技能（全体 9(12) 层中毒并立即触发中毒）",
         "eng": "Reworked: 1-cost Uncommon Power (every 3 Poison applications deal 11(15) AOE) → 3-cost Rare Skill (9(12) AOE Poison + trigger)"
       },
       "rollbackTo": {
@@ -1638,7 +1638,7 @@
       "tier": "FullRework",
       "directions": ["MixedLeansBuff"],
       "summary": {
-        "zhs": "重做：1 费罕见单人能力（回合结束保留 1(2) 张牌）→ 2(1) 费稀有能力（不再丢弃全部手牌）",
+        "zhs": "重做：1 费、罕见单人能力（回合结束保留 1(2) 张牌） → 2(1) 费、稀有能力（回合结束不再丢弃全部手牌）",
         "eng": "Reworked: 1-cost Uncommon singleplayer Power (Retain 1(2) cards) → 2(1)-cost Rare Power (no longer discard Hand)"
       },
       "rollbackTo": {
@@ -1697,7 +1697,7 @@
       "tier": "FullRework",
       "directions": ["MixedNeutral"],
       "summary": {
-        "zhs": "重做：本回合打出 ≤2 张牌则承伤减半 → 开局获得 20 格挡且第 2 回合前不消失",
+        "zhs": "重做：本回合打出 ≤2 张牌则承伤减半 → 开局获得 20 格挡，且在第 2 回合前不消失",
         "eng": "Reworked: ≤2 cards played takes half damage → Start combat with 20 Block + Blur for turn 1"
       },
       "rollbackTo": {
