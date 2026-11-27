@@ -139,10 +139,25 @@ public partial class Acceptance
         var exo = fight.CreateCreature(ModelDb.Monster<Exoskeleton>().ToMutable(), CombatSide.Enemy, null);
         fight.AddCreature(exo);
         await PowerCmd.Apply<HardToKillPower>(choice, exo, 9, exo, null);
-        await CreatureCmd.GainBlock(exo, 7, ValueProp.Unpowered, null, fast: true);
-        int hp = exo.CurrentHp;
-        await CreatureCmd.Damage(choice, exo, 20, ValueProp.Move, player.Creature);
-        Check(hp - exo.CurrentHp == 2 && exo.Block == 0, $"Exoskeleton should take 9 capped damage minus 7 block, got {hp - exo.CurrentHp}");
+        try
+        {
+            foreach (var (era, loss) in new[] { ("0.113.0", 2), ("latest", 9), ("0.107.1", 2) })
+            {
+                SelectHistoricalRule("MONSTER.EXOSKELETON", era);
+                await CreatureCmd.GainBlock(exo, 7, ValueProp.Unpowered, null, fast: true);
+                int hp = exo.CurrentHp;
+                await CreatureCmd.Damage(choice, exo, 20, ValueProp.Move, player.Creature);
+                Check(hp - exo.CurrentHp == loss && exo.Block == 0, $"Exoskeleton {era}: expected {loss} HP lost, got {hp - exo.CurrentHp}");
+                foreach (string lang in new[] { "eng", "zhs" })
+                foreach (string key in new[] { "HARD_TO_KILL_POWER.description", "HARD_TO_KILL_POWER.smartDescription" })
+                {
+                    string? text = LocOverlayPatcher.ResolveActiveOverride("powers", key, lang);
+                    Check(era == "latest" ? text == null : text?.Contains(lang == "eng" ? "damage taken" : "所有伤害") == true,
+                        $"Exoskeleton {era}: unexpected {lang} {key}: {text}");
+                }
+            }
+        }
+        finally { PatchOrchestrator.Instance.Profiles.ExitRunOverride(); }
     }
 
     private static async Task VerifyDoomTurnBoundary(CombatState fight, Player player, Player ally)

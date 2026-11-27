@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Collections;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using MegaCrit.Sts2.Core.Models;
 using SpireTimeMachine.Core.Models;
 
@@ -39,6 +40,28 @@ internal static partial class Program
             ("EVENT.DARV", "Events.Darv"), ("RELIC.JEWELED_MASK", "Relics.JeweledMask"), ("CARD.SCRAPE", "Cards.Scrape"), ("POWER.DOOM_POWER", "Powers.DoomPower"));
         CheckEntries(v111, "0.111.1", ("RELIC.POWER_CELL", "Relics.PowerCell"), ("RELIC.RINGING_TRIANGLE", "Relics.RingingTriangle"));
         CheckEntries(v113, "0.113.0", ("CARD.QUIETUS", "Cards.Quietus"), ("MONSTER.EXOSKELETON", "Monsters.Exoskeleton"));
+
+        const string exo = "MONSTER.EXOSKELETON";
+        foreach (var (game, era) in new[] { (v107, "0.107.1"), (v113, "0.113.0") })
+        {
+            var entry = registry.GetTimeline(exo)!.FindByTargetVersion(era)!.Entry;
+            Assert(entry.Tier == RollbackTier.BehaviorPatch && entry.RollbackTo.HandlerId == exo + "@0.113.0", $"Exoskeleton {era} cap binding");
+            foreach (string lang in new[] { "eng", "zhs" })
+            {
+                string path = Path.Combine(repoRoot, ".tools", "archive", "v" + game.Version, "localization", lang, "powers.json");
+                using var powers = JsonDocument.Parse(File.ReadAllText(path));
+                foreach (string key in new[] { "HARD_TO_KILL_POWER.description", "HARD_TO_KILL_POWER.smartDescription" })
+                    Assert(entry.RollbackTo.LocOverrides![lang]["powers/" + key] == powers.RootElement.GetProperty(key).GetString(),
+                        $"Exoskeleton {era}/{lang} must use the archived {key}");
+            }
+        }
+        foreach (var (pin, era) in new[] { ("0.99.1", "0.107.1"), ("0.103.2", "0.107.1"), ("0.107.1", "0.107.1"), ("0.111.1", "0.113.0"), ("0.113.0", "0.113.0") })
+            Assert(registry.BuildPresetPinToVersion(pin)[exo] == era, $"Exoskeleton pin {pin} must resolve to {era}");
+        Assert(!registry.BuildPresetPinToVersion("0.114.0").ContainsKey(exo), "Live pin selected historical Exoskeleton");
+        var earlyHp = registry.GetTimeline(exo)!.FindByTargetVersion("0.107.1")!.Entry.RollbackTo.Monster!;
+        foreach (var (getter, hp) in new[] { ("get_MinInitialHp", earlyHp.MinInitialHp!), ("get_MaxInitialHp", earlyHp.MaxInitialHp!) })
+            Assert(v107.Body("Monsters.Exoskeleton", getter).Integers.SequenceEqual([v107.EnumValue("Ascension.AscensionLevel", hp.AscensionLevel!), hp.Ascension!.Value, hp.Base]),
+                $"Exoskeleton 0.107.1 {getter} must reproduce both archived HP bounds");
 
         // D11. The old grants only changed EnergyCost. The following build also resets StarCost.
         foreach (var (model, hook) in new[] { ("Cards.Discovery", "OnPlay"), ("Relics.Crossbow", "AfterSideTurnStart"), ("Potions.LiquidMemories", "OnUse") })
@@ -183,10 +206,15 @@ internal static partial class Program
         var shot = v113.Body("Powers.QuietusPower", "AfterArrowShot");
         Assert(shot.Has("get_Creature") && shot.Has("get_Owner") && shot.Has("set_DestroyAfterImpaled") && !live.Declares("Powers.QuietusPower", "AfterArrowShot"),
             "Quietus marked the shooter's arrow for destruction after impaling.");
-        var applied = v113.Body("Monsters.Exoskeleton", "AfterAddedToRoom");
         const string cap = "Powers.HardToKillPower";
-        Assert(applied.CallsGeneric("Apply", "HardToKillPower") && applied.Integers.Contains(9) && v113.Body(cap, "ModifyDamageCap").Has("get_Amount") &&
-            !live.Declares(cap, "ModifyDamageCap") && live.Body(cap, "ModifyHpLostBeforeOstyLate").Has("get_Amount"), "Exoskeleton changed its nine-point damage cap to an HP-loss cap.");
+        foreach (var game in new[] { v107, v113 })
+        {
+            var applied = game.Body("Monsters.Exoskeleton", "AfterAddedToRoom");
+            Assert(applied.CallsGeneric("Apply", "HardToKillPower") && applied.Integers.Contains(9) &&
+                game.Body(cap, "ModifyDamageCap").Has("get_Amount"), $"v{game.Version} Exoskeleton capped damage before Block.");
+        }
+        Assert(!live.Declares(cap, "ModifyDamageCap") && live.Body(cap, "ModifyHpLostBeforeOstyLate").Has("get_Amount"),
+            "Live Exoskeleton caps HP loss after Block.");
     }
 
     private static void VerifyArchivedPowerAmounts(ArchivedGameAssembly game)

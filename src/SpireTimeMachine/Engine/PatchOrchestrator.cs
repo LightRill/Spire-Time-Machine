@@ -94,7 +94,7 @@ public sealed class PatchOrchestrator
         Profiles.ProfileChangedWithScope += RefreshCanonicalCachesForScope;
 
         RegisterBuiltInHandlers();
-        InstallRegisteredHandlers(harmony);
+        InstallRegisteredHandlers(harmony, msg => Log.Error(msg));
         IsolateFailedModules();
         Profiles.RebuildActiveSnapshots();
         LocOverlayPatcher.RebuildActiveOverrides();
@@ -113,7 +113,7 @@ public sealed class PatchOrchestrator
         _handlers[handler.HandlerId] = handler;
         if (_initialized && _harmony != null)
         {
-            InstallSingleHandler(_harmony, handler);
+            InstallSingleHandler(_harmony, handler, msg => Log.Error(msg));
             Profiles.RebuildActiveSnapshots();
             LocOverlayPatcher.RebuildActiveOverrides();
             RefreshCanonicalCachesForScope(handler.EntityId);
@@ -444,8 +444,9 @@ public sealed class PatchOrchestrator
         return builtIns.Concat(HistoricalCardRules.Create()).Concat(HistoricalRelicHandlers.Create()).Concat(HistoricalPowerHandlers.Create());
     }
 
-    private void InstallRegisteredHandlers(Harmony harmony)
+    internal void InstallRegisteredHandlers(Harmony harmony, Action<string> logError)
     {
+        var attempted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (EntityTimeline timeline in Registry.AllTimelines)
         {
             foreach (VersionSnapshot snap in timeline.Snapshots)
@@ -456,10 +457,10 @@ public sealed class PatchOrchestrator
                     continue;
                 }
 
-                if (!Guard.IsHealthy(timeline.EntityId, snap.TargetVersion)) continue;
+                if (Guard.GetStatus(timeline.EntityId, snap.TargetVersion).State == CompatibilityState.Incompatible) continue;
                 if (_handlers.TryGetValue(handlerId, out IBalanceRollbackHandler? handler))
                 {
-                    InstallSingleHandler(harmony, handler);
+                    if (attempted.Add(handlerId)) InstallSingleHandler(harmony, handler, logError);
                 }
                 else
                 {
@@ -469,8 +470,12 @@ public sealed class PatchOrchestrator
         }
     }
 
-    private void InstallSingleHandler(Harmony harmony, IBalanceRollbackHandler handler)
+    private void InstallSingleHandler(Harmony harmony, IBalanceRollbackHandler handler, Action<string> logError)
     {
+        // One physical gameplay hook may serve snapshots that have different data overrides.
+        var boundVersions = (Registry.GetTimeline(handler.EntityId)?.Snapshots ?? [])
+            .Where(s => string.Equals(s.Entry.RollbackTo.HandlerId, handler.HandlerId, StringComparison.OrdinalIgnoreCase))
+            .Select(s => s.TargetVersion).Append(handler.TargetVersion).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         bool installed = Guard.TryInstall(harmony, handler.EntityId, handler.TargetVersion, handler.HandlerId, scoped =>
         {
             if (!handler.CheckCompatibility(out string? reason))
@@ -481,10 +486,16 @@ public sealed class PatchOrchestrator
             handler.Install(scoped, () =>
             {
                 VersionSnapshot? active = Profiles.GetActiveSnapshot(handler.EntityId);
-                return active != null && string.Equals(active.TargetVersion, handler.TargetVersion, StringComparison.OrdinalIgnoreCase);
+                return active != null && (string.Equals(active.TargetVersion, handler.TargetVersion, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(active.Entry.RollbackTo.HandlerId, handler.HandlerId, StringComparison.OrdinalIgnoreCase));
             });
-        }, msg => Log.Error(msg));
-        if (installed) Guard.ResolvePendingHandler(handler.EntityId, handler.TargetVersion, handler.HandlerId);
+        }, message =>
+        {
+            foreach (string version in boundVersions) Guard.MarkIncompatible(handler.EntityId, version, handler.HandlerId, message);
+            logError(message);
+        });
+        if (installed)
+            foreach (string version in boundVersions) Guard.ResolvePendingHandler(handler.EntityId, version, handler.HandlerId);
     }
 
     private static bool IsRunCurrentlyInProgress()

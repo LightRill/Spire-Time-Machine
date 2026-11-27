@@ -688,7 +688,7 @@ internal static partial class Program
         {
             // 1. Every handlerId declared in patch JSONs must have a matching registered handler
             var handlerMap = handlers.ToDictionary(h => h.HandlerId, StringComparer.OrdinalIgnoreCase);
-            int manifestHandlerCount = 0;
+            var referencedHandlers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (EntityTimeline tl in reg.AllTimelines)
             {
                 foreach (VersionSnapshot snap in tl.Snapshots)
@@ -696,13 +696,13 @@ internal static partial class Program
                     string? hid = snap.Entry.RollbackTo.HandlerId;
                     if (!string.IsNullOrWhiteSpace(hid))
                     {
-                        manifestHandlerCount++;
-                        Assert(handlerMap.ContainsKey(hid), $"Manifest references unregistered handlerId '{hid}' on {tl.EntityId}");
+                        referencedHandlers.Add(hid);
+                        Assert(handlerMap.TryGetValue(hid, out var handler) && handler.EntityId == tl.EntityId,
+                            $"Manifest references unknown or unrelated handler '{hid}' on {tl.EntityId}");
                     }
                 }
             }
-            Assert(manifestHandlerCount == handlers.Length,
-                $"Expected {handlers.Length} manifest handler bindings, found {manifestHandlerCount}");
+            Assert(referencedHandlers.SetEquals(handlerMap.Keys), "Every registered handler must have a manifest binding");
 
             // 2. Every handler must pass CheckCompatibility against real sts2.dll and install cleanly
             new DataCardPatcher().Install(harmony, reg, pm, guard);

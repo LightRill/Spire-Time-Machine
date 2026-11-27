@@ -1,13 +1,17 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Save;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Multiplayer;
+using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.Core.Saves.Runs;
+using MegaCrit.Sts2.Core.Saves.Test;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Engine;
 
@@ -112,6 +116,7 @@ internal static partial class Program
             Assert(empty.NextEvent == legal && empty.events.Count == 1, "All-disabled queues obtain a deterministic legal fallback");
             manager.CleanUp();
             Assert(profile.EffectiveSelectedVersions.Count == 0 && !profile.IsLockedByActiveRun, "The native cleanup hook releases the override");
+            Assert(secondSession.Find(key) != null, "Saving and returning to the menu must retain the run binding");
 
             string mpGroup = RunBindingStore.Group(save.SerializableRng.Seed, true, (int)save.GameMode, 0, [1]);
             string mpKey = RunBindingStore.Key(mpGroup, save.StartTime);
@@ -126,6 +131,7 @@ internal static partial class Program
             Assert(profile.EffectiveFingerprint == "vanilla" && new RunBindingStore(bindingsPath, _ => { }).Find(mpKey)?.Count == 0,
                 "A stale client binding is repaired to the rules actually admitted by the handshake");
             manager.CleanUp();
+            TestCompletedBindingRetirement(secondSession, bindingsPath, manager, save, key, mpKey);
         }
         finally
         {
@@ -136,5 +142,54 @@ internal static partial class Program
                 if (pair.Value == null) models.Remove(pair.Key); else models[pair.Key] = pair.Value;
             temp.Delete(recursive: true);
         }
+    }
+
+    private static void TestCompletedBindingRetirement(RunBindingStore store, string path, RunManager manager,
+        SerializableRun save, string soloKey, string hostKey)
+    {
+        var files = new MockGodotFileIo("user://binding-fixture");
+        var saves = (SaveManager)RuntimeHelpers.GetUninitializedObject(typeof(SaveManager));
+        AccessTools.Field(typeof(SaveManager), "_runSaveManager").SetValue(saves, new RunSaveManager(1, files, null!));
+        var mockField = AccessTools.Field(typeof(SaveManager), "_mockInstance");
+        var previousMock = mockField.GetValue(null);
+        SaveManager.MockInstanceForTesting(saves);
+        try
+        {
+            var result = new PostRunProgressUpdateResult { run = save, success = true };
+            var afterEnd = AccessTools.Method(typeof(RunBindingPatcher), "AfterRunEnded");
+            Assert(Harmony.GetPatchInfo(AccessTools.Method(typeof(RunManager), nameof(RunManager.OnEnded)))!
+                .Postfixes.Any(p => p.PatchMethod == afterEnd), "Retirement must run after a normal return from OnEnded");
+            void End(INetGameService service, PostRunProgressUpdateResult ending)
+            {
+                AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.NetService)).Invoke(manager, [service]);
+                afterEnd.Invoke(null, [manager, ending]);
+            }
+            var solo = (NetSingleplayerGameService)RuntimeHelpers.GetUninitializedObject(typeof(NetSingleplayerGameService));
+            var host = (NetHostGameService)RuntimeHelpers.GetUninitializedObject(typeof(NetHostGameService));
+            var client = (NetClientGameService)RuntimeHelpers.GetUninitializedObject(typeof(NetClientGameService));
+            var differentRun = RunBindingStore.Key(RunBindingStore.Group(save.SerializableRng.Seed!, true,
+                (int)save.GameMode, save.Ascension, save.Players.Select(p => p.NetId)), save.StartTime + 1);
+            store.Record(differentRun, new Dictionary<string, string>()).GetAwaiter().GetResult();
+            AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.ShouldSave)).Invoke(manager, [true]);
+            AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.HasRunEnded)).Invoke(manager, [true]);
+            End(client, result);
+            End(host, PostRunProgressUpdateResult.Unsuccessful(save));
+            End(host, default);
+            Assert(store.Find(hostKey) != null, "Disconnects, client-local endings and unsuccessful results keep the host binding");
+            string backup = RunSaveManager.GetRunSavePath(1, RunSaveManager.multiplayerRunSaveFileName) + ".backup";
+            files.WriteFile(backup, "{}");
+            End(host, result);
+            Assert(store.Find(hostKey) != null, "A surviving multiplayer backup keeps the host binding");
+            End(solo, result);
+            Assert(store.Find(soloKey) == null && store.Find(hostKey) != null, "A finished solo run must not alter the one-player host's key");
+            saves.DeleteCurrentMultiplayerRun();
+            End(host, result);
+            AccessTools.Method(typeof(RunBindingPatcher), "AfterSave").Invoke(null, [manager, save]);
+            store.WhenIdle.GetAwaiter().GetResult();
+            var reloaded = new RunBindingStore(path, _ => { });
+            Assert(reloaded.Find(hostKey) == null && reloaded.Find(soloKey) == null && reloaded.Find(differentRun) != null,
+                "Completed keys retire durably, late serialization cannot recreate them, and other start times survive");
+        }
+        finally { mockField.SetValue(null, previousMock); }
     }
 }

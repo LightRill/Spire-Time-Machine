@@ -19,6 +19,8 @@ namespace SpireTimeMachine.Engine.Handlers;
 public static class HistoricalPowerHandlers
 {
     private const string Quietus = "CARD.QUIETUS", Doom = "POWER.DOOM_POWER", ExoskeletonId = "MONSTER.EXOSKELETON";
+    private const string ExoskeletonCapVersion = "0.113.0";
+    internal const string ExoskeletonDamageCapHandlerId = ExoskeletonId + "@" + ExoskeletonCapVersion;
     private const string Artifact = "POWER.ARTIFACT_POWER", Slippery = "POWER.SLIPPERY_POWER", Skittish = "POWER.SKITTISH_POWER";
     private static readonly Dictionary<string, Func<bool>> Active = new();
     private static bool Enabled(string entity) => Active.TryGetValue(entity, out var check) && check();
@@ -68,7 +70,7 @@ public static class HistoricalPowerHandlers
         yield return new Handler(Doom, "0.107.1",
             new(typeof(DoomPower), nameof(DoomPower.BeforeSideTurnEnd), nameof(BeforeDoom)),
             new(typeof(DoomPower), nameof(DoomPower.AfterSideTurnEnd), nameof(AfterDoom)));
-        yield return new Handler(ExoskeletonId, "0.113.0",
+        yield return new Handler(ExoskeletonId, ExoskeletonCapVersion,
             new(typeof(AbstractModel), nameof(AbstractModel.ModifyDamageCap), nameof(CapDamage), true),
             new(typeof(HardToKillPower), nameof(HardToKillPower.ModifyHpLostBeforeOstyLate), nameof(SkipHpCap)),
             new(typeof(AbstractModel), nameof(AbstractModel.AfterModifyingDamageAmount), nameof(FlashDamageCap), true));

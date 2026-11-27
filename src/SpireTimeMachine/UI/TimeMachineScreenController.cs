@@ -109,6 +109,7 @@ public sealed partial class TimeMachineScreenController
         ["SliceDamage"] = ("切击伤害", "Slice Damage"),
         ["SwoopDamage"] = ("俯冲伤害", "Swoop Damage"),
         ["AxebotEncounterMode"] = ("遭遇形态与 AI", "Encounter & AI"),
+        ["ExoskeletonHardToKill"] = ("难以杀灭", "Hard to Kill"),
         ["InfestedPrismVitalSpark"] = ("活力火花机制", "Vital Spark"),
         ["InfestedPrismTurn2Move"] = ("第 2 回合招式", "Turn 2 Move"),
         ["InfestedPrismTurn4Move"] = ("第 4 回合招式", "Turn 4 Move"),
@@ -1109,7 +1110,7 @@ public sealed partial class TimeMachineScreenController
         _stageApplyButton.Text = applyText;
         _stageApplyButton.TooltipText = isIncompatible ? compat.Message ?? string.Empty : string.Empty;
         _stageApplyButton.Disabled = isSameVersion || isIncompatible || isLockedByRun;
-        if (isLockedByRun)
+        if (isLockedByRun || isIncompatible)
         {
             _stageApplyButton.AddThemeColorOverride("font_disabled_color", WarnGold);
             StyleButton(_stageApplyButton, new Color(0.18f, 0.15f, 0.10f, 0.78f), new Color(WarnGold.R, WarnGold.G, WarnGold.B, 0.55f));

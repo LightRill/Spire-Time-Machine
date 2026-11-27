@@ -27,6 +27,7 @@ using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine;
+using SpireTimeMachine.Engine.Handlers;
 using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.UI;
@@ -64,6 +65,10 @@ public sealed partial class TimeMachineScreenController
         if (string.Equals(timeline.ClassName, "Axebot", StringComparison.Ordinal))
         {
             allTrackedProps.Add("AxebotEncounterMode");
+        }
+        else if (string.Equals(timeline.ClassName, "Exoskeleton", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("ExoskeletonHardToKill");
         }
         else if (string.Equals(timeline.ClassName, "InfestedPrism", StringComparison.Ordinal))
         {
@@ -430,6 +435,16 @@ public sealed partial class TimeMachineScreenController
 
             foreach (string propName in propNames)
             {
+                if (propName == "ExoskeletonHardToKill")
+                {
+                    bool beforeBlock = snapshot?.Entry.RollbackTo.HandlerId == HistoricalPowerHandlers.ExoskeletonDamageCapHandlerId;
+                    string cap = beforeBlock
+                        ? (lang == "eng" ? "Damage capped at 9 before Block" : "格挡前伤害上限 9")
+                        : (lang == "eng" ? "HP loss capped at 9 after Block" : "格挡后生命损失上限 9");
+                    bundle.Props[propName] = (null, null, cap);
+                    continue;
+                }
+
                 // Special clarity for Axebot.RespawnMaxHpBonus: on initial spawn RespawnCount == 0,
                 // so vanilla computes 0 * 10 = 0 even though each respawn actually adds +10 Max HP!
                 if (string.Equals(propName, "RespawnMaxHpBonus", StringComparison.Ordinal))
@@ -809,6 +824,14 @@ public sealed partial class TimeMachineScreenController
                 return;
             }
 
+            string? visualsPath = MonsterVisualsPathProp?.GetValue(canonical) as string;
+            // The stock Mono editor can display dossiers and sprite scenes without the game's Spine extension.
+            if (!ClassDB.ClassExists("SpineSkeletonDataResource") && !string.IsNullOrEmpty(visualsPath) &&
+                ResourceLoader.GetDependencies(visualsPath).Any(path => path.EndsWith("_skel_data.tres", StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
             var showcasePanel = new PanelContainer
             {
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
@@ -830,7 +853,6 @@ public sealed partial class TimeMachineScreenController
 
             _cachedMonsterShowcasePanel = showcasePanel;
 
-            string? visualsPath = MonsterVisualsPathProp?.GetValue(canonical) as string;
             if (!string.IsNullOrWhiteSpace(visualsPath) && !PreloadManager.Cache.ContainsKey(visualsPath))
             {
                 var loadingLbl = CreateLabel(lang == "eng" ? "Loading visual..." : "加载模型中...", 13, MutedCream);

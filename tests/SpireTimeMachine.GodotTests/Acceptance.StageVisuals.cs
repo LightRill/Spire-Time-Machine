@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
+using SpireTimeMachine.Engine;
 using SpireTimeMachine.UI;
 
 public partial class Acceptance
@@ -50,10 +51,32 @@ public partial class Acceptance
         await Show("EVENT.WATERLOGGED_SCRIPTORIUM", "0.111.1");
         Check(Texts().Any(t => t.Contains(en ? "Locked below 99" : "低于 99")) &&
             Texts().Any(t => t.Contains(en ? "Locked below 120" : "低于 120")), "Scriptorium thresholds must follow each pane's historical variables");
+        const string scriptorium = "EVENT.WATERLOGGED_SCRIPTORIUM";
+        const string version = "0.111.1";
+        const string component = "test-missing-component";
+        var apply = ScreenField<Button>(screen, "_stageApplyButton");
+        var available = ((StyleBoxFlat)apply.GetThemeStylebox("normal")).BgColor;
+        Check(!apply.Disabled, "Healthy historical selection should be available");
+        var guard = PatchOrchestrator.Instance.Guard;
+        guard.MarkPendingHandler(scriptorium, component, version);
+        try
+        {
+            await Show(scriptorium, version);
+            var disabledStyle = (StyleBoxFlat)apply.GetThemeStylebox("disabled");
+            Check(apply.Disabled && apply.Text == (en ? "Unavailable on this build" : "此版本当前不兼容") &&
+                apply.TooltipText.Contains(component) && disabledStyle.BgColor != available &&
+                disabledStyle.BorderColor.R > disabledStyle.BorderColor.B,
+                "Unavailable selection must show the reason and the disabled warning style");
+        }
+        finally { guard.ResolvePendingHandler(scriptorium, version, component); }
+        await Show(scriptorium, version);
+        Check(!apply.Disabled && apply.TooltipText.Length == 0 && ((StyleBoxFlat)apply.GetThemeStylebox("normal")).BgColor == available,
+            "Resolving compatibility must restore the available action");
         await Show("EVENT.ROUND_TEA_PARTY", "0.99.1");
         Check(Texts().Any(t => t.Contains(en ? "at least 12 HP" : "至少有 12 点生命")) &&
             Texts().Any(t => t.Contains(en ? "no minimum HP" : "没有最低生命")), "Tea Party HP gate must follow its era");
 
+        await VerifyExoskeletonDossiers(body, lang, targetVersion => Show("MONSTER.EXOSKELETON", targetVersion));
         await Show("MONSTER.AEONGLASS", "0.103.2");
         var first = ScreenField<PanelContainer>(screen, "_cachedDoormaker1032Panel");
         var firstRid = first.GetCanvasItem();
@@ -116,5 +139,45 @@ public partial class Acceptance
         Check(popup.IsInsideTree() && popup.GetCanvasItem() == popupRid, "Relic popup was not reusable after failure");
         await Show("EVENT.WUPPY_IN_TROUBLE");
         GD.Print($"PASS native {lang} event HP/lock conditions, rich text font, Door language/cache RIDs and repeated missing/throwing relic popups");
+    }
+
+    private static async Task VerifyExoskeletonDossiers(Control body, string lang, Func<string, Task> show)
+    {
+        const string entity = "MONSTER.EXOSKELETON";
+        var profiles = PatchOrchestrator.Instance.Profiles;
+        string original = profiles.GetSelectedVersionOrLatest(entity);
+        bool en = lang == "eng";
+        string capLabel = en ? "Hard to Kill" : "难以杀灭";
+        string latest = en ? "HP loss capped at 9 after Block" : "格挡后生命损失上限 9";
+        string legacy = en ? "Damage capped at 9 before Block" : "格挡前伤害上限 9";
+        void CheckRow(string property, string active, string preview)
+        {
+            var labels = body.FindChildren("*", "Label", true, false).OfType<Label>()
+                .Where(label => label.IsVisibleInTree() && label.Text == property).OrderBy(label => label.GlobalPosition.X).ToArray();
+            Check(labels.Length == 2 && labels[0].GlobalPosition.X < labels[1].GlobalPosition.X,
+                $"{lang}: expected a {property} row in both Exoskeleton dossiers");
+            var values = labels.Select(label => label.GetParent().GetChild<Label>(1).Text).ToArray();
+            Check(values.SequenceEqual(new[] { active, preview }), $"{lang}/{property}: expected {active} | {preview}, got {string.Join(" | ", values)}");
+        }
+        try
+        {
+            profiles.SetEntityVersion(entity, "latest");
+            foreach (var (version, a8) in new[] { ("0.113.0", "26 – 30"), ("0.107.1", "25 – 29") })
+            {
+                await show(version);
+                CheckRow(capLabel, latest, legacy);
+                CheckRow(en ? "Ascension A8 HP" : "进阶 A8 生命", "26 – 30", a8);
+            }
+            profiles.SetEntityVersion(entity, "0.107.1");
+            await show("0.113.0");
+            CheckRow(capLabel, legacy, legacy);
+            await show("latest");
+            CheckRow(capLabel, legacy, latest);
+            profiles.SetEntityVersion(entity, "latest");
+            await show("latest");
+            CheckRow(capLabel, latest, latest);
+        }
+        finally { profiles.SetEntityVersion(entity, original); }
+        GD.Print($"PASS native {lang} Exoskeleton dossiers: 0.107.1/0.113.0 before Block, latest after Block and historical A8 HP");
     }
 }

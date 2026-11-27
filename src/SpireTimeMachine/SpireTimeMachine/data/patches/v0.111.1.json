@@ -155,13 +155,24 @@
       "className": "Exoskeleton",
       "entityKind": "Monster",
       "group": "Act2",
-      "tier": "DataOnly",
+      "tier": "BehaviorPatch",
       "directions": ["PlayerNerf"],
       "summary": {
         "zhs": "A8 生命 24-28(25-29)→24-28(26-30)",
         "eng": "A8 HP 24-28(25-29)→24-28(26-30)"
       },
       "rollbackTo": {
+        "handlerId": "MONSTER.EXOSKELETON@0.113.0",
+        "locOverrides": {
+          "zhs": {
+            "powers/HARD_TO_KILL_POWER.description": "[gold]外骨骼虫[/gold]受到的所有伤害和生命减少效果不会超过[blue]9[/blue]点。",
+            "powers/HARD_TO_KILL_POWER.smartDescription": "[gold]{OwnerName}[/gold]受到的所有伤害和生命减少效果不会超过[blue]{Amount}[/blue]点。"
+          },
+          "eng": {
+            "powers/HARD_TO_KILL_POWER.description": "Reduce all damage taken and HP lost by [gold]Exoskeleton[/gold] to [blue]9[/blue].",
+            "powers/HARD_TO_KILL_POWER.smartDescription": "Reduce all damage taken and HP lost by [gold]{OwnerName}[/gold] to [blue]{Amount}[/blue]."
+          }
+        },
         "monster": {
           "minInitialHp": { "base": 24, "ascension": 25, "ascensionLevel": "ToughEnemies" },
           "maxInitialHp": { "base": 28, "ascension": 29, "ascensionLevel": "ToughEnemies" }

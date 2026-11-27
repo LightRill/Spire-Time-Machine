@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Save;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
@@ -64,6 +65,18 @@ public sealed class RunBindingStore
             return JsonSerializer.Serialize(bindings);
         });
     }
+
+    internal void RemoveCompleted(string key)
+    {
+        _bindings.Remove(key);
+        _writes.Remove(key);
+        _ = _file.UpdateAsync(json =>
+        {
+            var bindings = Decode(json);
+            bindings.Remove(key);
+            return JsonSerializer.Serialize(bindings);
+        });
+    }
 }
 
 public static class RunBindingPatcher
@@ -99,6 +112,8 @@ public static class RunBindingPatcher
             postfix: Patch(nameof(AfterLaunch)));
         harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.ToSave)),
             postfix: Patch(nameof(AfterSave)));
+        harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.OnEnded), [typeof(bool)]),
+            postfix: Patch(nameof(AfterRunEnded)));
         harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.CleanUp)),
             finalizer: Patch(nameof(FinishRun)));
     }
@@ -232,9 +247,27 @@ public static class RunBindingPatcher
 
     private static void AfterSave(RunManager __instance, SerializableRun __result)
     {
-        if (!__instance.ShouldSave || __instance.NetService.Type == NetGameType.Replay) return;
+        if (!__instance.ShouldSave || __instance.HasRunEnded || __instance.NetService.Type == NetGameType.Replay) return;
         string key = RunBindingStore.Key(Group(__result, __instance.NetService.Type != NetGameType.Singleplayer), __result.StartTime);
         _ = _store.Record(key, _profiles.EffectiveSelectedVersions);
+    }
+
+    private static void AfterRunEnded(RunManager __instance, PostRunProgressUpdateResult __result)
+    {
+        if (!__result.success || __result.run is not { } save || !__instance.ShouldSave || !__instance.HasRunEnded) return;
+        try
+        {
+            var type = __instance.NetService.Type;
+            if (type is not (NetGameType.Singleplayer or NetGameType.Host)) return;
+            // Both checks include the game's backup. A client cannot verify the host's save was deleted.
+            bool multiplayer = type == NetGameType.Host;
+            if (multiplayer ? SaveManager.Instance.HasMultiplayerRunSave : SaveManager.Instance.HasRunSave) return;
+            _store.RemoveCompleted(RunBindingStore.Key(Group(save, multiplayer), save.StartTime));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModEntry.ModId}] Could not retire finished run binding: {ex.Message}");
+        }
     }
 
     private static void Activate(IReadOnlyDictionary<string, string> selection)
