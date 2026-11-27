@@ -89,7 +89,7 @@ public sealed class DataCardPatcher
         EnsureSubclassPatches(harmony, registry, guard);
     }
 
-    public void EnsureSubclassPatches(Harmony harmony, RollbackRegistry registry, CompatibilityGuard guard)
+    private void EnsureSubclassPatches(Harmony harmony, RollbackRegistry registry, CompatibilityGuard guard)
     {
         // Patch any concrete subclass overrides of CanonicalStarCost / CanonicalEnergyCost / Rarity referenced in manifests.
         Assembly sts2Assembly = typeof(CardModel).Assembly;
@@ -105,11 +105,6 @@ public sealed class DataCardPatcher
                 Type? cardType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Cards.{timeline.ClassName}");
                 if (cardType == null)
                 {
-                    // Standalone legacy cards registered by external M5 modules may live outside sts2.dll.
-                    if (timeline.Snapshots.All(s => s.Tier == RollbackTier.LegacyRemoved))
-                    {
-                        return;
-                    }
                     throw new TypeLoadException($"Card type '{timeline.ClassName}' not found in sts2.dll.");
                 }
 

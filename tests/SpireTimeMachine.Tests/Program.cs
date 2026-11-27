@@ -55,7 +55,7 @@ internal static class Program
         RunTest("P2_CustomPresetsAndCoopShareCodeDiff", () => TestCustomPresetsAndCoopDiff(patchesDir));
         RunTest("P2_LocalizationParityAndTerminologyLint", () => TestLocalizationParityAndTerminology(repoRoot, patchesDir));
         RunTest("P3_VersionRangeMatcherAndFutureGameResilience", TestVersionRangeMatcherAndResilience);
-        RunTest("P3_ClassicRemovedCardsAndPortraitTitleIsolation", () => TestP3LegacyModulesAndRemovedCards(repoRoot, patchesDir));
+        RunTest("P3_ClassicRemovedCardsAndPortraitTitleIsolation", () => TestP3ClassicRemovedCardsAndPortraitTitleIsolation(repoRoot, patchesDir));
 
         Console.WriteLine();
         Console.WriteLine($"TEST SUMMARY: {_passed} passed, {_failed} failed.");
@@ -1337,7 +1337,7 @@ internal static class Program
             "Missing ReleaseInfo must safely default to baseline version");
     }
 
-    private static void TestP3LegacyModulesAndRemovedCards(string repoRoot, string patchesDir)
+    private static void TestP3ClassicRemovedCardsAndPortraitTitleIsolation(string repoRoot, string patchesDir)
     {
         const string scarePortrait = "res://SpireTimeMachine/assets/legacy/cards/scare.png";
         const string rapidShotPortrait = "res://SpireTimeMachine/assets/legacy/cards/rapid_shot.png";
@@ -1441,6 +1441,13 @@ internal static class Program
                 "RapidShot v0.113.0 must have Uncommon rarity, 3 Damage, 3 HitCount");
             rapidCard.UpgradeInternal(silent: true);
             Assert(rapidCard.DynamicVars["HitCount"].BaseValue == 4m, "Upgraded RapidShot v0.113.0 must have HitCount=4");
+
+            // 4. Verify MixedNeutral CARD.SIDESTEP is excluded from disadvantage presets and included in PinToVersion("0.107.1")
+            Dictionary<string, string> nerfPlusPreset = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
+            Assert(!nerfPlusPreset.ContainsKey("CARD.SIDESTEP"), "MixedNeutral CARD.SIDESTEP must NOT be included in Nerf+LeansNerf preset");
+            Dictionary<string, string> pin107 = reg.BuildPresetPinToVersion("0.107.1");
+            Assert(pin107.TryGetValue("CARD.SIDESTEP", out string? sidestepPin) && sidestepPin == "0.107.1",
+                "PinToVersion('0.107.1') must revert CARD.SIDESTEP to Scare (0.107.1)");
 
             pm.ResetAllToLatest();
         }

@@ -4,8 +4,8 @@ using MegaCrit.Sts2.Core.Debug;
 namespace SpireTimeMachine.Core;
 
 /// <summary>
-/// Semantic version range evaluator used by the M5 <c>ILegacyContentModule</c> host
-/// and runtime future-version compatibility checks.
+/// Semantic version range evaluator and runtime game-version compatibility helper
+/// used for future-version resilience checks and manifest range validation.
 /// Supports <c>*</c>, exact versions (<c>0.114.0</c>), and space/comma-separated
 /// comparator clauses (<c>&gt;=0.114.0 &lt;0.116.0</c>, <c>&lt;=0.114.0</c>, <c>&gt;0.113.0</c>, <c>==0.114.0</c>).
 /// </summary>

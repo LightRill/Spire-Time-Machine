@@ -62,7 +62,6 @@ public sealed class PatchOrchestrator
             IsRunCurrentlyInProgress);
 
         Profiles.Load();
-        Profiles.ProfileChanged += RefreshAllCanonicalCaches;
 
         _cardPatcher.Install(harmony, Registry, Profiles, Guard);
         _monsterPatcher.Install(harmony, Registry, Profiles, Guard);
@@ -70,6 +69,9 @@ public sealed class PatchOrchestrator
         _ancientPatcher.Install(harmony, Registry, Profiles, Guard);
         _locOverlayPatcher.Install(harmony, Registry, Profiles, Guard);
         _cardPortraitOverlay.Install(harmony, Profiles, Guard);
+
+        // Subscribe cache refresh AFTER LocOverlayPatcher so active loc overrides rebuild before canonical caches refresh.
+        Profiles.ProfileChanged += RefreshAllCanonicalCaches;
 
         RegisterBuiltInHandlers();
         InstallRegisteredHandlers(harmony);

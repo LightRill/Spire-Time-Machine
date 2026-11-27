@@ -93,7 +93,7 @@ def write_markdown_report(path: str, summary: dict, old_label: str, new_label: s
     ]
 
     if summary["removed"]:
-        lines.append("## Removed Models (M5 Legacy / Rename Candidates)")
+        lines.append("## Removed Models (Legacy / Rename Candidates)")
         for it in summary["removed"]:
             lines.append(f"- `[{it['kind']}]` `{it['class']}`")
         lines.append("")

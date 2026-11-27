@@ -45,7 +45,10 @@ public sealed partial class TimeMachineScreenController
 
         string lang = LocManager.Instance?.Language ?? "zhs";
 
-        popup.AddItem(Loc("STM_SCREEN.PRESET_DEFAULT", "恢复默认 (v0.114.0)"), 0);
+        string defaultLabel = VersionComparer.Instance.Compare(LatestGameVersion, VersionRangeMatcher.TestedBaselineGameVersion) == 0
+            ? Loc("STM_SCREEN.PRESET_DEFAULT", "恢复默认 (v0.114.0)")
+            : (lang == "eng" ? $"Reset Default (v{LatestGameVersion})" : $"恢复默认 (v{LatestGameVersion})");
+        popup.AddItem(defaultLabel, 0);
         popup.AddSeparator();
         popup.AddItem(Loc("STM_SCREEN.PRESET_ALL_NERFS", "撤回全部「不利」"), 1);
         popup.AddItem(Loc("STM_SCREEN.PRESET_ALL_NERFS_PLUS", "撤回全部「不利 + 较不利」"), 2);
