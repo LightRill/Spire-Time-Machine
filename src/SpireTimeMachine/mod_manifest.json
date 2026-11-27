@@ -2,7 +2,7 @@
   "id": "SpireTimeMachine",
   "name": "Spire Time Machine (尖塔时光机)",
   "author": "Yu",
-  "description": "Freely roll back card, monster, relic, ancient, event, and M5 legacy removed content to previous game versions.",
+  "description": "Freely roll back card, monster, relic, ancient, event, and classic removed content to previous game versions.",
   "version": "0.9.0",
   "has_pck": true,
   "has_dll": true,

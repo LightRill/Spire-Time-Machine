@@ -27,7 +27,6 @@ using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine;
-using SpireTimeMachine.Engine.Legacy;
 
 namespace SpireTimeMachine.UI;
 
@@ -127,7 +126,6 @@ public sealed partial class TimeMachineScreenController
     private readonly OptionButton _directionFilterPicker;
     private readonly MenuButton _presetMenuButton;
     private readonly MenuButton _shareMenuButton;
-    private readonly Button _modulesButton;
     private readonly PanelContainer _versionNoticeBanner;
     private readonly Label _versionNoticeLabel;
 
@@ -188,7 +186,7 @@ public sealed partial class TimeMachineScreenController
 
         // --- Row 1: Streamlined Borderless Header ---
         var headerRow = new HBoxContainer();
-        headerRow.AddThemeConstantOverride("separation", 12);
+        headerRow.AddThemeConstantOverride("separation", 16);
         mainLayout.AddChild(headerRow);
 
         var titleGroup = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -210,12 +208,6 @@ public sealed partial class TimeMachineScreenController
         _shareMenuButton = CreateCompactMenuButton(Loc("STM_SCREEN.MENU_COOP", "联机码 ▾"), PillBgNeutral, PillBorderNeutral);
         ConfigureShareMenu(_shareMenuButton);
         headerRow.AddChild(_shareMenuButton);
-
-        _modulesButton = CreateActionButton(Loc("STM_SCREEN.BTN_MODULES", "扩展包"), PillBgNeutral);
-        _modulesButton.CustomMinimumSize = new Vector2(98f, 36f);
-        _modulesButton.AddThemeFontSizeOverride("font_size", 15);
-        _modulesButton.Pressed += OpenLegacyModulesDialog;
-        headerRow.AddChild(_modulesButton);
 
         // Optional non-blocking future-version / compatibility warning strip (hidden when fully compatible)
         _versionNoticeBanner = new PanelContainer
@@ -992,7 +984,6 @@ public sealed partial class TimeMachineScreenController
     {
         ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
         RollbackRegistry registry = PatchOrchestrator.Instance.Registry;
-        LegacyModuleHost legacyHost = PatchOrchestrator.Instance.LegacyModules;
         string lang = LocManager.Instance?.Language ?? "zhs";
         string lockSuffix = profiles.IsLockedByActiveRun
             ? (lang == "eng" ? " · 🔒 Read-Only (In Run)" : " · 🔒 对局中只读")
@@ -1001,12 +992,6 @@ public sealed partial class TimeMachineScreenController
         _headerSummaryLabel.Text = (lang == "eng"
             ? $"{profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} active · Co-op #{profiles.Fingerprint}"
             : $"已启用 {profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} 项回调 · 联机指纹 #{profiles.Fingerprint}") + lockSuffix;
-
-        if (_modulesButton != null && GodotObject.IsInstanceValid(_modulesButton))
-        {
-            string baseText = Loc("STM_SCREEN.BTN_MODULES", "扩展包");
-            _modulesButton.Text = $"{baseText} ({legacyHost.LoadedModuleCount})";
-        }
     }
 
     private void ShowToast(string message)

@@ -1780,6 +1780,37 @@
           }
         }
       }
+    },
+    {
+      "entityId": "CARD.SIDESTEP",
+      "className": "Sidestep",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "LegacyRemoved",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "移除并更名重做（恫吓 → 侧步）：0 费（自身消耗），给予所有敌人 1 层虚弱（升级移除消耗） → 0 费，下回合获得 1(2) 点能量",
+        "eng": "Removed & renamed (Scare → Sidestep): 0-cost (Exhaust), apply 1 Weak to ALL enemies (upgrade removes Exhaust) → 0-cost, gain 1(2) Energy next turn"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.SIDESTEP@0.107.1",
+        "card": {
+          "addKeywords": ["Exhaust"],
+          "replaceUpgrade": true,
+          "upgradeRemoveKeywords": ["Exhaust"],
+          "portraitResPath": "res://SpireTimeMachine/assets/legacy/cards/scare.png"
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/SIDESTEP.title": "恫吓",
+            "cards/SIDESTEP.description": "给予所有敌人1层[gold]虚弱[/gold]。"
+          },
+          "eng": {
+            "cards/SIDESTEP.title": "Scare",
+            "cards/SIDESTEP.description": "Apply 1 [gold]Weak[/gold] to ALL enemies."
+          }
+        }
+      }
     }
   ]
 }

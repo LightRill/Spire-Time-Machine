@@ -12,13 +12,12 @@ using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine.Handlers;
-using SpireTimeMachine.Engine.Legacy;
 
 namespace SpireTimeMachine.Engine;
 
 /// <summary>
 /// Central runtime orchestrator connecting RollbackRegistry, ProfileManager,
-/// Tier 1 declarative patchers, Tier 2/3 code handlers, and M5 legacy content modules.
+/// Tier 1 declarative patchers, Tier 2/3 code handlers, and historical card portrait overlays.
 /// </summary>
 public sealed class PatchOrchestrator
 {
@@ -30,7 +29,6 @@ public sealed class PatchOrchestrator
 
     public RollbackRegistry Registry { get; } = new();
     public CompatibilityGuard Guard { get; } = new();
-    public LegacyModuleHost LegacyModules { get; } = new();
     public GameVersionReport VersionReport { get; private set; } = new();
     public ProfileManager Profiles { get; private set; } = null!;
 
@@ -39,7 +37,7 @@ public sealed class PatchOrchestrator
     private readonly DataRelicPatcher _relicPatcher = new();
     private readonly DataAncientPatcher _ancientPatcher = new();
     private readonly LocOverlayPatcher _locOverlayPatcher = new();
-    private readonly LegacyAssetOverlay _legacyAssetOverlay = new();
+    private readonly CardPortraitOverlay _cardPortraitOverlay = new();
 
     private readonly Dictionary<string, IBalanceRollbackHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
@@ -71,27 +69,16 @@ public sealed class PatchOrchestrator
         _relicPatcher.Install(harmony, Registry, Profiles, Guard);
         _ancientPatcher.Install(harmony, Registry, Profiles, Guard);
         _locOverlayPatcher.Install(harmony, Registry, Profiles, Guard);
-        _legacyAssetOverlay.Install(harmony, Profiles, Guard);
+        _cardPortraitOverlay.Install(harmony, Profiles, Guard);
 
         RegisterBuiltInHandlers();
         InstallRegisteredHandlers(harmony);
-
-        // M5 Legacy Content Modules: register built-in Classic Removed Cards pack,
-        // auto-discover external addon DLLs implementing ILegacyContentModule, and activate all queued modules.
-        LegacyModules.QueueModule(new ClassicRemovedContentModule());
-        LegacyModules.DiscoverExternalModules();
-        LegacyModules.ActivateQueuedModules(harmony, Registry, Profiles, Guard, VersionReport.DisplayVersion);
-
-        // Ensure any card/loc/canonical caches added by M5 modules are wired cleanly.
-        _cardPatcher.EnsureSubclassPatches(harmony, Registry, Guard);
-        LocOverlayPatcher.RebuildActiveOverrides();
 
         _initialized = true;
         Log.Info(
             $"[{ModEntry.ModId}] Orchestrator ready (game v{VersionReport.DisplayVersion}, tested v{VersionReport.TestedBaselineVersion}): " +
             $"{Registry.PatchFiles.Count} patch manifest(s), " +
             $"{Registry.TimelinesByEntity.Count} tracked entities, " +
-            $"{LegacyModules.LoadedModuleCount}/{LegacyModules.Records.Count} M5 module(s), " +
             $"{Profiles.ActiveRollbackCount} active rollback(s), " +
             $"{Guard.IncompatibleCount} incompatible item(s), fingerprint #{Profiles.Fingerprint}.");
     }
@@ -102,29 +89,6 @@ public sealed class PatchOrchestrator
         if (_initialized && _harmony != null)
         {
             InstallSingleHandler(_harmony, handler);
-        }
-    }
-
-    public void RegisterLegacyModule(ILegacyContentModule module)
-    {
-        if (module == null)
-        {
-            return;
-        }
-
-        if (!_initialized || _harmony == null)
-        {
-            LegacyModules.QueueModule(module);
-            return;
-        }
-
-        LegacyModuleRecord rec = LegacyModules.ActivateSingleModule(
-            module, _harmony, Registry, Profiles, Guard, VersionReport.DisplayVersion);
-        if (rec.State == LegacyModuleState.Loaded)
-        {
-            _cardPatcher.EnsureSubclassPatches(_harmony, Registry, Guard);
-            LocOverlayPatcher.RebuildActiveOverrides();
-            RefreshAllCanonicalCaches();
         }
     }
 
@@ -231,6 +195,7 @@ public sealed class PatchOrchestrator
             new HazeV01071Handler(),
             new OutbreakV01071Handler(),
             new WellLaidPlansV01071Handler(),
+            new SidestepScareV01071Handler(),
             new BeautifulBraceletV01071Handler(),
             new DiamondDiademV01071Handler(),
             new DistinguishedCapeV01071Handler(),

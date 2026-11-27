@@ -8,15 +8,15 @@ using MegaCrit.Sts2.Core.Models;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 
-namespace SpireTimeMachine.Engine.Legacy;
+namespace SpireTimeMachine.Engine;
 
 /// <summary>
-/// Runtime visual asset overlay for M5 legacy/renamed cards (e.g. Scare v0.107.1 and Rapid Shot v0.113.1).
+/// Runtime visual asset overlay for renamed/removed historical cards (e.g. Scare v0.107.1 and Rapid Shot v0.113.1).
 /// Intercepts <see cref="CardModel.Portrait"/> and <see cref="CardModel.BigPortrait"/> while respecting
 /// <see cref="PreviewOverrideScope"/> so Left (Active) and Right (Preview) cards render distinct authentic
 /// artwork side-by-side without mutating base game resources.
 /// </summary>
-public sealed class LegacyAssetOverlay
+public sealed class CardPortraitOverlay
 {
     private static ProfileManager? _profiles;
     private static readonly Dictionary<string, Texture2D?> TextureCache = new(StringComparer.OrdinalIgnoreCase);
@@ -25,15 +25,15 @@ public sealed class LegacyAssetOverlay
     {
         _profiles = profiles;
 
-        guard.TryExecute("Engine.Legacy.CardPortrait", () =>
+        guard.TryExecute("Engine.Card.PortraitOverlay", () =>
         {
             MethodInfo portraitGetter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.Portrait))
                 ?? throw new MissingMethodException(nameof(CardModel), "get_Portrait");
-            harmony.Patch(portraitGetter, prefix: new HarmonyMethod(typeof(LegacyAssetOverlay), nameof(BeforeGetCardPortrait)));
+            harmony.Patch(portraitGetter, prefix: new HarmonyMethod(typeof(CardPortraitOverlay), nameof(BeforeGetCardPortrait)));
 
             MethodInfo bigPortraitGetter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.BigPortrait))
                 ?? throw new MissingMethodException(nameof(CardModel), "get_BigPortrait");
-            harmony.Patch(bigPortraitGetter, prefix: new HarmonyMethod(typeof(LegacyAssetOverlay), nameof(BeforeGetCardPortrait)));
+            harmony.Patch(bigPortraitGetter, prefix: new HarmonyMethod(typeof(CardPortraitOverlay), nameof(BeforeGetCardPortrait)));
         }, msg => SafeLogError(msg));
     }
 
@@ -106,7 +106,7 @@ public sealed class LegacyAssetOverlay
                     }
                     else
                     {
-                        SafeLogWarn($"[{ModEntry.ModId}] Image decode failed for legacy portrait '{resPath}' (err={err}).");
+                        SafeLogWarn($"[{ModEntry.ModId}] Image decode failed for portrait '{resPath}' (err={err}).");
                     }
                 }
             }
@@ -118,7 +118,7 @@ public sealed class LegacyAssetOverlay
         }
         catch (Exception ex)
         {
-            SafeLogWarn($"[{ModEntry.ModId}] Failed loading legacy portrait '{resPath}': {ex.Message}");
+            SafeLogWarn($"[{ModEntry.ModId}] Failed loading portrait '{resPath}': {ex.Message}");
         }
 
         TextureCache[resPath] = loaded;

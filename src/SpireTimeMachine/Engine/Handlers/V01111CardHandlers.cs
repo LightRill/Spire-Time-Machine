@@ -1249,3 +1249,88 @@ public sealed class WellLaidPlansV01071Handler : IBalanceRollbackHandler
         }
     }
 }
+
+/// <summary>
+/// v0.111.1 -> v0.107.1: Restores removed/renamed card Scare ("恫吓") on Sidestep ("侧步"):
+/// 0-cost Uncommon Silent Skill, AllEnemies target, Exhaust (removed on upgrade via DataCardPatcher),
+/// applies 1 Weak to ALL hittable enemies with Weak hovertip and authentic v0.107.1 portrait.
+/// Verified line-for-line against decompiled v0.107.1 Scare.cs.
+/// </summary>
+public sealed class SidestepScareV01071Handler : IBalanceRollbackHandler
+{
+    private static Func<bool> _isActive = static () => false;
+
+    public string HandlerId => "CARD.SIDESTEP@0.107.1";
+    public string EntityId => "CARD.SIDESTEP";
+    public string TargetVersion => "0.107.1";
+
+    public bool CheckCompatibility(out string? reason)
+    {
+        if (AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.TargetType)) == null ||
+            AccessTools.PropertyGetter(typeof(Sidestep), "ExtraHoverTips") == null ||
+            AccessTools.Method(typeof(Sidestep), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null)
+        {
+            reason = "Missing Sidestep/CardModel members required for v0.107.1 Scare rollback.";
+            return false;
+        }
+        reason = null;
+        return true;
+    }
+
+    public void Install(Harmony harmony, Func<bool> isActive)
+    {
+        _isActive = isActive;
+
+        harmony.Patch(
+            AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.TargetType))!,
+            postfix: new HarmonyMethod(typeof(SidestepScareV01071Handler), nameof(AfterGetTargetType)));
+        harmony.Patch(
+            AccessTools.PropertyGetter(typeof(Sidestep), "ExtraHoverTips")!,
+            prefix: new HarmonyMethod(typeof(SidestepScareV01071Handler), nameof(BeforeExtraHoverTips)));
+        harmony.Patch(
+            AccessTools.Method(typeof(Sidestep), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) })!,
+            prefix: new HarmonyMethod(typeof(SidestepScareV01071Handler), nameof(BeforeOnPlay)));
+    }
+
+    private static bool IsScareContext(CardModel instance)
+        => instance is Sidestep && PreviewOverrideScope.IsVersionActiveFor(instance, _isActive, "0.107.1");
+
+    private static void AfterGetTargetType(CardModel __instance, ref TargetType __result)
+    {
+        if (IsScareContext(__instance))
+        {
+            __result = TargetType.AllEnemies;
+        }
+    }
+
+    private static bool BeforeExtraHoverTips(Sidestep __instance, ref IEnumerable<IHoverTip> __result)
+    {
+        if (!IsScareContext(__instance))
+        {
+            return true;
+        }
+
+        __result = new[] { HoverTipFactory.FromPower<WeakPower>() };
+        return false;
+    }
+
+    private static bool BeforeOnPlay(Sidestep __instance, PlayerChoiceContext choiceContext, ref Task __result)
+    {
+        if (!IsScareContext(__instance))
+        {
+            return true;
+        }
+
+        __result = RunHistoricalScareOnPlay(__instance, choiceContext);
+        return false;
+    }
+
+    private static async Task RunHistoricalScareOnPlay(Sidestep card, PlayerChoiceContext choiceContext)
+    {
+        await CreatureCmd.TriggerAnim(card.Owner.Creature, "Cast", card.Owner.Character.CastAnimDelay);
+        foreach (Creature hittableEnemy in card.CombatState!.HittableEnemies)
+        {
+            await PowerCmd.Apply<WeakPower>(choiceContext, hittableEnemy, 1m, card.Owner.Creature, card);
+        }
+    }
+}
