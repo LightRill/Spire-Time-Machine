@@ -60,10 +60,32 @@ public sealed partial class TimeMachineScreenController
             }
         }
 
-        if (string.Equals(timeline.ClassName, "InfestedPrism", StringComparison.Ordinal))
+        if (string.Equals(timeline.ClassName, "Axebot", StringComparison.Ordinal))
         {
+            allTrackedProps.Add("AxebotEncounterMode");
+        }
+        else if (string.Equals(timeline.ClassName, "InfestedPrism", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("InfestedPrismVitalSpark");
             allTrackedProps.Add("InfestedPrismTurn2Move");
             allTrackedProps.Add("InfestedPrismTurn4Move");
+        }
+        else if (string.Equals(timeline.ClassName, "SkulkingColony", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("SkulkingColonyHardenedShell");
+            allTrackedProps.Add("SkulkingColonyMoves");
+        }
+        else if (string.Equals(timeline.ClassName, "HauntedShip", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("HauntedShipMoves");
+        }
+        else if (string.Equals(timeline.ClassName, "PunchConstruct", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("PunchConstructMoves");
+        }
+        else if (string.Equals(timeline.ClassName, "FossilStalker", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("FossilStalkerSuck");
         }
 
         MonsterStatBundle activeStats = EvaluateMonsterStats(timeline.ClassName, activeSnapshot, allTrackedProps, lang);
@@ -297,21 +319,102 @@ public sealed partial class TimeMachineScreenController
                     continue;
                 }
 
+                if (string.Equals(propName, "AxebotEncounterMode", StringComparison.Ordinal))
+                {
+                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is103
+                        ? (null, null, lang == "eng" ? "2 Axebots · Random AI (+4 Str Sharpen, 1 Wk/Fr)" : "两台机器人 · 随机AI（打磨+4力、1弱1脆）")
+                        : (null, null, lang == "eng" ? "1 Axebot · Alternating (2 Weak / 2 Frail)" : "单台机器人 · 固定交替（2弱2脆）");
+                    continue;
+                }
+
+                if (string.Equals(propName, "InfestedPrismVitalSpark", StringComparison.Ordinal))
+                {
+                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is103
+                        ? (null, null, lang == "eng" ? "1st hit/turn gives attacker +1 Energy" : "每回合首击给攻击者 +1 能量")
+                        : (null, null, lang == "eng" ? "Afflicts Skills with Tainted (2 / A9:3)" : "技能牌附加污秽（2 / A9:3）");
+                    continue;
+                }
+
                 if (string.Equals(propName, "InfestedPrismTurn2Move", StringComparison.Ordinal))
                 {
-                    bool isHistorical111 = string.Equals(snapshot?.TargetVersion, "0.111.1", StringComparison.OrdinalIgnoreCase);
-                    bundle.Props[propName] = isHistorical111
-                        ? (null, null, lang == "eng" ? "Radiate 11(A9:13) + 11(13) Blk" : "辐射 11(A9:13)伤 + 11(13)格挡")
-                        : (null, null, lang == "eng" ? "Jab 15(A9:17) dmg" : "刺击 15(A9:17)伤");
+                    string? ver = snapshot?.TargetVersion;
+                    if (string.Equals(ver, "0.103.2", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng" ? "Radiate 16(A9:18) + 16(18) Blk" : "辐射 16(A9:18)伤 + 16(18)格挡");
+                    }
+                    else if (string.Equals(ver, "0.111.1", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng" ? "Radiate 11(A9:13) + 11(13) Blk" : "辐射 11(A9:13)伤 + 11(13)格挡");
+                    }
+                    else
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng" ? "Jab 15(A9:17) dmg" : "刺击 15(A9:17)伤");
+                    }
                     continue;
                 }
 
                 if (string.Equals(propName, "InfestedPrismTurn4Move", StringComparison.Ordinal))
                 {
-                    bool isHistorical111 = string.Equals(snapshot?.TargetVersion, "0.111.1", StringComparison.OrdinalIgnoreCase);
-                    bundle.Props[propName] = isHistorical111
-                        ? (null, null, lang == "eng" ? "Pulsate 8(10) + 20(22) Blk" : "脉动 8(10)伤 + 20(A8:22)格挡")
-                        : (null, null, lang == "eng" ? "Pulsate 8(10) + 1 Vuln" : "脉动 8(10)伤 + 1 易伤");
+                    string? ver = snapshot?.TargetVersion;
+                    if (string.Equals(ver, "0.103.2", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng" ? "Pulsate 20(22) Blk + 4(5) Str" : "脉动 20(A8:22)格挡 + 4(A9:5)力量");
+                    }
+                    else if (string.Equals(ver, "0.111.1", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng" ? "Pulsate 8(10) + 20(22) Blk" : "脉动 8(10)伤 + 20(A8:22)格挡");
+                    }
+                    else
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng" ? "Pulsate 8(10) + 1 Vuln" : "脉动 8(10)伤 + 1 易伤");
+                    }
+                    continue;
+                }
+
+                if (string.Equals(propName, "SkulkingColonyHardenedShell", StringComparison.Ordinal))
+                {
+                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is103
+                        ? (15, 15, lang == "eng" ? "15 dmg / turn" : "每回合最多 15 伤")
+                        : (20, 20, lang == "eng" ? "20 dmg / turn" : "每回合最多 20 伤");
+                    continue;
+                }
+
+                if (string.Equals(propName, "SkulkingColonyMoves", StringComparison.Ordinal))
+                {
+                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is103
+                        ? (null, null, lang == "eng" ? "T1 Smash 12(13) → T2 Zoom + 10(13) Blk" : "T1 重击 12(13) → T2 猛冲 + 10(13)格挡")
+                        : (null, null, lang == "eng" ? "T1/T2 Zoom 14(16) (no Block)" : "T1/T2 连续猛冲 14(16)（无格挡）");
+                    continue;
+                }
+
+                if (string.Equals(propName, "HauntedShipMoves", StringComparison.Ordinal))
+                {
+                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is103
+                        ? (null, null, lang == "eng" ? "T1 5 Dazed → Random (Ram 10/11+1 Wk, Swipe, Stomp)" : "T1 5晕眩 → 随机（撞击速度10/11+1弱、扫击、践踏）")
+                        : (null, null, lang == "eng" ? "T1 3 Weak + 5 Dazed → Swipe / Stomp loop" : "T1 3虚弱 + 5晕眩 → 严格交替扫击/践踏");
+                    continue;
+                }
+
+                if (string.Equals(propName, "PunchConstructMoves", StringComparison.Ordinal))
+                {
+                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is103
+                        ? (null, null, lang == "eng" ? "Ready → Strong → Fast (1 Weak)" : "准备 → 强力拳 → 快速拳（1 虚弱）")
+                        : (null, null, lang == "eng" ? "Ready → Fast (1 Frail) → Strong" : "准备 → 快速拳（1 脆弱）→ 强力拳");
+                    continue;
+                }
+
+                if (string.Equals(propName, "FossilStalkerSuck", StringComparison.Ordinal))
+                {
+                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is103
+                        ? (null, null, lang == "eng" ? "+3 Str per player hit" : "每命中 1 名玩家获得 +3 力量")
+                        : (null, null, lang == "eng" ? "Flat +3 Str per hit wave" : "每次攻击最多获得 +3 力量");
                     continue;
                 }
 

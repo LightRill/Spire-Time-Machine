@@ -15,6 +15,7 @@ using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Enchantments;
+using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -56,6 +57,7 @@ internal static class Program
         RunTest("P2_LocalizationParityAndTerminologyLint", () => TestLocalizationParityAndTerminology(repoRoot, patchesDir));
         RunTest("P3_VersionRangeMatcherAndFutureGameResilience", TestVersionRangeMatcherAndResilience);
         RunTest("P3_ClassicRemovedCardsAndPortraitTitleIsolation", () => TestP3ClassicRemovedCardsAndPortraitTitleIsolation(repoRoot, patchesDir));
+        RunTest("V01071_HandlersAndMultiVersionTimelines", () => TestV01071HandlersAndMultiVersionTimelines(patchesDir));
 
         Console.WriteLine();
         Console.WriteLine($"TEST SUMMARY: {_passed} passed, {_failed} failed.");
@@ -73,7 +75,9 @@ internal static class Program
         catch (Exception ex)
         {
             _failed++;
-            Console.Error.WriteLine($"[FAIL] {name}: {ex.Message}");
+            Exception root = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+            Console.Error.WriteLine($"[FAIL] {name}: {root.GetType().Name}: {root.Message}");
+            Console.Error.WriteLine(root.StackTrace);
         }
     }
 
@@ -103,7 +107,7 @@ internal static class Program
     {
         Assert(Directory.Exists(patchesDir), $"Patches directory not found: {patchesDir}");
         string[] files = Directory.GetFiles(patchesDir, "*.json");
-        Assert(files.Length >= 3, $"Expected at least 3 patch files, found {files.Length}");
+        Assert(files.Length >= 4, $"Expected at least 4 patch files, found {files.Length}");
 
         var registry = new RollbackRegistry();
         registry.LoadFromJsonStrings(files.Select(File.ReadAllText));
@@ -112,6 +116,7 @@ internal static class Program
 
     private static void TestVersionComparer()
     {
+        Assert(VersionComparer.Instance.Compare("0.103.2", "0.107.1") < 0, "0.103.2 < 0.107.1");
         Assert(VersionComparer.Instance.Compare("0.107.1", "0.111.1") < 0, "0.107.1 < 0.111.1");
         Assert(VersionComparer.Instance.Compare("v0.111.1", "0.113.0") < 0, "v0.111.1 < 0.113.0");
         Assert(VersionComparer.Instance.Compare("0.114.0", "0.113.0") > 0, "0.114.0 > 0.113.0");
@@ -123,9 +128,10 @@ internal static class Program
         RollbackRegistry reg = LoadRealRegistry(patchesDir);
         EntityTimeline? axebot = reg.GetTimeline("MONSTER.AXEBOT");
         Assert(axebot != null, "MONSTER.AXEBOT timeline must exist");
-        Assert(axebot!.Snapshots.Count == 2, $"MONSTER.AXEBOT expected 2 snapshots (0.111.1 & 0.107.1), got {axebot.Snapshots.Count}");
+        Assert(axebot!.Snapshots.Count == 3, $"MONSTER.AXEBOT expected 3 snapshots (0.111.1, 0.107.1, 0.103.2), got {axebot.Snapshots.Count}");
         Assert(axebot.Snapshots[0].TargetVersion == "0.111.1", $"Newest target should be 0.111.1, got {axebot.Snapshots[0].TargetVersion}");
-        Assert(axebot.Snapshots[1].TargetVersion == "0.107.1", $"Oldest target should be 0.107.1, got {axebot.Snapshots[1].TargetVersion}");
+        Assert(axebot.Snapshots[1].TargetVersion == "0.107.1", $"Middle target should be 0.107.1, got {axebot.Snapshots[1].TargetVersion}");
+        Assert(axebot.Snapshots[2].TargetVersion == "0.103.2", $"Oldest target should be 0.103.2, got {axebot.Snapshots[2].TargetVersion}");
 
         VersionSnapshot? snap111 = axebot.FindByTargetVersion("0.111.1");
         Assert(snap111?.Entry.RollbackTo.Monster?.MinInitialHp?.AddInstanceProperty == "RespawnMaxHpBonus",
@@ -134,6 +140,11 @@ internal static class Program
         VersionSnapshot? snap107 = axebot.FindByTargetVersion("0.107.1");
         Assert(snap107?.Entry.RollbackTo.Monster?.IntProperties?["RespawnMaxHpBonus"].Base == 0,
             "0.107.1 Axebot snapshot should zero RespawnMaxHpBonus");
+
+        VersionSnapshot? snap103 = axebot.FindByTargetVersion("0.103.2");
+        Assert(snap103?.Entry.RollbackTo.Monster?.MinInitialHp?.Base == 40 &&
+               snap103.Entry.RollbackTo.Monster?.MaxInitialHp?.Base == 44,
+            "0.103.2 Axebot snapshot should restore 40-44 base HP");
     }
 
     private static void TestSmartPresets(string patchesDir)
@@ -552,7 +563,7 @@ internal static class Program
         }
 
         Console.WriteLine($"       Verified {checkedEntries} patch entries directly against real sts2.dll (v0.114.0)!");
-        Assert(checkedEntries >= 81, $"Expected at least 81 verified entries, got {checkedEntries}");
+        Assert(checkedEntries >= 219, $"Expected at least 219 verified entries, got {checkedEntries}");
     }
 
     private static void TestLocOverlayPatcher(string patchesDir)
@@ -674,7 +685,41 @@ internal static class Program
             new DiamondDiademV01071Handler(),
             new DistinguishedCapeV01071Handler(),
             new SereTalonV01071Handler(),
-            new ToastyMittensV01071Handler()
+            new ToastyMittensV01071Handler(),
+            // v0.107.1 -> v0.103.2 (Cards)
+            new BladeOfInkV01032Handler(),
+            new HyperbeamV01032Handler(),
+            new HowlFromBeyondV01032Handler(),
+            new PactsEndV01032Handler(),
+            new ConflagrationV01032Handler(),
+            new DrumOfBattleV01032Handler(),
+            new SidestepFollowThroughV01032Handler(),
+            new ParryV01032Handler(),
+            new SwordSageV01032Handler(),
+            new ShatterV01032Handler(),
+            new TeslaCoilV01032Handler(),
+            new EntrenchV01032Handler(),
+            new NeowsFuryV01032Handler(),
+            new NightmareV01032Handler(),
+            new GoldAxeV01032Handler(),
+            new StratagemV01032Handler(),
+            new TagTeamV01032Handler(),
+            // v0.107.1 -> v0.103.2 (Monsters)
+            new AxebotV01032Handler(),
+            new InfestedPrismV01032Handler(),
+            new SkulkingColonyV01032Handler(),
+            new HauntedShipV01032Handler(),
+            new PunchConstructV01032Handler(),
+            new FossilStalkerV01032Handler(),
+            // v0.107.1 -> v0.103.2 (Relics, Ancients & Events)
+            new PumpkinCandleV01032Handler(),
+            new BoomingConchV01032Handler(),
+            new NutritiousSoupV01032Handler(),
+            new ScrollBoxesV01032Handler(),
+            new InfusedCoreV01032Handler(),
+            new TheBootV01032Handler(),
+            new SlipperyBridgeV01032Handler(),
+            new WarHistorianRepyV01032Handler()
         };
 
         try
@@ -1339,12 +1384,13 @@ internal static class Program
 
     private static void TestP3ClassicRemovedCardsAndPortraitTitleIsolation(string repoRoot, string patchesDir)
     {
+        const string followThroughPortrait = "res://SpireTimeMachine/assets/legacy/cards/follow_through.png";
         const string scarePortrait = "res://SpireTimeMachine/assets/legacy/cards/scare.png";
         const string rapidShotPortrait = "res://SpireTimeMachine/assets/legacy/cards/rapid_shot.png";
 
         // 1. Verify packed historical portraits exist on disk and have valid PNG magic headers
         string legacyCardsDir = Path.Combine(repoRoot, "src", "SpireTimeMachine", "SpireTimeMachine", "assets", "legacy", "cards");
-        foreach (string pngName in new[] { "scare.png", "rapid_shot.png" })
+        foreach (string pngName in new[] { "follow_through.png", "scare.png", "rapid_shot.png" })
         {
             string full = Path.Combine(legacyCardsDir, pngName);
             Assert(File.Exists(full), $"Missing extracted official portrait: {full}");
@@ -1357,7 +1403,7 @@ internal static class Program
             }
         }
 
-        // 2. Verify built-in CARD.SIDESTEP -> Scare (v0.107.1) & CARD.TWIN_SHOT -> RapidShot (v0.113.0)
+        // 2. Verify built-in 3-era CARD.SIDESTEP (v0.103.2 FollowThrough -> v0.107.1 Scare -> v0.114.0 Sidestep) & CARD.TWIN_SHOT
         RollbackRegistry reg = LoadRealRegistry(patchesDir);
         var pm = new ProfileManager(reg, () => null, _ => { }, () => false);
         var guard = new CompatibilityGuard();
@@ -1377,24 +1423,56 @@ internal static class Program
                 return active != null && string.Equals(active.TargetVersion, scareHandler.TargetVersion, StringComparison.OrdinalIgnoreCase);
             });
 
+            var followHandler = new SidestepFollowThroughV01032Handler();
+            Assert(followHandler.CheckCompatibility(out string? followCompatErr), $"SidestepFollowThroughV01032Handler compat failed: {followCompatErr}");
+            followHandler.Install(harmony, () =>
+            {
+                VersionSnapshot? active = pm.GetActiveSnapshot(followHandler.EntityId);
+                return active != null && string.Equals(active.TargetVersion, followHandler.TargetVersion, StringComparison.OrdinalIgnoreCase);
+            });
+
             EntityTimeline? sidestepTl = reg.GetTimeline("CARD.SIDESTEP");
-            Assert(sidestepTl != null, "Built-in v0.111.1.json must register CARD.SIDESTEP timeline");
+            Assert(sidestepTl != null && sidestepTl.Snapshots.Count == 2,
+                $"CARD.SIDESTEP must have 2 historical snapshots (0.107.1 Scare & 0.103.2 FollowThrough), got {sidestepTl?.Snapshots.Count}");
             VersionSnapshot? scareSnap = sidestepTl!.FindByTargetVersion("0.107.1");
             Assert(scareSnap != null && scareSnap.Tier == RollbackTier.LegacyRemoved && scareSnap.Directions == ChangeDirection.MixedNeutral,
                 "CARD.SIDESTEP 0.107.1 snapshot must have Tier=LegacyRemoved and Directions=MixedNeutral");
+            VersionSnapshot? followSnap = sidestepTl.FindByTargetVersion("0.103.2");
+            Assert(followSnap != null && followSnap.Tier == RollbackTier.LegacyRemoved && followSnap.Directions == ChangeDirection.MixedNeutral,
+                "CARD.SIDESTEP 0.103.2 snapshot must have Tier=LegacyRemoved and Directions=MixedNeutral");
 
-            // Globally activate Scare AND ensure vanilla preview card stays 100% isolated!
+            // Globally activate Scare AND ensure both FollowThrough preview and vanilla preview stay 100% isolated!
             pm.SetEntityVersion("CARD.SIDESTEP", "0.107.1");
 
             PropertyInfo isMutableProp = typeof(AbstractModel).GetProperty("IsMutable", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
 
+            var followCard = (Sidestep)Activator.CreateInstance(typeof(Sidestep))!;
             var scareCard = (Sidestep)Activator.CreateInstance(typeof(Sidestep))!;
             var sidestepVan = (Sidestep)Activator.CreateInstance(typeof(Sidestep))!;
+            isMutableProp.SetValue(followCard, true);
             isMutableProp.SetValue(scareCard, true);
             isMutableProp.SetValue(sidestepVan, true);
+            PreviewOverrideScope.BindSnapshot(followCard, followSnap);
             PreviewOverrideScope.BindSnapshot(scareCard, scareSnap);
             PreviewOverrideScope.BindVanilla(sidestepVan);
 
+            // FollowThrough (v0.103.2) assertions
+            Assert(followCard.EnergyCost.Canonical == 1 && followCard.Rarity == CardRarity.Common &&
+                   followCard.Type == CardType.Attack && followCard.TargetType == TargetType.AnyEnemy,
+                $"FollowThrough v0.103.2 must be 1-cost Common Attack targeting AnyEnemy (got cost={followCard.EnergyCost.Canonical}, rarity={followCard.Rarity}, type={followCard.Type}, target={followCard.TargetType})");
+            Assert(followCard.DynamicVars.Damage.BaseValue == 7m && followCard.DynamicVars["CardCount"].BaseValue == 5m,
+                $"FollowThrough v0.103.2 expected Damage=7, CardCount=5, got {followCard.DynamicVars.Damage.BaseValue}/{followCard.DynamicVars["CardCount"].BaseValue}");
+            Assert(!followCard.Keywords.Contains(CardKeyword.Exhaust), "FollowThrough v0.103.2 must NOT have Exhaust");
+            followCard.UpgradeInternal(silent: true);
+            Assert(followCard.DynamicVars.Damage.BaseValue == 9m, $"Upgraded FollowThrough v0.103.2 expected Damage=9, got {followCard.DynamicVars.Damage.BaseValue}");
+            Assert(CardPortraitOverlay.ResolvePortraitResPath(followCard) == followThroughPortrait,
+                "FollowThrough preview card must resolve follow_through.png portrait");
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(followCard.TitleLocString, "zhs", out bool fb1, out string? fTitleZhs) && fb1 && fTitleZhs == "跟进",
+                $"FollowThrough v0.103.2 zhs title expected '跟进', got '{fTitleZhs}'");
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(followCard.TitleLocString, "eng", out bool fb2, out string? fTitleEng) && fb2 && fTitleEng == "Follow Through",
+                $"FollowThrough v0.103.2 eng title expected 'Follow Through', got '{fTitleEng}'");
+
+            // Scare (v0.107.1) & Vanilla Sidestep (v0.114.0) assertions
             Assert(scareCard.TargetType == TargetType.AllEnemies, $"Scare v0.107.1 TargetType expected AllEnemies, got {scareCard.TargetType}");
             Assert(sidestepVan.TargetType == TargetType.Self, $"Sidestep vanilla TargetType expected Self, got {sidestepVan.TargetType}");
             Assert(scareCard.Keywords.Contains(CardKeyword.Exhaust), "Scare v0.107.1 must have Exhaust keyword");
@@ -1416,9 +1494,9 @@ internal static class Program
                 "Vanilla Sidestep TitleLocString must stay vanilla-bound with null override");
 
             MethodInfo sidestepOnPlay = AccessTools.Method(typeof(Sidestep), "OnPlay", new[] { typeof(MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext), typeof(CardPlay) })!;
-            Assert(Harmony.GetPatchInfo(sidestepOnPlay)?.Prefixes.Count > 0, "Sidestep.OnPlay must have Scare prefix installed");
+            Assert(Harmony.GetPatchInfo(sidestepOnPlay)?.Prefixes.Count >= 2, "Sidestep.OnPlay must have both Scare & FollowThrough prefixes installed");
             MethodInfo sidestepTips = AccessTools.PropertyGetter(typeof(Sidestep), "ExtraHoverTips")!;
-            Assert(Harmony.GetPatchInfo(sidestepTips)?.Prefixes.Count > 0, "Sidestep.ExtraHoverTips must have Scare prefix installed");
+            Assert(Harmony.GetPatchInfo(sidestepTips)?.Prefixes.Count >= 2, "Sidestep.ExtraHoverTips must have both Scare & FollowThrough prefixes installed");
 
             // 3. Verify CARD.TWIN_SHOT -> RapidShot (v0.113.0) title & portrait isolation
             VersionSnapshot rapidSnap = reg.GetTimeline("CARD.TWIN_SHOT")!.FindByTargetVersion("0.113.0")!;
@@ -1442,14 +1520,351 @@ internal static class Program
             rapidCard.UpgradeInternal(silent: true);
             Assert(rapidCard.DynamicVars["HitCount"].BaseValue == 4m, "Upgraded RapidShot v0.113.0 must have HitCount=4");
 
-            // 4. Verify MixedNeutral CARD.SIDESTEP is excluded from disadvantage presets and included in PinToVersion("0.107.1")
+            // 4. Verify MixedNeutral CARD.SIDESTEP is excluded from disadvantage presets and pinned accurately per era
             Dictionary<string, string> nerfPlusPreset = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
             Assert(!nerfPlusPreset.ContainsKey("CARD.SIDESTEP"), "MixedNeutral CARD.SIDESTEP must NOT be included in Nerf+LeansNerf preset");
             Dictionary<string, string> pin107 = reg.BuildPresetPinToVersion("0.107.1");
             Assert(pin107.TryGetValue("CARD.SIDESTEP", out string? sidestepPin) && sidestepPin == "0.107.1",
                 "PinToVersion('0.107.1') must revert CARD.SIDESTEP to Scare (0.107.1)");
+            Dictionary<string, string> pin103 = reg.BuildPresetPinToVersion("0.103.2");
+            Assert(pin103.TryGetValue("CARD.SIDESTEP", out string? followPin) && followPin == "0.103.2",
+                "PinToVersion('0.103.2') must revert CARD.SIDESTEP to Follow Through (0.103.2)");
 
             pm.ResetAllToLatest();
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    private static void TestV01071HandlersAndMultiVersionTimelines(string patchesDir)
+    {
+        RollbackRegistry reg = LoadRealRegistry(patchesDir);
+        var pm = new ProfileManager(reg, () => null, _ => { }, () => false);
+        var guard = new CompatibilityGuard();
+        var harmony = new Harmony("yu.SpireTimeMachine.Tests.V01071");
+
+        IBalanceRollbackHandler[] v01071Handlers =
+        {
+            new BladeOfInkV01071Handler(),
+            new BladeOfInkV01032Handler(),
+            new HyperbeamV01071Handler(),
+            new HyperbeamV01032Handler(),
+            new HowlFromBeyondV01032Handler(),
+            new PactsEndV01032Handler(),
+            new ConflagrationV01032Handler(),
+            new DrumOfBattleV01032Handler(),
+            new SidestepScareV01071Handler(),
+            new SidestepFollowThroughV01032Handler(),
+            new ParryV01032Handler(),
+            new SwordSageV01032Handler(),
+            new ShatterV01032Handler(),
+            new TeslaCoilV01032Handler(),
+            new EntrenchV01032Handler(),
+            new NeowsFuryV01032Handler(),
+            new NightmareV01032Handler(),
+            new GoldAxeV01032Handler(),
+            new StratagemV01032Handler(),
+            new TagTeamV01032Handler(),
+            new AxebotV01032Handler(),
+            new InfestedPrismV01111Handler(),
+            new InfestedPrismV01032Handler(),
+            new SkulkingColonyV01032Handler(),
+            new HauntedShipV01032Handler(),
+            new PunchConstructV01032Handler(),
+            new FossilStalkerV01032Handler(),
+            new PumpkinCandleV01032Handler(),
+            new BoomingConchV01032Handler(),
+            new NutritiousSoupV01032Handler(),
+            new ScrollBoxesV01032Handler(),
+            new InfusedCoreV01032Handler(),
+            new TheBootV01032Handler(),
+            new SlipperyBridgeV01032Handler(),
+            new WarHistorianRepyV01032Handler()
+        };
+
+        try
+        {
+            new DataCardPatcher().Install(harmony, reg, pm, guard);
+            new DataMonsterPatcher().Install(harmony, reg, pm, guard);
+            new DataAncientPatcher().Install(harmony, reg, pm, guard);
+            new LocOverlayPatcher().Install(harmony, reg, pm, guard);
+
+            foreach (IBalanceRollbackHandler h in v01071Handlers)
+            {
+                Assert(h.CheckCompatibility(out string? err), $"{h.HandlerId} failed compat: {err}");
+                h.Install(harmony, () =>
+                {
+                    VersionSnapshot? active = pm.GetActiveSnapshot(h.EntityId);
+                    return active != null && string.Equals(active.TargetVersion, h.TargetVersion, StringComparison.OrdinalIgnoreCase);
+                });
+            }
+            Assert(guard.IncompatibleCount == 0, $"V01071 test encountered {guard.IncompatibleCount} incompatible hook(s)");
+
+            PropertyInfo isMutableProp = typeof(AbstractModel).GetProperty("IsMutable", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+
+            // 1. DataOnly cards (including undocumented AstralPulse & Juggernaut + multi-stat Fusion/TheSealedThrone/Reflect/DeathMarch)
+            var astral = (AstralPulse)Activator.CreateInstance(typeof(AstralPulse))!;
+            isMutableProp.SetValue(astral, true);
+            PreviewOverrideScope.BindSnapshot(astral, reg.GetTimeline("CARD.ASTRAL_PULSE")!.FindByTargetVersion("0.103.2")!);
+            Assert(astral.DynamicVars.Damage.BaseValue == 14m && astral.DynamicVars["HitCount"].BaseValue == 1m,
+                $"AstralPulse v0.103.2 expected Damage=14, HitCount=1, got {astral.DynamicVars.Damage.BaseValue}/{astral.DynamicVars["HitCount"].BaseValue}");
+            astral.UpgradeInternal(silent: true);
+            Assert(astral.DynamicVars.Damage.BaseValue == 18m && astral.DynamicVars["HitCount"].BaseValue == 1m,
+                $"AstralPulse+ v0.103.2 expected Damage=18, HitCount=1, got {astral.DynamicVars.Damage.BaseValue}/{astral.DynamicVars["HitCount"].BaseValue}");
+
+            var fusion = (Fusion)Activator.CreateInstance(typeof(Fusion))!;
+            isMutableProp.SetValue(fusion, true);
+            PreviewOverrideScope.BindSnapshot(fusion, reg.GetTimeline("CARD.FUSION")!.FindByTargetVersion("0.103.2")!);
+            Assert(fusion.EnergyCost.Canonical == 2 && !fusion.Keywords.Contains(CardKeyword.Exhaust),
+                "Fusion v0.103.2 must cost 2 and remove Exhaust");
+            fusion.UpgradeInternal(silent: true);
+            Assert(fusion.EnergyCost.GetResolved() == 1 && fusion.EnergyCost.WasJustUpgraded,
+                $"Fusion+ v0.103.2 must upgrade resolved cost to 1, got {fusion.EnergyCost.GetResolved()}");
+
+            var throne = (TheSealedThrone)Activator.CreateInstance(typeof(TheSealedThrone))!;
+            isMutableProp.SetValue(throne, true);
+            PreviewOverrideScope.BindSnapshot(throne, reg.GetTimeline("CARD.THE_SEALED_THRONE")!.FindByTargetVersion("0.103.2")!);
+            Assert(!throne.Keywords.Contains(CardKeyword.Innate), "TheSealedThrone v0.103.2 base must NOT be Innate");
+            throne.UpgradeInternal(silent: true);
+            Assert(throne.Keywords.Contains(CardKeyword.Innate), "TheSealedThrone+ v0.103.2 must add Innate");
+
+            var jugg = (Juggernaut)Activator.CreateInstance(typeof(Juggernaut))!;
+            PreviewOverrideScope.BindSnapshot(jugg, reg.GetTimeline("CARD.JUGGERNAUT")!.FindByTargetVersion("0.103.2")!);
+            Assert(jugg.DynamicVars["JuggernautPower"].BaseValue == 5m, "Juggernaut v0.103.2 must expose JuggernautPower=5");
+
+            var reflect = (Reflect)Activator.CreateInstance(typeof(Reflect))!;
+            isMutableProp.SetValue(reflect, true);
+            PreviewOverrideScope.BindSnapshot(reflect, reg.GetTimeline("CARD.REFLECT")!.FindByTargetVersion("0.103.2")!);
+            Assert(reflect.DynamicVars.Block.BaseValue == 17m, "Reflect v0.103.2 must expose Block=17");
+            reflect.UpgradeInternal(silent: true);
+            Assert(reflect.DynamicVars.Block.BaseValue == 21m, "Reflect+ v0.103.2 must upgrade Block to 21");
+
+            var deathMarch = (DeathMarch)Activator.CreateInstance(typeof(DeathMarch))!;
+            isMutableProp.SetValue(deathMarch, true);
+            PreviewOverrideScope.BindSnapshot(deathMarch, reg.GetTimeline("CARD.DEATH_MARCH")!.FindByTargetVersion("0.103.2")!);
+            Assert(deathMarch.DynamicVars.CalculationBase.BaseValue == 8m && deathMarch.DynamicVars.ExtraDamage.BaseValue == 3m,
+                "DeathMarch v0.103.2 must expose CalculationBase=8, ExtraDamage=3");
+            deathMarch.UpgradeInternal(silent: true);
+            Assert(deathMarch.DynamicVars.CalculationBase.BaseValue == 9m && deathMarch.DynamicVars.ExtraDamage.BaseValue == 4m,
+                "DeathMarch+ v0.103.2 must upgrade to 9/+4");
+
+            // 2. Handler Cards: Conflagration, DrumOfBattle, BladeOfInk 3-era, Shatter, TeslaCoil, Stratagem, Entrench/Nimble
+            var conflag = (Conflagration)Activator.CreateInstance(typeof(Conflagration))!;
+            isMutableProp.SetValue(conflag, true);
+            PreviewOverrideScope.BindSnapshot(conflag, reg.GetTimeline("CARD.CONFLAGRATION")!.FindByTargetVersion("0.103.2")!);
+            Assert(conflag.DynamicVars.CalculationBase.BaseValue == 8m && conflag.DynamicVars.ExtraDamage.BaseValue == 2m &&
+                   conflag.DynamicVars["CalculatedDamage"].BaseValue == 8m,
+                "Conflagration v0.103.2 must expose CalculationBase=8, ExtraDamage=2, CalculatedDamage=8");
+            conflag.UpgradeInternal(silent: true);
+            Assert(conflag.DynamicVars.CalculationBase.BaseValue == 9m && conflag.DynamicVars.ExtraDamage.BaseValue == 3m,
+                "Conflagration+ v0.103.2 must upgrade to 9/+3");
+
+            var drum = (DrumOfBattle)Activator.CreateInstance(typeof(DrumOfBattle))!;
+            isMutableProp.SetValue(drum, true);
+            PreviewOverrideScope.BindSnapshot(drum, reg.GetTimeline("CARD.DRUM_OF_BATTLE")!.FindByTargetVersion("0.103.2")!);
+            Assert(drum.EnergyCost.Canonical == 0 && drum.Type == CardType.Power && drum.DynamicVars.Cards.BaseValue == 2m,
+                $"DrumOfBattle v0.103.2 must be 0-cost Power with Cards=2 (got cost={drum.EnergyCost.Canonical}, type={drum.Type}, cards={drum.DynamicVars.Cards.BaseValue})");
+            drum.UpgradeInternal(silent: true);
+            Assert(drum.DynamicVars.Cards.BaseValue == 3m, "DrumOfBattle+ v0.103.2 must upgrade Cards to 3");
+
+            // BladeOfInk 3-era Inky isolation: +2 (0.103.2) vs +1 (0.107.1) vs 0 (v0.114.0)
+            pm.SetEntityVersion("CARD.BLADE_OF_INK", "0.103.2");
+            var inky103 = (Inky)Activator.CreateInstance(typeof(Inky))!;
+            Assert(inky103.DynamicVars.ContainsKey("Damage") && inky103.DynamicVars.Damage.BaseValue == 2m &&
+                   inky103.EnchantDamageAdditive(4m, ValueProp.Move) == 2m &&
+                   inky103.EnchantDamageAdditive(2m, inky103.DynamicVars.Damage.Props) == 0m,
+                "Inky under BladeOfInk v0.103.2 must add +2 powered attack damage without self-doubling");
+            pm.SetEntityVersion("CARD.BLADE_OF_INK", "0.107.1");
+            var inky107 = (Inky)Activator.CreateInstance(typeof(Inky))!;
+            Assert(inky107.DynamicVars.Damage.BaseValue == 1m && inky107.EnchantDamageAdditive(4m, ValueProp.Move) == 1m,
+                "Inky under BladeOfInk v0.107.1 must add +1 powered attack damage");
+            pm.ResetAllToLatest();
+
+            var shatter = (Shatter)Activator.CreateInstance(typeof(Shatter))!;
+            PreviewOverrideScope.BindSnapshot(shatter, reg.GetTimeline("CARD.SHATTER")!.FindByTargetVersion("0.103.2")!);
+            Assert(shatter.DynamicVars.Damage.BaseValue == 11m && !shatter.Keywords.Contains(CardKeyword.Exhaust),
+                "Shatter v0.103.2 must deal 11 damage and have no Exhaust");
+
+            var tesla = (TeslaCoil)Activator.CreateInstance(typeof(TeslaCoil))!;
+            isMutableProp.SetValue(tesla, true);
+            PreviewOverrideScope.BindSnapshot(tesla, reg.GetTimeline("CARD.TESLA_COIL")!.FindByTargetVersion("0.103.2")!);
+            Assert(tesla.DynamicVars.Damage.BaseValue == 3m, "TeslaCoil v0.103.2 base damage expected 3");
+            tesla.UpgradeInternal(silent: true);
+            Assert(tesla.DynamicVars.Damage.BaseValue == 6m, $"TeslaCoil+ v0.103.2 expected Damage=6 (+3), got {tesla.DynamicVars.Damage.BaseValue}");
+
+            var stratagem = (Stratagem)Activator.CreateInstance(typeof(Stratagem))!;
+            PreviewOverrideScope.BindSnapshot(stratagem, reg.GetTimeline("CARD.STRATAGEM")!.FindByTargetVersion("0.103.2")!);
+            Assert(stratagem.MultiplayerConstraint == CardMultiplayerConstraint.SingleplayerOnly,
+                "Stratagem v0.103.2 must restore SingleplayerOnly constraint");
+
+            var entrench = (Entrench)Activator.CreateInstance(typeof(Entrench))!;
+            var nimble = (Nimble)Activator.CreateInstance(typeof(Nimble))!;
+            isMutableProp.SetValue(entrench, true);
+            isMutableProp.SetValue(nimble, true);
+            AccessTools.Property(typeof(EnchantmentModel), nameof(EnchantmentModel.Card))!.SetValue(nimble, entrench);
+            AccessTools.Property(typeof(EnchantmentModel), nameof(EnchantmentModel.Amount))!.SetValue(nimble, 2);
+            pm.SetEntityVersion("CARD.ENTRENCH", "0.103.2");
+            Assert(nimble.EnchantBlockAdditive(10m) == 0m,
+                "Nimble bound to Entrench under v0.103.2 must add 0 Block (pre-block-modifier fix)");
+            pm.ResetAllToLatest();
+            Assert(nimble.EnchantBlockAdditive(10m) == 2m,
+                "Vanilla Nimble bound to Entrench must add +2 Block");
+
+            // 3. Monster State Machines & Ascension Stats
+            // 3a. Axebot 0.103.2: 40-44 / A8: 42-46 HP, SHARPEN_MOVE + RAND_MOVE, AxebotsNormal.HasScene=false
+            var axebot = (Axebot)Activator.CreateInstance(typeof(Axebot))!;
+            VersionSnapshot axe103 = reg.GetTimeline("MONSTER.AXEBOT")!.FindByTargetVersion("0.103.2")!;
+            using (PreviewOverrideScope.EnterMonsterPreview(axe103, forceVanilla: false))
+            using (PreviewOverrideScope.EnterAscensionSimulation(false))
+            {
+                Assert(axebot.MinInitialHp == 40 && axebot.MaxInitialHp == 44,
+                    $"Axebot v0.103.2 base HP expected 40-44, got {axebot.MinInitialHp}-{axebot.MaxInitialHp}");
+            }
+            using (PreviewOverrideScope.EnterMonsterPreview(axe103, forceVanilla: false))
+            using (PreviewOverrideScope.EnterAscensionSimulation(true))
+            {
+                Assert(axebot.MinInitialHp == 42 && axebot.MaxInitialHp == 46,
+                    $"Axebot v0.103.2 A8 HP expected 42-46, got {axebot.MinInitialHp}-{axebot.MaxInitialHp}");
+            }
+            pm.SetEntityVersion("MONSTER.AXEBOT", "0.103.2");
+            var axebotsEncounter = (AxebotsNormal)Activator.CreateInstance(typeof(AxebotsNormal))!;
+            Assert(!axebotsEncounter.HasScene && axebotsEncounter.Slots.Count == 0 && Math.Abs(axebotsEncounter.GetCameraScaling() - 0.9f) < 0.001f,
+                "AxebotsNormal under v0.103.2 must disable custom scene (auto-layout), clear slots, and set camera scaling 0.9f");
+            MethodInfo axeGenSm = typeof(Axebot).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var axeSm103 = (MonsterMoveStateMachine)axeGenSm.Invoke(axebot, null)!;
+            Assert(axeSm103.States.ContainsKey("SHARPEN_MOVE") && axeSm103.States.ContainsKey("RAND_MOVE"),
+                "Axebot v0.103.2 state machine must include SHARPEN_MOVE and RAND_MOVE");
+            pm.ResetAllToLatest();
+
+            // 3b. InfestedPrism 3-era (0.103.2): HP 200/215, PULSATE_MOVE has Buff+Defend (no Attack/Debuff), VitalSparkPower EnergyVar(1)
+            var prism = (InfestedPrism)Activator.CreateInstance(typeof(InfestedPrism))!;
+            VersionSnapshot prism103 = reg.GetTimeline("MONSTER.INFESTED_PRISM")!.FindByTargetVersion("0.103.2")!;
+            using (PreviewOverrideScope.EnterMonsterPreview(prism103, forceVanilla: false))
+            using (PreviewOverrideScope.EnterAscensionSimulation(true))
+            {
+                Assert(prism.MinInitialHp == 215 && prism.MaxInitialHp == 215,
+                    $"InfestedPrism v0.103.2 A8 HP expected 215, got {prism.MinInitialHp}");
+            }
+            pm.SetEntityVersion("MONSTER.INFESTED_PRISM", "0.103.2");
+            MethodInfo prismGenSm = typeof(InfestedPrism).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var prismSm103 = (MonsterMoveStateMachine)prismGenSm.Invoke(prism, null)!;
+            var pulsate103 = (MoveState)prismSm103.States["PULSATE_MOVE"];
+            Assert(prismSm103.States.ContainsKey("RADIATE_MOVE") &&
+                   pulsate103.Intents.OfType<BuffIntent>().Any() &&
+                   pulsate103.Intents.OfType<DefendIntent>().Any() &&
+                   !pulsate103.Intents.OfType<SingleAttackIntent>().Any() &&
+                   !pulsate103.Intents.OfType<DebuffIntent>().Any(),
+                "InfestedPrism v0.103.2 PULSATE_MOVE must have Buff+Defend with NO Attack and NO Debuff");
+            var vitalSpark = (VitalSparkPower)Activator.CreateInstance(typeof(VitalSparkPower))!;
+            Assert(vitalSpark.DynamicVars.ContainsKey("Energy") && vitalSpark.DynamicVars.Energy.BaseValue == 1m,
+                "VitalSparkPower under InfestedPrism v0.103.2 must expose EnergyVar(1)");
+            pm.ResetAllToLatest();
+
+            // 3c. SkulkingColony, HauntedShip, PunchConstruct state machines
+            pm.SetEntityVersion("MONSTER.SKULKING_COLONY", "0.103.2");
+            var colony = (SkulkingColony)Activator.CreateInstance(typeof(SkulkingColony))!;
+            var colonySm = (MonsterMoveStateMachine)typeof(SkulkingColony).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(colony, null)!;
+            var zoom103 = (MoveState)colonySm.States["ZOOM_MOVE"];
+            Assert(colonySm.States.ContainsKey("SMASH_MOVE") &&
+                   zoom103.Intents.OfType<SingleAttackIntent>().Any() &&
+                   zoom103.Intents.OfType<DefendIntent>().Any(),
+                "SkulkingColony v0.103.2 must restore SMASH_MOVE and Attack+Defend ZOOM_MOVE");
+
+            pm.SetEntityVersion("MONSTER.HAUNTED_SHIP", "0.103.2");
+            var ship = (HauntedShip)Activator.CreateInstance(typeof(HauntedShip))!;
+            var shipSm = (MonsterMoveStateMachine)typeof(HauntedShip).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(ship, null)!;
+            var haunt103 = (MoveState)shipSm.States["HAUNT_MOVE"];
+            Assert(shipSm.States.ContainsKey("RAMMING_SPEED_MOVE") && shipSm.States.ContainsKey("RAND") &&
+                   haunt103.Intents.OfType<StatusIntent>().Any() && !haunt103.Intents.OfType<DebuffIntent>().Any(),
+                "HauntedShip v0.103.2 must restore RAMMING_SPEED_MOVE, RAND branch, and Status-only HAUNT_MOVE");
+
+            pm.SetEntityVersion("MONSTER.PUNCH_CONSTRUCT", "0.103.2");
+            var punch = (PunchConstruct)Activator.CreateInstance(typeof(PunchConstruct))!;
+            var punchSm = (MonsterMoveStateMachine)typeof(PunchConstruct).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(punch, null)!;
+            var readyMove = (MoveState)punchSm.States["READY_MOVE"];
+            Assert(readyMove.FollowUpState?.Id == "STRONG_PUNCH_MOVE",
+                $"PunchConstruct v0.103.2 READY_MOVE must transition to STRONG_PUNCH_MOVE, got '{readyMove.FollowUpState?.Id}'");
+            pm.ResetAllToLatest();
+
+            // 3d. DataOnly monsters: Vantom, WaterfallGiant, SoulFysh, ScrollOfBiting
+            const BindingFlags monsterPropFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+            var vantom = (Vantom)Activator.CreateInstance(typeof(Vantom))!;
+            VersionSnapshot vantom103 = reg.GetTimeline("MONSTER.VANTOM")!.FindByTargetVersion("0.103.2")!;
+            PropertyInfo slipperyProp = typeof(Vantom).GetProperty("SlipperyAmt", monsterPropFlags)!;
+            PropertyInfo dismemberProp = typeof(Vantom).GetProperty("DismemberDamage", monsterPropFlags)!;
+            using (PreviewOverrideScope.EnterMonsterPreview(vantom103, forceVanilla: false))
+            using (PreviewOverrideScope.EnterAscensionSimulation(true))
+            {
+                Assert((int)slipperyProp.GetValue(vantom)! == 9 && (int)dismemberProp.GetValue(vantom)! == 30,
+                    $"Vantom v0.103.2 A9 expected Slippery=9, Dismember=30, got {slipperyProp.GetValue(vantom)}/{dismemberProp.GetValue(vantom)}");
+            }
+
+            var soulFysh = (SoulFysh)Activator.CreateInstance(typeof(SoulFysh))!;
+            VersionSnapshot fysh103 = reg.GetTimeline("MONSTER.SOUL_FYSH")!.FindByTargetVersion("0.103.2")!;
+            PropertyInfo screamProp = typeof(SoulFysh).GetProperty("ScreamDamage", monsterPropFlags)!;
+            using (PreviewOverrideScope.EnterMonsterPreview(fysh103, forceVanilla: false))
+            using (PreviewOverrideScope.EnterAscensionSimulation(false))
+            {
+                Assert((int)screamProp.GetValue(soulFysh)! == 11,
+                    $"SoulFysh v0.103.2 base ScreamDamage expected 11, got {screamProp.GetValue(soulFysh)}");
+            }
+
+            // 4. Relics & Enchantments: PumpkinCandle, BoomingConch, NutritiousSoup/TezcatarasEmber, InfusedCore
+            var candle = (PumpkinCandle)Activator.CreateInstance(typeof(PumpkinCandle))!;
+            PreviewOverrideScope.BindSnapshot(candle, reg.GetTimeline("RELIC.PUMPKIN_CANDLE")!.FindByTargetVersion("0.103.2")!);
+            Assert(!candle.ShowCounter && candle.DynamicVars.Energy.BaseValue == 1m,
+                "PumpkinCandle v0.103.2 must hide counter and expose EnergyVar(1)");
+
+            var conch = (BoomingConch)Activator.CreateInstance(typeof(BoomingConch))!;
+            PreviewOverrideScope.BindSnapshot(conch, reg.GetTimeline("RELIC.BOOMING_CONCH")!.FindByTargetVersion("0.103.2")!);
+            Assert(conch.DynamicVars.Cards.BaseValue == 2m && !conch.DynamicVars.ContainsKey("Energy"),
+                "BoomingConch v0.103.2 must expose CardsVar(2) without EnergyVar");
+
+            var soup103 = (NutritiousSoup)Activator.CreateInstance(typeof(NutritiousSoup))!;
+            PreviewOverrideScope.BindSnapshot(soup103, reg.GetTimeline("RELIC.NUTRITIOUS_SOUP")!.FindByTargetVersion("0.103.2")!);
+            using (PreviewOverrideScope.EnterPreviewContextFor(soup103))
+            {
+                var ember103 = (TezcatarasEmber)Activator.CreateInstance(typeof(TezcatarasEmber))!;
+                Assert(ember103.EnchantDamageAdditive(6m, ValueProp.Move) == 0m && !ember103.DynamicVars.ContainsKey("Damage"),
+                    "TezcatarasEmber under NutritiousSoup v0.103.2 preview must add 0 damage and drop DamageVar");
+            }
+            var emberVan = (TezcatarasEmber)Activator.CreateInstance(typeof(TezcatarasEmber))!;
+            Assert(emberVan.EnchantDamageAdditive(6m, ValueProp.Move) == 3m,
+                "Vanilla TezcatarasEmber must add +3 damage");
+
+            var core103 = (InfusedCore)Activator.CreateInstance(typeof(InfusedCore))!;
+            PreviewOverrideScope.BindSnapshot(core103, reg.GetTimeline("RELIC.INFUSED_CORE")!.FindByTargetVersion("0.103.2")!);
+            Assert(core103.DynamicVars["Lightning"].BaseValue == 3m && !core103.DynamicVars.ContainsKey("Damage"),
+                "InfusedCore v0.103.2 must expose Lightning=3 without DamageVar");
+            pm.SetEntityVersion("RELIC.INFUSED_CORE", "0.103.2");
+            Assert(core103.ModifyOrbValue(null!, 5m) == 5m,
+                "InfusedCore v0.103.2 ModifyOrbValue must leave orb value unchanged");
+            pm.ResetAllToLatest();
+
+            // 5. Smart Preset Multi-Version Verification (Double-Nerf, Buff-then-Nerf, MixedLeansNerf, MixedNeutral)
+            Dictionary<string, string> pureNerfs = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf);
+            Assert(pureNerfs.TryGetValue("CARD.MINION_SACRIFICE", out string? msPin) && msPin == "0.103.2",
+                $"Double-nerf CARD.MINION_SACRIFICE must pin to 0.103.2, got '{msPin}'");
+            Assert(pureNerfs.TryGetValue("CARD.BLADE_OF_INK", out string? boiPin) && boiPin == "0.103.2",
+                $"Double-nerf CARD.BLADE_OF_INK must pin to 0.103.2, got '{boiPin}'");
+            Assert(pureNerfs.TryGetValue("MONSTER.SOUL_FYSH", out string? sfPin) && sfPin == "0.103.2",
+                $"Double-nerf MONSTER.SOUL_FYSH must pin to 0.103.2, got '{sfPin}'");
+            Assert(pureNerfs.TryGetValue("CARD.SHATTER", out string? shPin) && shPin == "0.107.1",
+                $"Buff-then-Nerf CARD.SHATTER must stop at peak 0.107.1, got '{shPin}'");
+            Assert(pureNerfs.TryGetValue("MONSTER.AXEBOT", out string? axPin) && axPin == "0.107.1",
+                $"Neutral-Nerf-Neutral MONSTER.AXEBOT must still pin to 0.107.1, got '{axPin}'");
+            Assert(!pureNerfs.ContainsKey("MONSTER.HAUNTED_SHIP"),
+                "Pure PlayerNerf must NOT include MixedLeansNerf MONSTER.HAUNTED_SHIP");
+            Assert(!pureNerfs.ContainsKey("MONSTER.SCROLL_OF_BITING") &&
+                   !pureNerfs.ContainsKey("MONSTER.OWL_MAGISTRATE") &&
+                   !pureNerfs.ContainsKey("MONSTER.SLIMED_BERSERKER"),
+                "User-confirmed MixedNeutral HP curve monsters must NOT be in PlayerNerf preset");
+
+            Dictionary<string, string> nerfAndLeans = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
+            Assert(nerfAndLeans.TryGetValue("MONSTER.HAUNTED_SHIP", out string? hsPin) && hsPin == "0.103.2",
+                $"PlayerNerf | MixedLeansNerf must pin MONSTER.HAUNTED_SHIP to 0.103.2, got '{hsPin}'");
         }
         finally
         {

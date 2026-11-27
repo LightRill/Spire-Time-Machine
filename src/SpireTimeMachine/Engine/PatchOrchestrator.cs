@@ -107,8 +107,10 @@ public sealed class PatchOrchestrator
         try
         {
             AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars")?.SetValue(ModelDb.Enchantment<Inky>(), null);
+            AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars")?.SetValue(ModelDb.Enchantment<TezcatarasEmber>(), null);
             AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<TankPower>(), null);
             AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<WellLaidPlansPower>(), null);
+            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<VitalSparkPower>(), null);
         }
         catch (Exception ex)
         {
@@ -202,7 +204,41 @@ public sealed class PatchOrchestrator
             new DiamondDiademV01071Handler(),
             new DistinguishedCapeV01071Handler(),
             new SereTalonV01071Handler(),
-            new ToastyMittensV01071Handler()
+            new ToastyMittensV01071Handler(),
+            // v0.107.1 -> v0.103.2 (Cards)
+            new BladeOfInkV01032Handler(),
+            new HyperbeamV01032Handler(),
+            new HowlFromBeyondV01032Handler(),
+            new PactsEndV01032Handler(),
+            new ConflagrationV01032Handler(),
+            new DrumOfBattleV01032Handler(),
+            new SidestepFollowThroughV01032Handler(),
+            new ParryV01032Handler(),
+            new SwordSageV01032Handler(),
+            new ShatterV01032Handler(),
+            new TeslaCoilV01032Handler(),
+            new EntrenchV01032Handler(),
+            new NeowsFuryV01032Handler(),
+            new NightmareV01032Handler(),
+            new GoldAxeV01032Handler(),
+            new StratagemV01032Handler(),
+            new TagTeamV01032Handler(),
+            // v0.107.1 -> v0.103.2 (Monsters)
+            new AxebotV01032Handler(),
+            new InfestedPrismV01032Handler(),
+            new SkulkingColonyV01032Handler(),
+            new HauntedShipV01032Handler(),
+            new PunchConstructV01032Handler(),
+            new FossilStalkerV01032Handler(),
+            // v0.107.1 -> v0.103.2 (Relics, Ancients & Events)
+            new PumpkinCandleV01032Handler(),
+            new BoomingConchV01032Handler(),
+            new NutritiousSoupV01032Handler(),
+            new ScrollBoxesV01032Handler(),
+            new InfusedCoreV01032Handler(),
+            new TheBootV01032Handler(),
+            new SlipperyBridgeV01032Handler(),
+            new WarHistorianRepyV01032Handler()
         };
 
         foreach (IBalanceRollbackHandler handler in builtIns)

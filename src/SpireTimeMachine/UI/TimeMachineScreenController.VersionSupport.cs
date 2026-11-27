@@ -73,16 +73,23 @@ public sealed partial class TimeMachineScreenController
             return null;
         }
 
+        var aliases = new System.Collections.Generic.List<string>();
         foreach (VersionSnapshot snap in timeline.Snapshots)
         {
             string? hist = LocOverlayPatcher.ResolveSnapshotOverride(snap, table, key, lang);
-            if (!string.IsNullOrWhiteSpace(hist) &&
-                !string.Equals(hist.Trim(), vanillaName.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(hist))
             {
-                return hist.Trim();
+                continue;
+            }
+
+            string trimmed = hist.Trim();
+            if (!string.Equals(trimmed, vanillaName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                !aliases.Exists(existing => string.Equals(existing, trimmed, StringComparison.OrdinalIgnoreCase)))
+            {
+                aliases.Add(trimmed);
             }
         }
 
-        return null;
+        return aliases.Count > 0 ? string.Join(" / ", aliases) : null;
     }
 }
