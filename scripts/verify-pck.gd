@@ -14,7 +14,7 @@ func _init() -> void:
 		quit(2)
 		return
 
-	var paths := [
+	var text_paths := [
 		"res://SpireTimeMachine/localization/zhs/main_menu_ui.json",
 		"res://SpireTimeMachine/localization/eng/main_menu_ui.json",
 		"res://SpireTimeMachine/data/patches/v0.114.0.json",
@@ -22,7 +22,7 @@ func _init() -> void:
 		"res://SpireTimeMachine/data/patches/v0.111.1.json"
 	]
 
-	for p in paths:
+	for p in text_paths:
 		var res_exists := ResourceLoader.exists(p)
 		var file_exists := FileAccess.file_exists(p)
 		var text := FileAccess.get_file_as_string(p)
@@ -34,6 +34,22 @@ func _init() -> void:
 		if p.find("/localization/") >= 0 and not res_exists:
 			push_error("Localization must satisfy ResourceLoader.exists: " + p)
 			quit(4)
+			return
+
+	var image_paths := [
+		"res://SpireTimeMachine/assets/legacy/cards/scare.png",
+		"res://SpireTimeMachine/assets/legacy/cards/rapid_shot.png"
+	]
+
+	for img_path in image_paths:
+		var exists := FileAccess.file_exists(img_path)
+		var bytes := FileAccess.get_file_as_bytes(img_path) if exists else PackedByteArray()
+		var img := Image.new()
+		var decode_err := img.load_png_from_buffer(bytes) if bytes.size() > 0 else ERR_FILE_NOT_FOUND
+		print("VERIFY_IMG %s => exists=%s | bytes=%d | size=%dx%d | err=%d" % [img_path, str(exists), bytes.size(), img.get_width(), img.get_height(), decode_err])
+		if not exists or decode_err != OK or img.get_width() <= 0:
+			push_error("Legacy PNG verification failed for: " + img_path)
+			quit(5)
 			return
 
 	print("PCK_VERIFY_OK")

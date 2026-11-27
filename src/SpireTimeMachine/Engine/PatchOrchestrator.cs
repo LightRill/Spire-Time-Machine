@@ -30,6 +30,8 @@ public sealed class PatchOrchestrator
 
     public RollbackRegistry Registry { get; } = new();
     public CompatibilityGuard Guard { get; } = new();
+    public LegacyModuleHost LegacyModules { get; } = new();
+    public GameVersionReport VersionReport { get; private set; } = new();
     public ProfileManager Profiles { get; private set; } = null!;
 
     private readonly DataCardPatcher _cardPatcher = new();
@@ -37,9 +39,9 @@ public sealed class PatchOrchestrator
     private readonly DataRelicPatcher _relicPatcher = new();
     private readonly DataAncientPatcher _ancientPatcher = new();
     private readonly LocOverlayPatcher _locOverlayPatcher = new();
+    private readonly LegacyAssetOverlay _legacyAssetOverlay = new();
 
     private readonly Dictionary<string, IBalanceRollbackHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<ILegacyContentModule> _legacyModules = new();
 
     private Harmony? _harmony;
     private bool _initialized;
@@ -52,6 +54,7 @@ public sealed class PatchOrchestrator
         }
 
         _harmony = harmony;
+        VersionReport = GameVersionDetector.DetectLiveReport();
         LoadBuiltInPatchManifests();
 
         Profiles = new ProfileManager(
@@ -68,14 +71,27 @@ public sealed class PatchOrchestrator
         _relicPatcher.Install(harmony, Registry, Profiles, Guard);
         _ancientPatcher.Install(harmony, Registry, Profiles, Guard);
         _locOverlayPatcher.Install(harmony, Registry, Profiles, Guard);
+        _legacyAssetOverlay.Install(harmony, Profiles, Guard);
 
         RegisterBuiltInHandlers();
         InstallRegisteredHandlers(harmony);
 
+        // M5 Legacy Content Modules: register built-in Classic Removed Cards pack,
+        // auto-discover external addon DLLs implementing ILegacyContentModule, and activate all queued modules.
+        LegacyModules.QueueModule(new ClassicRemovedContentModule());
+        LegacyModules.DiscoverExternalModules();
+        LegacyModules.ActivateQueuedModules(harmony, Registry, Profiles, Guard, VersionReport.DisplayVersion);
+
+        // Ensure any card/loc/canonical caches added by M5 modules are wired cleanly.
+        _cardPatcher.EnsureSubclassPatches(harmony, Registry, Guard);
+        LocOverlayPatcher.RebuildActiveOverrides();
+
         _initialized = true;
         Log.Info(
-            $"[{ModEntry.ModId}] Orchestrator ready: {Registry.PatchFiles.Count} patch file(s), " +
+            $"[{ModEntry.ModId}] Orchestrator ready (game v{VersionReport.DisplayVersion}, tested v{VersionReport.TestedBaselineVersion}): " +
+            $"{Registry.PatchFiles.Count} patch manifest(s), " +
             $"{Registry.TimelinesByEntity.Count} tracked entities, " +
+            $"{LegacyModules.LoadedModuleCount}/{LegacyModules.Records.Count} M5 module(s), " +
             $"{Profiles.ActiveRollbackCount} active rollback(s), " +
             $"{Guard.IncompatibleCount} incompatible item(s), fingerprint #{Profiles.Fingerprint}.");
     }
@@ -91,17 +107,24 @@ public sealed class PatchOrchestrator
 
     public void RegisterLegacyModule(ILegacyContentModule module)
     {
-        _legacyModules.Add(module);
-        if (_initialized && _harmony != null)
+        if (module == null)
         {
-            Guard.TryExecute($"Legacy.{module.ModuleId}", () =>
-            {
-                var allFiles = new List<PatchFile>(Registry.PatchFiles);
-                allFiles.AddRange(module.ProvideLegacyPatchFiles());
-                Registry.LoadFromPatchFiles(allFiles);
-                Profiles.RebuildActiveSnapshots();
-                module.RegisterContent(_harmony, entityId => Profiles.GetActiveSnapshot(entityId) != null);
-            }, msg => Log.Error(msg));
+            return;
+        }
+
+        if (!_initialized || _harmony == null)
+        {
+            LegacyModules.QueueModule(module);
+            return;
+        }
+
+        LegacyModuleRecord rec = LegacyModules.ActivateSingleModule(
+            module, _harmony, Registry, Profiles, Guard, VersionReport.DisplayVersion);
+        if (rec.State == LegacyModuleState.Loaded)
+        {
+            _cardPatcher.EnsureSubclassPatches(_harmony, Registry, Guard);
+            LocOverlayPatcher.RebuildActiveOverrides();
+            RefreshAllCanonicalCaches();
         }
     }
 

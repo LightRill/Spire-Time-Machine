@@ -46,6 +46,13 @@ public sealed class CardOverride
     [JsonPropertyName("upgradeRemoveKeywords")]
     public List<string>? UpgradeRemoveKeywords { get; set; }
 
+    /// <summary>
+    /// Optional Godot resource path (e.g. <c>res://SpireTimeMachine/assets/legacy/cards/scare.png</c>)
+    /// overriding the card's Portrait and BigPortrait when this historical snapshot is active or previewed.
+    /// </summary>
+    [JsonPropertyName("portraitResPath")]
+    public string? PortraitResPath { get; set; }
+
     [JsonIgnore]
     public bool HasCustomUpgrade =>
         ReplaceUpgrade ||

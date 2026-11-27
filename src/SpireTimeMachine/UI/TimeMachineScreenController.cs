@@ -27,6 +27,7 @@ using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine;
+using SpireTimeMachine.Engine.Legacy;
 
 namespace SpireTimeMachine.UI;
 
@@ -40,7 +41,7 @@ namespace SpireTimeMachine.UI;
 public sealed partial class TimeMachineScreenController
 {
     private const string ScreenNodeName = "SpireTimeMachineScreen";
-    private const string LatestGameVersion = "0.114.0";
+    private static string LatestGameVersion => PatchOrchestrator.Instance.VersionReport.DisplayVersion;
     private const string BackButtonScenePath = "res://scenes/ui/back_button.tscn";
     private const string InspectCardScenePath = "res://scenes/screens/inspect_card_screen.tscn";
     private const string CardScenePath = "res://scenes/cards/card.tscn";
@@ -126,6 +127,9 @@ public sealed partial class TimeMachineScreenController
     private readonly OptionButton _directionFilterPicker;
     private readonly MenuButton _presetMenuButton;
     private readonly MenuButton _shareMenuButton;
+    private readonly Button _modulesButton;
+    private readonly PanelContainer _versionNoticeBanner;
+    private readonly Label _versionNoticeLabel;
 
     private readonly Dictionary<CategoryFilter, Button> _categoryButtons = new();
     private readonly List<RowHandle> _rowHandles = new();
@@ -184,7 +188,7 @@ public sealed partial class TimeMachineScreenController
 
         // --- Row 1: Streamlined Borderless Header ---
         var headerRow = new HBoxContainer();
-        headerRow.AddThemeConstantOverride("separation", 16);
+        headerRow.AddThemeConstantOverride("separation", 12);
         mainLayout.AddChild(headerRow);
 
         var titleGroup = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -206,6 +210,26 @@ public sealed partial class TimeMachineScreenController
         _shareMenuButton = CreateCompactMenuButton(Loc("STM_SCREEN.MENU_COOP", "联机码 ▾"), PillBgNeutral, PillBorderNeutral);
         ConfigureShareMenu(_shareMenuButton);
         headerRow.AddChild(_shareMenuButton);
+
+        _modulesButton = CreateActionButton(Loc("STM_SCREEN.BTN_MODULES", "扩展包"), PillBgNeutral);
+        _modulesButton.CustomMinimumSize = new Vector2(98f, 36f);
+        _modulesButton.AddThemeFontSizeOverride("font_size", 15);
+        _modulesButton.Pressed += OpenLegacyModulesDialog;
+        headerRow.AddChild(_modulesButton);
+
+        // Optional non-blocking future-version / compatibility warning strip (hidden when fully compatible)
+        _versionNoticeBanner = new PanelContainer
+        {
+            Visible = false,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        _versionNoticeBanner.AddThemeStyleboxOverride(
+            "panel",
+            CreateBoxStyle(new Color(0.22f, 0.17f, 0.08f, 0.88f), new Color(WarnGold.R, WarnGold.G, WarnGold.B, 0.65f), 1, 6, 14, 6));
+        _versionNoticeLabel = CreateLabel(string.Empty, 13, WarnGold);
+        _versionNoticeLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _versionNoticeBanner.AddChild(_versionNoticeLabel);
+        mainLayout.AddChild(_versionNoticeBanner);
 
         // --- Row 2: Borderless Category Tabs + Compact Dropdown Filters + Search ---
         var navRow = new HBoxContainer();
@@ -357,6 +381,7 @@ public sealed partial class TimeMachineScreenController
         PopulateDirectionFilterOptions();
         UpdateCategoryTabVisuals();
         RefreshHeaderSummary();
+        RefreshVersionNoticeBanner();
         _toastLabel.Text = string.Empty;
 
         // Make screen visible BEFORE building NCard previews so every newly added NCard enters a visible tree immediately.
@@ -392,8 +417,13 @@ public sealed partial class TimeMachineScreenController
         _patchFilter.Clear();
         _patchFilter.AddItem(Loc("STM_SCREEN.ALL_PATCHES", "全部版本"), 0);
         int idx = 1;
+        var seenVersions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (PatchFile pf in PatchOrchestrator.Instance.Registry.PatchFiles)
         {
+            if (!seenVersions.Add(pf.PatchVersion))
+            {
+                continue;
+            }
             _patchFilter.AddItem($"v{pf.PatchVersion}", idx);
             _patchFilter.SetItemMetadata(idx, pf.PatchVersion);
             idx++;
@@ -756,6 +786,16 @@ public sealed partial class TimeMachineScreenController
         groupTag.VerticalAlignment = VerticalAlignment.Center;
         nameRow.AddChild(groupTag);
 
+        if (timeline.Snapshots.Any(s => s.Tier == RollbackTier.LegacyRemoved))
+        {
+            var legacyPill = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+            legacyPill.AddThemeStyleboxOverride(
+                "panel",
+                CreateBoxStyle(new Color(BadgeLegacyColor.R, BadgeLegacyColor.G, BadgeLegacyColor.B, 0.18f), BadgeLegacyColor, 1, 8, 8, 2));
+            legacyPill.AddChild(CreateLabel(Loc("STM_SCREEN.BADGE_LEGACY", "经典还原"), 12, BadgeLegacyColor));
+            nameRow.AddChild(legacyPill);
+        }
+
         // Right Control Group: [预览版本 ▾] + [应用此版本] (fixed widths so switching never shifts header!)
         var actionCol = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         actionCol.AddThemeConstantOverride("separation", 8);
@@ -952,6 +992,7 @@ public sealed partial class TimeMachineScreenController
     {
         ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
         RollbackRegistry registry = PatchOrchestrator.Instance.Registry;
+        LegacyModuleHost legacyHost = PatchOrchestrator.Instance.LegacyModules;
         string lang = LocManager.Instance?.Language ?? "zhs";
         string lockSuffix = profiles.IsLockedByActiveRun
             ? (lang == "eng" ? " · 🔒 Read-Only (In Run)" : " · 🔒 对局中只读")
@@ -960,6 +1001,12 @@ public sealed partial class TimeMachineScreenController
         _headerSummaryLabel.Text = (lang == "eng"
             ? $"{profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} active · Co-op #{profiles.Fingerprint}"
             : $"已启用 {profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} 项回调 · 联机指纹 #{profiles.Fingerprint}") + lockSuffix;
+
+        if (_modulesButton != null && GodotObject.IsInstanceValid(_modulesButton))
+        {
+            string baseText = Loc("STM_SCREEN.BTN_MODULES", "扩展包");
+            _modulesButton.Text = $"{baseText} ({legacyHost.LoadedModuleCount})";
+        }
     }
 
     private void ShowToast(string message)
@@ -1075,6 +1122,9 @@ public sealed partial class TimeMachineScreenController
 
     private static string ResolveLocalizedEntityName(EntityTimeline timeline)
     {
+        string lang = LocManager.Instance?.Language ?? "zhs";
+        string baseName = string.IsNullOrWhiteSpace(timeline.ClassName) ? timeline.EntityId : timeline.ClassName;
+
         try
         {
             int dot = timeline.EntityId.IndexOf('.');
@@ -1093,18 +1143,21 @@ public sealed partial class TimeMachineScreenController
 
                 if (!string.IsNullOrEmpty(table))
                 {
-                    var loc = new LocString(table, entry + suffix);
-                    if (loc.Exists())
+                    using (PreviewOverrideScope.EnterVanillaBypass())
                     {
-                        return loc.GetFormattedText();
-                    }
-                    if (category == "EVENT")
-                    {
-                        string altTable = table == "events" ? "ancients" : "events";
-                        var altLoc = new LocString(altTable, entry + suffix);
-                        if (altLoc.Exists())
+                        var loc = new LocString(table, entry + suffix);
+                        if (loc.Exists())
                         {
-                            return altLoc.GetFormattedText();
+                            baseName = loc.GetFormattedText();
+                        }
+                        else if (category == "EVENT")
+                        {
+                            string altTable = table == "events" ? "ancients" : "events";
+                            var altLoc = new LocString(altTable, entry + suffix);
+                            if (altLoc.Exists())
+                            {
+                                baseName = altLoc.GetFormattedText();
+                            }
                         }
                     }
                 }
@@ -1115,7 +1168,10 @@ public sealed partial class TimeMachineScreenController
             // Fall through to ClassName.
         }
 
-        return string.IsNullOrWhiteSpace(timeline.ClassName) ? timeline.EntityId : timeline.ClassName;
+        string? historicalAlias = ResolveHistoricalAliasTitle(timeline, baseName, lang);
+        return string.IsNullOrEmpty(historicalAlias)
+            ? baseName
+            : $"{baseName} / {historicalAlias}";
     }
 
     private static string ResolveViewUpgradesLabel(string lang)

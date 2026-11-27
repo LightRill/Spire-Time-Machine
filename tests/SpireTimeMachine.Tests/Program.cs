@@ -27,6 +27,7 @@ using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine;
 using SpireTimeMachine.Engine.Handlers;
+using SpireTimeMachine.Engine.Legacy;
 
 namespace SpireTimeMachine.Tests;
 
@@ -54,6 +55,8 @@ internal static class Program
         RunTest("PatchData_FullReflectionValidationAgainstRealSts2Dll", () => TestPatchDataAgainstSts2Dll(patchesDir));
         RunTest("P2_CustomPresetsAndCoopShareCodeDiff", () => TestCustomPresetsAndCoopDiff(patchesDir));
         RunTest("P2_LocalizationParityAndTerminologyLint", () => TestLocalizationParityAndTerminology(repoRoot, patchesDir));
+        RunTest("P3_VersionRangeMatcherAndFutureGameResilience", TestVersionRangeMatcherAndResilience);
+        RunTest("P3_LegacyModuleHostClassicRemovedCardsAndPortraitTitleIsolation", () => TestP3LegacyModulesAndRemovedCards(repoRoot, patchesDir));
 
         Console.WriteLine();
         Console.WriteLine($"TEST SUMMARY: {_passed} passed, {_failed} failed.");
@@ -1310,5 +1313,178 @@ internal static class Program
                 }
             }
         }
+    }
+
+    private static void TestVersionRangeMatcherAndResilience()
+    {
+        Assert(VersionRangeMatcher.IsSatisfied("0.114.0", "*"), "'*' must match any version");
+        Assert(VersionRangeMatcher.IsSatisfied("v0.114.0", "0.114.0"), "Exact match must accept v-prefix");
+        Assert(!VersionRangeMatcher.IsSatisfied("0.114.1", "0.114.0"), "Exact match must reject newer patch");
+        Assert(VersionRangeMatcher.IsSatisfied("0.114.0", ">=0.114.0 <0.116.0"), "Lower-inclusive bound must match");
+        Assert(VersionRangeMatcher.IsSatisfied("0.115.9", ">=0.114.0 <0.116.0"), "Mid-range version must match");
+        Assert(!VersionRangeMatcher.IsSatisfied("0.113.1", ">=0.114.0 <0.116.0"), "Below lower bound must fail");
+        Assert(!VersionRangeMatcher.IsSatisfied("0.116.0", ">=0.114.0 <0.116.0"), "At exclusive upper bound must fail");
+        Assert(VersionRangeMatcher.IsSatisfied("0.114.0", ">=0.107.1, <=0.114.0"), "Comma-separated inclusive range must match");
+
+        var current = new GameVersionReport { DetectedVersion = "0.114.0" };
+        Assert(!current.IsAheadOfTestedBaseline && !current.IsOlderThanTestedBaseline, "v0.114.0 must match baseline");
+
+        var future = new GameVersionReport { DetectedVersion = "0.115.0" };
+        Assert(future.IsAheadOfTestedBaseline && future.DisplayVersion == "0.115.0", "v0.115.0 must trigger ahead-of-baseline flag");
+
+        var fallback = new GameVersionReport { DetectedVersion = null };
+        Assert(fallback.DisplayVersion == VersionRangeMatcher.TestedBaselineGameVersion && !fallback.IsAheadOfTestedBaseline,
+            "Missing ReleaseInfo must safely default to baseline version");
+    }
+
+    private static void TestP3LegacyModulesAndRemovedCards(string repoRoot, string patchesDir)
+    {
+        // 1. Verify packed legacy portraits exist on disk and have valid PNG magic headers
+        string legacyCardsDir = Path.Combine(repoRoot, "src", "SpireTimeMachine", "SpireTimeMachine", "assets", "legacy", "cards");
+        foreach (string pngName in new[] { "scare.png", "rapid_shot.png" })
+        {
+            string full = Path.Combine(legacyCardsDir, pngName);
+            Assert(File.Exists(full), $"Missing extracted official legacy portrait: {full}");
+            byte[] header = new byte[8];
+            using (FileStream fs = File.OpenRead(full))
+            {
+                int read = fs.Read(header, 0, 8);
+                Assert(read == 8 && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47,
+                    $"Legacy portrait '{pngName}' does not have a valid PNG signature");
+            }
+        }
+
+        // 2. Test LegacyModuleHost lifecycle: pre-init queue, deduplication, version mismatch, fault isolation, external discovery
+        RollbackRegistry reg = LoadRealRegistry(patchesDir);
+        var pm = new ProfileManager(reg, () => null, _ => { }, () => false);
+        var guard = new CompatibilityGuard();
+        var host = new LegacyModuleHost();
+        var harmony = new Harmony("yu.SpireTimeMachine.Tests.P3Legacy");
+
+        try
+        {
+            new DataCardPatcher().Install(harmony, reg, pm, guard);
+            new LocOverlayPatcher().Install(harmony, reg, pm, guard);
+            new LegacyAssetOverlay().Install(harmony, pm, guard);
+
+            var classic = new ClassicRemovedContentModule();
+            Assert(host.QueueModule(classic), "First QueueModule(classic) should succeed");
+            Assert(!host.QueueModule(classic), "Duplicate QueueModule(classic) must be rejected");
+
+            int discovered = host.DiscoverExternalModules(new[] { typeof(Program).Assembly });
+            Assert(discovered >= 1, $"Expected auto-discovery to find TestDiscoverableLegacyModule in test assembly, got {discovered}");
+
+            host.ActivateQueuedModules(harmony, reg, pm, guard, "0.114.0");
+            Assert(host.LoadedModuleCount >= 2, $"Expected at least 2 loaded modules, got {host.LoadedModuleCount}");
+
+            LegacyModuleRecord mismatchRec = host.ActivateSingleModule(new TestVersionMismatchModule(), harmony, reg, pm, guard, "0.114.0");
+            Assert(mismatchRec.State == LegacyModuleState.VersionMismatch, $"Expected VersionMismatch, got {mismatchRec.State}");
+
+            LegacyModuleRecord failedRec = host.ActivateSingleModule(new TestThrowingLegacyModule(), harmony, reg, pm, guard, "0.114.0");
+            Assert(failedRec.State == LegacyModuleState.Failed, $"Expected Failed state for throwing module, got {failedRec.State}");
+
+            // 3. Verify CARD.SIDESTEP -> Scare (v0.107.1) registration, mechanics, title & portrait isolation
+            EntityTimeline? sidestepTl = reg.GetTimeline("CARD.SIDESTEP");
+            Assert(sidestepTl != null, "ClassicRemovedContentModule must register CARD.SIDESTEP timeline");
+            VersionSnapshot? scareSnap = sidestepTl!.FindByTargetVersion("0.107.1");
+            Assert(scareSnap != null && scareSnap.Tier == RollbackTier.LegacyRemoved && scareSnap.Directions == ChangeDirection.MixedNeutral,
+                "CARD.SIDESTEP 0.107.1 snapshot must have Tier=LegacyRemoved and Directions=MixedNeutral");
+
+            // Globally activate Scare AND ensure vanilla preview card stays 100% isolated!
+            pm.SetEntityVersion("CARD.SIDESTEP", "0.107.1");
+
+            PropertyInfo isMutableProp = typeof(AbstractModel).GetProperty("IsMutable", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+
+            var scareCard = (Sidestep)Activator.CreateInstance(typeof(Sidestep))!;
+            var sidestepVan = (Sidestep)Activator.CreateInstance(typeof(Sidestep))!;
+            isMutableProp.SetValue(scareCard, true);
+            isMutableProp.SetValue(sidestepVan, true);
+            PreviewOverrideScope.BindSnapshot(scareCard, scareSnap);
+            PreviewOverrideScope.BindVanilla(sidestepVan);
+
+            Assert(scareCard.TargetType == TargetType.AllEnemies, $"Scare v0.107.1 TargetType expected AllEnemies, got {scareCard.TargetType}");
+            Assert(sidestepVan.TargetType == TargetType.Self, $"Sidestep vanilla TargetType expected Self, got {sidestepVan.TargetType}");
+            Assert(scareCard.Keywords.Contains(CardKeyword.Exhaust), "Scare v0.107.1 must have Exhaust keyword");
+            Assert(!sidestepVan.Keywords.Contains(CardKeyword.Exhaust), "Sidestep vanilla must NOT have Exhaust keyword");
+
+            // Upgrade Scare removes Exhaust (does NOT leak Sidestep's +1 Energy)
+            scareCard.UpgradeInternal(silent: true);
+            Assert(!scareCard.Keywords.Contains(CardKeyword.Exhaust), "Upgraded Scare v0.107.1 must remove Exhaust keyword");
+
+            // Verify portrait overlay isolation
+            Assert(LegacyAssetOverlay.ResolvePortraitResPath(scareCard) == ClassicRemovedContentModule.ScarePortraitResPath,
+                "Scare preview card must resolve scare.png portrait");
+            Assert(LegacyAssetOverlay.ResolvePortraitResPath(sidestepVan) == null,
+                "Vanilla Sidestep preview card must NOT leak Scare portrait even when globally active");
+
+            // Verify TitleLocString & Description preview isolation
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(scareCard.TitleLocString, "zhs", out bool sb1, out string? sTitleZhs) && sb1 && sTitleZhs == "恫吓",
+                $"Scare v0.107.1 zhs title expected '恫吓', got '{sTitleZhs}'");
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(scareCard.TitleLocString, "eng", out bool sb2, out string? sTitleEng) && sb2 && sTitleEng == "Scare",
+                $"Scare v0.107.1 eng title expected 'Scare', got '{sTitleEng}'");
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(sidestepVan.TitleLocString, "zhs", out bool vb1, out string? vTitle) && vb1 && vTitle == null,
+                "Vanilla Sidestep TitleLocString must stay vanilla-bound with null override");
+
+            // Verify Harmony hooks attached to Sidestep.ExtraHoverTips & Sidestep.OnPlay
+            MethodInfo sidestepOnPlay = AccessTools.Method(typeof(Sidestep), "OnPlay", new[] { typeof(MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext), typeof(CardPlay) })!;
+            Assert(Harmony.GetPatchInfo(sidestepOnPlay)?.Prefixes.Count > 0, "Sidestep.OnPlay must have Scare prefix installed");
+            MethodInfo sidestepTips = AccessTools.PropertyGetter(typeof(Sidestep), "ExtraHoverTips")!;
+            Assert(Harmony.GetPatchInfo(sidestepTips)?.Prefixes.Count > 0, "Sidestep.ExtraHoverTips must have Scare prefix installed");
+
+            // 4. Verify CARD.TWIN_SHOT -> RapidShot (v0.113.0) title & portrait isolation
+            VersionSnapshot rapidSnap = reg.GetTimeline("CARD.TWIN_SHOT")!.FindByTargetVersion("0.113.0")!;
+            var rapidCard = (TwinShot)Activator.CreateInstance(typeof(TwinShot))!;
+            var twinVan = (TwinShot)Activator.CreateInstance(typeof(TwinShot))!;
+            isMutableProp.SetValue(rapidCard, true);
+            isMutableProp.SetValue(twinVan, true);
+            PreviewOverrideScope.BindSnapshot(rapidCard, rapidSnap);
+            PreviewOverrideScope.BindVanilla(twinVan);
+
+            Assert(LegacyAssetOverlay.ResolvePortraitResPath(rapidCard) == ClassicRemovedContentModule.RapidShotPortraitResPath,
+                "RapidShot preview card must resolve rapid_shot.png portrait");
+            Assert(LegacyAssetOverlay.ResolvePortraitResPath(twinVan) == null,
+                "Vanilla TwinShot preview card must NOT resolve RapidShot portrait");
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(rapidCard.TitleLocString, "zhs", out bool rb1, out string? rTitleZhs) && rb1 && rTitleZhs == "迅捷射击",
+                $"RapidShot v0.113.0 zhs title expected '迅捷射击', got '{rTitleZhs}'");
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(rapidCard.TitleLocString, "eng", out bool rb2, out string? rTitleEng) && rb2 && rTitleEng == "Rapid Shot",
+                $"RapidShot v0.113.0 eng title expected 'Rapid Shot', got '{rTitleEng}'");
+            Assert(rapidCard.Rarity == CardRarity.Uncommon && rapidCard.DynamicVars["Damage"].BaseValue == 3m && rapidCard.DynamicVars["HitCount"].BaseValue == 3m,
+                "RapidShot v0.113.0 must have Uncommon rarity, 3 Damage, 3 HitCount");
+            rapidCard.UpgradeInternal(silent: true);
+            Assert(rapidCard.DynamicVars["HitCount"].BaseValue == 4m, "Upgraded RapidShot v0.113.0 must have HitCount=4");
+
+            pm.ResetAllToLatest();
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    public sealed class TestDiscoverableLegacyModule : ILegacyContentModule
+    {
+        public string ModuleId => "stm.test.discoverable";
+        public string DisplayName => "Test Discoverable Pack";
+        public string RequiredGameVersionRange => ">=0.114.0";
+        public IReadOnlyList<PatchFile> ProvideLegacyPatchFiles() => Array.Empty<PatchFile>();
+        public void RegisterContent(Harmony harmony, Func<string, bool> isEntityEnabled) { }
+    }
+
+    private sealed class TestVersionMismatchModule : ILegacyContentModule
+    {
+        public string ModuleId => "stm.test.future_only";
+        public string DisplayName => "Future Version Only Pack";
+        public string RequiredGameVersionRange => ">=0.999.0";
+        public IReadOnlyList<PatchFile> ProvideLegacyPatchFiles() => Array.Empty<PatchFile>();
+        public void RegisterContent(Harmony harmony, Func<string, bool> isEntityEnabled) { }
+    }
+
+    private sealed class TestThrowingLegacyModule : ILegacyContentModule
+    {
+        public string ModuleId => "stm.test.broken";
+        public string DisplayName => "Broken Pack";
+        public string RequiredGameVersionRange => "*";
+        public IReadOnlyList<PatchFile> ProvideLegacyPatchFiles() => Array.Empty<PatchFile>();
+        public void RegisterContent(Harmony harmony, Func<string, bool> isEntityEnabled) => throw new InvalidOperationException("Simulated broken addon");
     }
 }

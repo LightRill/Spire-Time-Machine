@@ -851,21 +851,24 @@
       "tier": "DataOnly",
       "directions": ["MixedLeansNerf"],
       "summary": {
-        "zhs": "重做：罕见，3 伤×3(4) 次 → 普通，7(10) 伤×2 次",
-        "eng": "Reworked (Rapid Shot → Twin Shot): Uncommon, 3×3(4) → Common, 7(10)×2"
+        "zhs": "更名重做（迅捷射击 → 双重射击）：罕见，3 伤×3(4) 次 → 普通，7(10) 伤×2 次",
+        "eng": "Reworked & renamed (Rapid Shot → Twin Shot): Uncommon, 3×3(4) → Common, 7(10)×2"
       },
       "rollbackTo": {
         "card": {
           "rarity": "Uncommon",
           "canonicalVars": { "Damage": 3, "HitCount": 3 },
           "replaceUpgrade": true,
-          "upgradeDeltas": { "HitCount": 1 }
+          "upgradeDeltas": { "HitCount": 1 },
+          "portraitResPath": "res://SpireTimeMachine/assets/legacy/cards/rapid_shot.png"
         },
         "locOverrides": {
           "zhs": {
+            "cards/TWIN_SHOT.title": "迅捷射击",
             "cards/TWIN_SHOT.description": "[gold]发射[/gold]一支[gold]箭矢[/gold]造成{Damage:diff()}点伤害{HitCount:diff()}次。"
           },
           "eng": {
+            "cards/TWIN_SHOT.title": "Rapid Shot",
             "cards/TWIN_SHOT.description": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal {Damage:diff()} damage {HitCount:diff()} times."
           }
         }

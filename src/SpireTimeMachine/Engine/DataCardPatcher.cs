@@ -24,6 +24,7 @@ public sealed class DataCardPatcher
     private static readonly FieldInfo? EnergyCostField = AccessTools.Field(typeof(CardModel), "_energyCost");
     private static readonly FieldInfo? KeywordsField = AccessTools.Field(typeof(CardModel), "_keywords");
     private static readonly FieldInfo? StarCostSetField = AccessTools.Field(typeof(CardModel), "_starCostSet");
+    private static readonly FieldInfo? TitleLocStringField = AccessTools.Field(typeof(CardModel), "_titleLocString");
     private static readonly FieldInfo? IsUpgradingField = AccessTools.Field(typeof(CardModel), "_isUpgrading");
     private static readonly FieldInfo? CurrentUpgradeLevelField = AccessTools.Field(typeof(CardModel), "_currentUpgradeLevel");
     private static readonly FieldInfo? UpgradedEventField = AccessTools.Field(typeof(CardModel), "Upgraded");
@@ -85,6 +86,11 @@ public sealed class DataCardPatcher
             harmony.Patch(method, prefix: new HarmonyMethod(typeof(DataCardPatcher), nameof(BeforeUpgradeInternal)));
         }, msg => Log.Error(msg));
 
+        EnsureSubclassPatches(harmony, registry, guard);
+    }
+
+    public void EnsureSubclassPatches(Harmony harmony, RollbackRegistry registry, CompatibilityGuard guard)
+    {
         // Patch any concrete subclass overrides of CanonicalStarCost / CanonicalEnergyCost / Rarity referenced in manifests.
         Assembly sts2Assembly = typeof(CardModel).Assembly;
         foreach (EntityTimeline timeline in registry.AllTimelines)
@@ -99,6 +105,11 @@ public sealed class DataCardPatcher
                 Type? cardType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Cards.{timeline.ClassName}");
                 if (cardType == null)
                 {
+                    // Standalone legacy cards registered by external M5 modules may live outside sts2.dll.
+                    if (timeline.Snapshots.All(s => s.Tier == RollbackTier.LegacyRemoved))
+                    {
+                        return;
+                    }
                     throw new TypeLoadException($"Card type '{timeline.ClassName}' not found in sts2.dll.");
                 }
 
@@ -170,6 +181,7 @@ public sealed class DataCardPatcher
         KeywordsField?.SetValue(card, null);
         DynamicVarsField?.SetValue(card, null);
         StarCostSetField?.SetValue(card, false);
+        TitleLocStringField?.SetValue(card, null);
     }
 
     private static CardOverride? GetActiveCardOverride(CardModel instance)

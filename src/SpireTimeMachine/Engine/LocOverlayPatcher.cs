@@ -58,6 +58,10 @@ public sealed class LocOverlayPatcher
             MethodInfo getter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.Description))
                 ?? throw new MissingMethodException(nameof(CardModel), "get_Description");
             harmony.Patch(getter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
+
+            MethodInfo titleGetter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.TitleLocString))
+                ?? throw new MissingMethodException(nameof(CardModel), "get_TitleLocString");
+            harmony.Patch(titleGetter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
         }, msg => Log.Error(msg));
 
         guard.TryExecute("Engine.Loc.RelicDescriptionBinding", () =>

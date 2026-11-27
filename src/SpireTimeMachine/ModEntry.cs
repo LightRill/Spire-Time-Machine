@@ -11,12 +11,16 @@ namespace SpireTimeMachine;
 public static class ModEntry
 {
     public const string ModId = "SpireTimeMachine";
-    public const string ModVersion = "0.8.0";
+    public const string ModVersion = "0.9.0";
+
+    /// <summary>True once <see cref="Initialize"/> has been invoked by StS2 inside the live Godot runtime.</summary>
+    internal static bool IsLiveGodotRuntime { get; private set; }
 
     private static Harmony? _harmony;
 
     public static void Initialize()
     {
+        IsLiveGodotRuntime = true;
         Log.Info($"[{ModId}] Initializing v{ModVersion}...");
         _harmony = new Harmony($"yu.{ModId}");
 
