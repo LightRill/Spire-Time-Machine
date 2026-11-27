@@ -46,11 +46,18 @@ public sealed partial class TimeMachineScreenController
         string lang = LocManager.Instance?.Language ?? "zhs";
 
         popup.AddItem(Loc("STM_SCREEN.PRESET_DEFAULT", "恢复默认 (v0.114.0)"), 0);
-        popup.AddItem(Loc("STM_SCREEN.PRESET_ALL_NERFS", "仅撤回「不利」"), 1);
-        popup.AddItem(Loc("STM_SCREEN.PRESET_NERFS_PLUS_MIXED", "撤回「不利 + 较不利」"), 2);
-        popup.AddItem(Loc("STM_SCREEN.PRESET_PLAYER_ONLY", "仅撤回卡牌/遗物/先古/事件「不利」"), 3);
-        popup.AddItem(Loc("STM_SCREEN.PRESET_MONSTER_ONLY", "仅撤回怪物增强"), 4);
-        popup.AddItem(Loc("STM_SCREEN.PRESET_LATEST_PATCH_NERFS", "仅撤回 v0.114.0「不利」"), 5);
+        popup.AddSeparator();
+        popup.AddItem(Loc("STM_SCREEN.PRESET_ALL_NERFS", "撤回全部「不利」"), 1);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_ALL_NERFS_PLUS", "撤回全部「不利 + 较不利」"), 2);
+        popup.AddSeparator();
+        popup.AddItem(Loc("STM_SCREEN.PRESET_CARD_NERFS", "撤回卡牌「不利」"), 10);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_CARD_NERFS_PLUS", "撤回卡牌「不利 + 较不利」"), 11);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_MONSTER_NERFS", "撤回怪物「不利」"), 20);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_MONSTER_NERFS_PLUS", "撤回怪物「不利 + 较不利」"), 21);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_RELIC_NERFS", "撤回遗物/先古「不利」"), 30);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_RELIC_NERFS_PLUS", "撤回遗物/先古「不利 + 较不利」"), 31);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_EVENT_NERFS", "撤回事件「不利」"), 40);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_EVENT_NERFS_PLUS", "撤回事件「不利 + 较不利」"), 41);
 
         popup.AddSeparator();
         popup.AddItem(Loc("STM_SCREEN.PRESET_SAVE_CURRENT", "保存当前配置为预设…"), PresetIdSaveCurrent);
@@ -74,6 +81,9 @@ public sealed partial class TimeMachineScreenController
 
     private void OnPresetMenuIdPressed(long rawId)
     {
+        const ChangeDirection nerfOnly = ChangeDirection.PlayerNerf;
+        const ChangeDirection nerfPlusMixed = ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf;
+
         int id = (int)rawId;
         switch (id)
         {
@@ -82,23 +92,43 @@ public sealed partial class TimeMachineScreenController
                 return;
             case 1:
                 ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
-                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf)));
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfOnly)));
                 return;
             case 2:
                 ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
-                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf)));
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfPlusMixed)));
                 return;
-            case 3:
+            case 10:
                 ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
-                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf, entityFilter: t => t.EntityKind != EntityKind.Monster)));
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Card)));
                 return;
-            case 4:
+            case 11:
                 ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
-                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf, entityFilter: t => t.EntityKind == EntityKind.Monster)));
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Card)));
                 return;
-            case 5:
+            case 20:
                 ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
-                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf, onlyFromPatchVersion: "0.114.0")));
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Monster)));
+                return;
+            case 21:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Monster)));
+                return;
+            case 30:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Relic || t.EntityKind == EntityKind.Ancient)));
+                return;
+            case 31:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Relic || t.EntityKind == EntityKind.Ancient)));
+                return;
+            case 40:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Event)));
+                return;
+            case 41:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Event)));
                 return;
             case PresetIdSaveCurrent:
                 OpenSavePresetDialog();
