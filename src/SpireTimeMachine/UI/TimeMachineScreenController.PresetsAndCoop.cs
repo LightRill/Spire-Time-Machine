@@ -193,7 +193,15 @@ public sealed partial class TimeMachineScreenController
             }
         }
 
-        RebuildEntryList(preserveScroll: true);
+        if (_directionFilter == DirectionFilter.ActiveOnly)
+        {
+            RebuildEntryList(preserveScroll: true);
+        }
+        else
+        {
+            RefreshRowActiveStatesInPlace();
+            RebuildPreviewStage();
+        }
         RefreshHeaderSummary();
         int active = PatchOrchestrator.Instance.Profiles.ActiveRollbackCount;
         if (!string.IsNullOrEmpty(customPresetName))
@@ -240,7 +248,15 @@ public sealed partial class TimeMachineScreenController
                     _previewVersionToken = PickDefaultPreviewToken(tl, PatchOrchestrator.Instance.Profiles.GetActiveSnapshot(tl.EntityId));
                 }
             }
-            RebuildEntryList(preserveScroll: false);
+            if (_directionFilter == DirectionFilter.ActiveOnly)
+            {
+                RebuildEntryList(preserveScroll: false);
+            }
+            else
+            {
+                RefreshRowActiveStatesInPlace();
+                RebuildPreviewStage();
+            }
             RefreshHeaderSummary();
             ShowToast(lang == "eng"
                 ? $"Imported co-op code (#{PatchOrchestrator.Instance.Profiles.Fingerprint})!"

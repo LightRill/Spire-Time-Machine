@@ -135,11 +135,13 @@ public static class LegacyDoormakerAssets
             Name = isDoor ? "Door" : "Doormaker"
         };
 
+        // Assets are stored at crisp 0.5x of raw 2K source (~490-936px, still >1.35x combat size),
+        // so Sprite2D scales are doubled relative to original .tscn values to preserve exact combat dimensions.
         var sprite = new Sprite2D
         {
             Name = "Visuals",
             Position = isDoor ? new Vector2(22f, -217f) : new Vector2(1f, -278f),
-            Scale = isDoor ? new Vector2(0.36940756f, 0.36940756f) : new Vector2(0.29032356f, 0.29043055f),
+            Scale = isDoor ? new Vector2(0.36940756f * 2f, 0.36940756f * 2f) : new Vector2(0.29032356f * 2f, 0.29043055f * 2f),
             Texture = CardPortraitOverlay.TryLoadTexture(pngResPath)
         };
         visuals.AddChild(sprite);

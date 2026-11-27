@@ -378,6 +378,84 @@
           }
         }
       }
+    },
+    {
+      "entityId": "CARD.MY_SHINIES",
+      "className": "MyShinies",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.113.0 新增无色卡牌（切回 v0.111.1 后从牌池禁用）",
+        "eng": "Added in v0.113.0 (switching to v0.111.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "EVENT.MUSEUM_OF_TORTURE",
+      "className": "MuseumOfTorture",
+      "entityKind": "Event",
+      "group": "Act2",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.113.0 新增第二幕事件（切回 v0.111.1 后对局中不再出现此事件）",
+        "eng": "Added in v0.113.0 (switching to v0.111.1 disables this Act 2 event)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "EVENT.SHRINE_OF_THE_WARLORD",
+      "className": "ShrineOfTheWarlord",
+      "entityKind": "Event",
+      "group": "Act3",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.113.0 新增第三幕事件（切回 v0.111.1 后对局中不再出现此事件）",
+        "eng": "Added in v0.113.0 (switching to v0.111.1 disables this Act 3 event)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "EVENT.THERMAE_NONUPEIPE",
+      "className": "ThermaeNonupeipe",
+      "entityKind": "Event",
+      "group": "Act3",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.113.0 新增第三幕事件（切回 v0.111.1 后对局中不再出现此事件）",
+        "eng": "Added in v0.113.0 (switching to v0.111.1 disables this Act 3 event)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "EVENT.WATERFALL_OF_OBVIOUS_SECRETS",
+      "className": "WaterfallOfObviousSecrets",
+      "entityKind": "Event",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.113.0 新增第一幕事件（切回 v0.111.1 后对局中不再出现此事件）",
+        "eng": "Added in v0.113.0 (switching to v0.111.1 disables this Act 1 event)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "EVENT.WUPPY_IN_TROUBLE",
+      "className": "WuppyInTrouble",
+      "entityKind": "Event",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.113.0 新增第一幕事件（切回 v0.111.1 后对局中不再出现此事件）",
+        "eng": "Added in v0.113.0 (switching to v0.111.1 disables this Act 1 event)"
+      },
+      "rollbackTo": { "disableEntity": true }
     }
   ]
 }

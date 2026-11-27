@@ -3066,6 +3066,81 @@
           }
         }
       }
+    },
+    {
+      "entityId": "RELIC.HEFTY_TABLET",
+      "className": "HeftyTablet",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.103.2 新增涅奥祝福（切回 v0.99.1 后涅奥不再提供此选项）",
+        "eng": "Added in v0.103.2 (switching to v0.99.1 removes this Neow blessing)"
+      },
+      "rollbackTo": {
+        "disableEntity": true
+      }
+    },
+    {
+      "entityId": "RELIC.NEOWS_BONES",
+      "className": "NeowsBones",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.103.2 新增涅奥祝福（切回 v0.99.1 后涅奥不再提供此选项）",
+        "eng": "Added in v0.103.2 (switching to v0.99.1 removes this Neow blessing)"
+      },
+      "rollbackTo": {
+        "disableEntity": true
+      }
+    },
+    {
+      "entityId": "RELIC.NEOWS_TALISMAN",
+      "className": "NeowsTalisman",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.103.2 新增涅奥祝福（切回 v0.99.1 后涅奥不再提供此选项）",
+        "eng": "Added in v0.103.2 (switching to v0.99.1 removes this Neow blessing)"
+      },
+      "rollbackTo": {
+        "disableEntity": true
+      }
+    },
+    {
+      "entityId": "RELIC.PHIAL_HOLSTER",
+      "className": "PhialHolster",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.103.2 新增涅奥祝福（切回 v0.99.1 后涅奥不再提供此选项）",
+        "eng": "Added in v0.103.2 (switching to v0.99.1 removes this Neow blessing)"
+      },
+      "rollbackTo": {
+        "disableEntity": true
+      }
+    },
+    {
+      "entityId": "RELIC.WINGED_BOOTS",
+      "className": "WingedBoots",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.103.2 新增涅奥祝福（切回 v0.99.1 后涅奥不再提供此选项）",
+        "eng": "Added in v0.103.2 (switching to v0.99.1 removes this Neow blessing)"
+      },
+      "rollbackTo": {
+        "disableEntity": true
+      }
     }
   ]
 }

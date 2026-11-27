@@ -165,6 +165,14 @@ public sealed class EntityRollbackPayload
     [JsonPropertyName("handlerId")]
     public string? HandlerId { get; set; }
 
+    /// <summary>
+    /// When true, rolling back to this historical version disables/excludes this newly-added entity
+    /// from active gameplay pools (card rewards/shops/transforms, Neow Ancient offerings, or Act event pools)
+    /// while preserving ModelDb & Compendium safety.
+    /// </summary>
+    [JsonPropertyName("disableEntity")]
+    public bool DisableEntity { get; set; }
+
     /// <summary>Optional localized raw text overrides: lang -> (locKey -> raw SmartFormat string).</summary>
     [JsonPropertyName("locOverrides")]
     public Dictionary<string, Dictionary<string, string>>? LocOverrides { get; set; }

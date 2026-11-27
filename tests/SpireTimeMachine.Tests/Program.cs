@@ -61,6 +61,7 @@ internal static class Program
         RunTest("V01071_HandlersAndMultiVersionTimelines", () => TestV01071HandlersAndMultiVersionTimelines(patchesDir));
         RunTest("V01032_HandlersAndMultiVersionTimelines", () => TestV01032HandlersAndMultiVersionTimelines(patchesDir));
         RunTest("Stage3_DoormakerBossAndLegacyEncounters", () => TestStage3DoormakerAndEncounters(repoRoot, patchesDir));
+        RunTest("ContentAvailability_AddedContentToggles", () => TestContentAvailabilityAddedToggles(patchesDir));
 
         Console.WriteLine();
         Console.WriteLine($"TEST SUMMARY: {_passed} passed, {_failed} failed.");
@@ -566,7 +567,7 @@ internal static class Program
         }
 
         Console.WriteLine($"       Verified {checkedEntries} patch entries directly against real sts2.dll (v0.114.0)!");
-        Assert(checkedEntries >= 343, $"Expected at least 343 verified entries, got {checkedEntries}");
+        Assert(checkedEntries >= 376, $"Expected at least 376 verified entries, got {checkedEntries}");
     }
 
     private static void TestLocOverlayPatcher(string patchesDir)
@@ -2677,6 +2678,126 @@ internal static class Program
         finally
         {
             DoormakerRollbackCoordinator.SetDreadOverrideForTests(null);
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    private static void TestContentAvailabilityAddedToggles(string patchesDir)
+    {
+        RollbackRegistry reg = LoadRealRegistry(patchesDir);
+        var pm = new ProfileManager(reg, () => null, _ => { }, () => false);
+        var guard = new CompatibilityGuard();
+        var harmony = new Harmony("yu.SpireTimeMachine.Tests.ContentAvailability");
+
+        // Verify single-entity vs bulk scope event
+        var scopedEvents = new List<string?>();
+        pm.ProfileChangedWithScope += id => scopedEvents.Add(id);
+
+        try
+        {
+            // 1. Verify exact inventory of 33 newly-added disableEntity entries (18 Cards, 10 Ancients, 5 Events)
+            List<VersionSnapshot> disabledSnaps = reg.AllTimelines
+                .SelectMany(t => t.Snapshots)
+                .Where(s => s.IsDisabledInVersion)
+                .ToList();
+            Assert(disabledSnaps.Count == 33, $"Expected exactly 33 disableEntity snapshots, got {disabledSnaps.Count}");
+            Assert(disabledSnaps.Count(s => s.EntityKind == EntityKind.Card) == 18, "Expected 18 newly-added card toggles");
+            Assert(disabledSnaps.Count(s => s.EntityKind == EntityKind.Ancient) == 10, "Expected 10 newly-added Ancient Neow relic toggles");
+            Assert(disabledSnaps.Count(s => s.EntityKind == EntityKind.Event) == 5, "Expected 5 newly-added event toggles");
+
+            // CARD.MY_SHINIES has both v0.114.0 adjustment (0.113.0) and v0.113.0 addition (0.111.1 disabled)
+            EntityTimeline? myShiniesTl = reg.GetTimeline("CARD.MY_SHINIES");
+            Assert(myShiniesTl != null && myShiniesTl.Snapshots.Count == 2 &&
+                   !myShiniesTl.FindByTargetVersion("0.113.0")!.IsDisabledInVersion &&
+                   myShiniesTl.FindByTargetVersion("0.111.1")!.IsDisabledInVersion &&
+                   !myShiniesTl.IsPureAddedContentTimeline && myShiniesTl.HasDisabledVersion,
+                "CARD.MY_SHINIES must have both 0.113.0 balance rollback and 0.111.1 disabled state");
+
+            EntityTimeline? blazeTl = reg.GetTimeline("CARD.BLAZE");
+            Assert(blazeTl != null && blazeTl.IsPureAddedContentTimeline && blazeTl.FindByTargetVersion("0.107.1")!.IsDisabledInVersion,
+                "CARD.BLAZE must be a pure added-content timeline disabled at v0.107.1");
+
+            // 2. Install ContentAvailabilityPatcher cleanly (0 incompatible hooks)
+            var patcher = new ContentAvailabilityPatcher();
+            patcher.Install(harmony, reg, pm, guard);
+            Assert(guard.IncompatibleCount == 0, $"ContentAvailabilityPatcher had {guard.IncompatibleCount} incompatible hooks");
+
+            // 3. Test live IsEntityDisabled & ProfileChangedWithScope
+            Assert(!ContentAvailabilityPatcher.IsEntityDisabled("CARD.BLAZE"), "CARD.BLAZE should be enabled by default");
+            pm.SetEntityVersion("CARD.BLAZE", "0.107.1");
+            Assert(ContentAvailabilityPatcher.IsEntityDisabled("CARD.BLAZE"), "CARD.BLAZE must be disabled at v0.107.1");
+            Assert(scopedEvents.Count == 1 && scopedEvents[0] == "CARD.BLAZE",
+                "SetEntityVersion must emit single-entity scope on ProfileChangedWithScope");
+
+            using (PreviewOverrideScope.EnterVanillaBypass())
+            {
+                Assert(!ContentAvailabilityPatcher.IsEntityDisabled("CARD.BLAZE"),
+                    "VanillaBypass must temporarily ignore disabled state");
+            }
+
+            // 4. Test live RelicModel.IsAllowedAtNeow postfix on newly-added Ancient relics
+            var stubPlayer = (MegaCrit.Sts2.Core.Entities.Players.Player)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(MegaCrit.Sts2.Core.Entities.Players.Player));
+            AccessTools.Field(typeof(MegaCrit.Sts2.Core.Entities.Players.Player), "_runState")!.SetValue(stubPlayer, MegaCrit.Sts2.Core.Runs.NullRunState.Instance);
+            var fishingRod = (FishingRod)Activator.CreateInstance(typeof(FishingRod))!;
+            Assert(fishingRod.IsAllowedAtNeow(stubPlayer), "FishingRod must be allowed at Neow when set to latest");
+            pm.SetEntityVersion("RELIC.FISHING_ROD", "0.103.2");
+            Assert(!fishingRod.IsAllowedAtNeow(stubPlayer), "FishingRod must be disallowed at Neow when rolled back to v0.103.2");
+
+            var heftyTablet = (HeftyTablet)Activator.CreateInstance(typeof(HeftyTablet))!;
+            Assert(heftyTablet.IsAllowedAtNeow(stubPlayer), "HeftyTablet must be allowed at Neow when latest");
+            pm.SetEntityVersion("RELIC.HEFTY_TABLET", "0.99.1");
+            Assert(!heftyTablet.IsAllowedAtNeow(stubPlayer), "HeftyTablet must be disallowed at Neow when rolled back to v0.99.1");
+
+            // 5. Test live EventModel.IsAllowed postfix (both base method & subclass override!)
+            var waterfall = (WaterfallOfObviousSecrets)Activator.CreateInstance(typeof(WaterfallOfObviousSecrets))!;
+            Assert(waterfall.IsAllowed(null!), "WaterfallOfObviousSecrets must be allowed when latest");
+            pm.SetEntityVersion("EVENT.WATERFALL_OF_OBVIOUS_SECRETS", "0.111.1");
+            Assert(!waterfall.IsAllowed(null!), "WaterfallOfObviousSecrets must be blocked when rolled back to v0.111.1");
+
+            // 6. Test CardPoolModel.GetUnlockedCards filtering postfix directly
+            var blazeCard = (Blaze)Activator.CreateInstance(typeof(Blaze))!;
+            var angerCard = (Anger)Activator.CreateInstance(typeof(Anger))!;
+            IEnumerable<CardModel> poolCards = new CardModel[] { blazeCard, angerCard };
+            MethodInfo afterPool = typeof(ContentAvailabilityPatcher).GetMethod("AfterGetUnlockedCards", BindingFlags.Static | BindingFlags.NonPublic)!;
+            object[] args = { poolCards };
+            afterPool.Invoke(null, args);
+            List<CardModel> filtered = ((IEnumerable<CardModel>)args[0]).ToList();
+            Assert(filtered.Count == 1 && filtered[0] is Anger,
+                $"Disabled CARD.BLAZE must be filtered out of CardPoolModel.GetUnlockedCards, remaining: {filtered.Count}");
+
+            // 7. ResetAllToLatest emits null (bulk) scope and re-enables all entities
+            pm.ResetAllToLatest();
+            Assert(scopedEvents[^1] == null, "ResetAllToLatest must emit null scope");
+            Assert(!ContentAvailabilityPatcher.IsEntityDisabled("CARD.BLAZE") && fishingRod.IsAllowedAtNeow(stubPlayer) && waterfall.IsAllowed(null!),
+                "ResetAllToLatest must re-enable all newly-added entities");
+
+            // 8. Smart Presets: disadvantage presets must NOT disable neutral newly-added entities,
+            //    while PinToVersion("0.107.1") DOES cleanly disable v0.111.1+ additions!
+            Dictionary<string, string> pureNerf = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf);
+            Dictionary<string, string> nerfPlus = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
+            foreach (VersionSnapshot ds in disabledSnaps)
+            {
+                if (ds.EntityId == "CARD.MY_SHINIES")
+                {
+                    continue;
+                }
+                Assert(!pureNerf.ContainsKey(ds.EntityId) && !nerfPlus.ContainsKey(ds.EntityId),
+                    $"Disadvantage preset must NOT auto-disable neutral added entity {ds.EntityId}");
+            }
+
+            Dictionary<string, string> pin107 = reg.BuildPresetPinToVersion("0.107.1");
+            Assert(pin107.TryGetValue("CARD.BLAZE", out string? blazePin) && blazePin == "0.107.1",
+                $"PinToVersion('0.107.1') must disable CARD.BLAZE at 0.107.1, got '{blazePin}'");
+            Assert(pin107.TryGetValue("EVENT.MUSEUM_OF_TORTURE", out string? museumPin) && museumPin == "0.111.1",
+                $"PinToVersion('0.107.1') must disable EVENT.MUSEUM_OF_TORTURE at 0.111.1, got '{museumPin}'");
+            Assert(pin107.TryGetValue("RELIC.DOWSING_ROD", out string? dowsingPin) && dowsingPin == "0.107.1",
+                $"PinToVersion('0.107.1') must disable RELIC.DOWSING_ROD at 0.107.1, got '{dowsingPin}'");
+            Assert(!pin107.ContainsKey("RELIC.FISHING_ROD"),
+                "PinToVersion('0.107.1') must KEEP RELIC.FISHING_ROD (already existed in v0.107.1)");
+        }
+        finally
+        {
+            pm.ResetAllToLatest();
             harmony.UnpatchAll(harmony.Id);
         }
     }

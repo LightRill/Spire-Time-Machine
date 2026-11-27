@@ -136,26 +136,38 @@ public sealed partial class TimeMachineScreenController
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero,
+            ClipContents = true,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
         _stageBody.AddChild(scroll);
 
-        var content = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        content.AddThemeConstantOverride("separation", 14);
+        var content = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
+        content.AddThemeConstantOverride("separation", 12);
         scroll.AddChild(content);
 
         // Live animated Bestiary monster showcase banner (or official Doormaker legacy showcase when previewing Doormaker eras)
         TryAddMonsterVisualShowcase(content, timeline, previewSnapshot, lang);
 
         // Two side-by-side Monster Dossier Cards: Left = Currently Active | Right = Preview Target
-        var cardsRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        cardsRow.AddThemeConstantOverride("separation", 16);
+        var cardsRow = new HBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
+        cardsRow.AddThemeConstantOverride("separation", 12);
         content.AddChild(cardsRow);
 
         var leftCol = new VBoxContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = Vector2.Zero
+            SizeFlagsStretchRatio = 1f,
+            CustomMinimumSize = Vector2.Zero,
+            ClipContents = true
         };
         leftCol.AddThemeConstantOverride("separation", 8);
         cardsRow.AddChild(leftCol);
@@ -165,9 +177,9 @@ public sealed partial class TimeMachineScreenController
         var midArrow = new VBoxContainer
         {
             Alignment = BoxContainer.AlignmentMode.Center,
-            CustomMinimumSize = new Vector2(44f, 0f)
+            CustomMinimumSize = new Vector2(32f, 0f)
         };
-        var monArrow = CreateLabel(isSameVersion ? "=" : "➔", 26, isSameVersion ? MutedCream : StsColors.gold);
+        var monArrow = CreateLabel(isSameVersion ? "=" : "➔", 24, isSameVersion ? MutedCream : StsColors.gold);
         monArrow.HorizontalAlignment = HorizontalAlignment.Center;
         midArrow.AddChild(monArrow);
         cardsRow.AddChild(midArrow);
@@ -175,7 +187,9 @@ public sealed partial class TimeMachineScreenController
         var rightCol = new VBoxContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = Vector2.Zero
+            SizeFlagsStretchRatio = 1f,
+            CustomMinimumSize = Vector2.Zero,
+            ClipContents = true
         };
         rightCol.AddThemeConstantOverride("separation", 8);
         cardsRow.AddChild(rightCol);
@@ -209,10 +223,19 @@ public sealed partial class TimeMachineScreenController
             ? new Color(ActiveTeal.R, ActiveTeal.G, ActiveTeal.B, 0.42f)
             : new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.36f);
 
-        var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        card.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.08f, 0.10f, 0.15f, 0.86f), borderColor, 1, 10, 16, 14));
+        var card = new PanelContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero,
+            ClipContents = true
+        };
+        card.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.08f, 0.10f, 0.15f, 0.86f), borderColor, 1, 10, 14, 12));
 
-        var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var col = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
         col.AddThemeConstantOverride("separation", 8);
         card.AddChild(col);
 
@@ -273,18 +296,64 @@ public sealed partial class TimeMachineScreenController
 
     private static Control CreateDossierStatLine(string label, string value, Color valueColor, bool highlight)
     {
-        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        Color labelColor = highlight ? MutedCream : new Color(MutedCream.R, MutedCream.G, MutedCream.B, 0.65f);
+
+        // Long or multi-line descriptive values stack cleanly underneath a compact label header
+        // so both side-by-side cards stay strictly locked to 50% width with zero horizontal overflow.
+        if (value.Contains('\n') || EstimateDisplayWidth(value) > 22)
+        {
+            var block = new VBoxContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = Vector2.Zero
+            };
+            block.AddThemeConstantOverride("separation", 2);
+
+            var lbl = CreateLabel(label, 13, labelColor);
+            lbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            lbl.CustomMinimumSize = Vector2.Zero;
+            lbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            block.AddChild(lbl);
+
+            var val = CreateLabel(value, 14, valueColor);
+            val.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            val.CustomMinimumSize = Vector2.Zero;
+            val.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            block.AddChild(val);
+
+            return block;
+        }
+
+        var row = new HBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
         row.AddThemeConstantOverride("separation", 8);
 
-        var lbl = CreateLabel(label, 14, highlight ? MutedCream : new Color(MutedCream.R, MutedCream.G, MutedCream.B, 0.65f));
-        lbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddChild(lbl);
+        var inlineLbl = CreateLabel(label, 14, labelColor);
+        inlineLbl.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        inlineLbl.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(inlineLbl);
 
-        var val = CreateLabel(value, 16, valueColor);
-        val.HorizontalAlignment = HorizontalAlignment.Right;
-        row.AddChild(val);
+        var inlineVal = CreateLabel(value, 15, valueColor);
+        inlineVal.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        inlineVal.CustomMinimumSize = Vector2.Zero;
+        inlineVal.HorizontalAlignment = HorizontalAlignment.Right;
+        inlineVal.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        row.AddChild(inlineVal);
 
         return row;
+    }
+
+    private static int EstimateDisplayWidth(string text)
+    {
+        int width = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            width += text[i] > 127 ? 2 : 1;
+        }
+        return width;
     }
 
     private static Color PickMonsterDiffColor(int? previewVal, int? activeVal, bool lowerIsBetterForPlayer)
@@ -559,7 +628,7 @@ public sealed partial class TimeMachineScreenController
 
                 if (string.Equals(propName, "EbbDamage", StringComparison.Ordinal) && (isDoormaker1032 || isDoormaker991))
                 {
-                    bundle.Props[propName] = (null, null, lang == "eng" ? "— (Replaced by Doormaker)" : "—（已替换为门扉缔造者）");
+                    bundle.Props[propName] = (null, null, lang == "eng" ? "— (N/A)" : "—（不适用）");
                     continue;
                 }
 
@@ -568,14 +637,14 @@ public sealed partial class TimeMachineScreenController
                     if (isDoormaker991)
                     {
                         bundle.Props[propName] = (null, null, lang == "eng"
-                            ? "Door (155/A8:165) + Doormaker (489/512)"
-                            : "门扉 155(A8:165) + 门扉缔造者 489(512)");
+                            ? "Door + Doormaker"
+                            : "门扉 + 门扉缔造者");
                     }
                     else if (isDoormaker1032)
                     {
                         bundle.Props[propName] = (null, null, lang == "eng"
-                            ? "The Doormaker (3-Phase Boss)"
-                            : "门扉缔造者（三阶段形态）");
+                            ? "Doormaker (3-Phase)"
+                            : "门扉缔造者（三阶段）");
                     }
                     else
                     {
@@ -589,14 +658,14 @@ public sealed partial class TimeMachineScreenController
                     if (isDoormaker991)
                     {
                         bundle.Props[propName] = (null, null, lang == "eng"
-                            ? "Break Door → Doormaker emerges for 3 turns → revives Door (+20/25 HP, +3/4 Str)"
-                            : "破门后造门人现身 3 回合，退回时复活强化门扉（每轮 +20/25 血、+3/4 力）");
+                            ? "Break Door (155/165) → Boss emerges 3 turns → revives Door (+20/25 HP, +3/4 Str)"
+                            : "门扉 155(A8:165) 破门后本体现身 3 回合；退回时复活门扉（每轮 +20/25 血、+3/4 力）");
                     }
                     else if (isDoormaker1032)
                     {
                         bundle.Props[propName] = (null, null, lang == "eng"
-                            ? "T1 Invincible Door → cycles Hunger (Devoured Exhaust), Scrutiny (No extra draw), Grasp (Weighted -1E)"
-                            : "T1 闭门无敌 → 循环 饥饿(吞噬消耗) / 细看(禁额外抽牌) / 紧握(沉重打出失 1 能)");
+                            ? "T1 Invincible Door → cycles Hunger (Exhaust), Scrutiny (No extra draw), Grasp (-1E)"
+                            : "T1 闭门无敌，随后循环 饥饿(吞噬消耗) / 细看(禁额外抽) / 紧握(沉重-1能)");
                     }
                     else
                     {
@@ -612,21 +681,21 @@ public sealed partial class TimeMachineScreenController
                     if (isDoormaker991)
                     {
                         bundle.Props[propName] = (null, null, lang == "eng"
-                            ? "Door: 25(28)→15×2→20+3(4)Str | Boss: Shout→31(34)→40(45)+5Str+Retreat"
-                            : "门扉 25(28)→15×2→20+3(4)力｜本体 喊话→激光31(34)→回去40(45)+5力");
+                            ? "Door: 25(28) → 15×2 → 20+3(4) Str\nBoss: Shout → 31(34) → 40(45)+5 Str"
+                            : "门扉：25(28) → 15×2 → 20+3(4)力\n本体：喊话 → 激光 31(34) → 回去 40(45)+5力");
                     }
                     else if (isDoormaker1032)
                     {
                         bundle.Props[propName] = (null, null, lang == "eng"
                             ? "Open → Hunger 30(35) → Scrutiny 24(26) → Grasp 10(11)×2 + 3(4) Str"
-                            : "开启 → 饥饿 30(35) → 细看 24(26) → 紧握 10(11)×2 + 3(4) 力量");
+                            : "开启 → 饥饿 30(35) → 细看 24(26) → 紧握 10(11)×2 + 3(4)力");
                     }
                     else
                     {
                         string ebbStr = string.Equals(snapshot?.TargetVersion, "0.107.1", StringComparison.OrdinalIgnoreCase) ? "26(32)" : "22(26)";
                         bundle.Props[propName] = (null, null, lang == "eng"
-                            ? $"Ebb {ebbStr}+33 Blk → Lasers 11(12)×2 → Wither + Scaling Str"
-                            : $"消退 {ebbStr}+33挡 → 激光 11(12)×2 → 凋萎 + 递增力量");
+                            ? $"Ebb {ebbStr}+33 Blk → Lasers 11(12)×2 → Wither + Str"
+                            : $"消退 {ebbStr}+33挡 → 激光 11(12)×2 → 凋萎+加力");
                     }
                     continue;
                 }
@@ -636,14 +705,14 @@ public sealed partial class TimeMachineScreenController
                     if (isDoormaker1032 || isDoormaker991)
                     {
                         bundle.Props[propName] = (null, null, lang == "eng"
-                            ? "Standard Act 3 Boss pool (1/3) · Dread keeps Aeonglass"
-                            : "普通模式第三幕 1/3 概率出现 · 恐惧模式保留永世沙漏");
+                            ? "Standard only (1/3 Act 3 pool); Dread keeps Aeonglass"
+                            : "仅普通模式（1/3 概率）；恐惧模式保留永世沙漏");
                     }
                     else
                     {
                         bundle.Props[propName] = (null, null, lang == "eng"
                             ? "Standard & Dread (with Aeonglass Dominion)"
-                            : "普通模式与恐惧模式（附带永世沙漏支配）");
+                            : "普通模式 & 恐惧模式（附带永世沙漏支配）");
                     }
                     continue;
                 }
@@ -684,7 +753,10 @@ public sealed partial class TimeMachineScreenController
     /// clipped, auto-scaled showcase banner above the monster stat dossiers so players can
     /// immediately recognize each enemy at a glance.
     /// </summary>
-    private static void TryAddMonsterVisualShowcase(VBoxContainer parent, EntityTimeline timeline, VersionSnapshot? previewSnapshot, string lang)
+    private static readonly PropertyInfo? MonsterVisualsPathProp =
+        typeof(MonsterModel).GetProperty("VisualsPath", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private void TryAddMonsterVisualShowcase(VBoxContainer parent, EntityTimeline timeline, VersionSnapshot? previewSnapshot, string lang)
     {
         if (string.IsNullOrWhiteSpace(timeline.ClassName))
         {
@@ -696,9 +768,32 @@ public sealed partial class TimeMachineScreenController
             (string.Equals(previewSnapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase) ||
              string.Equals(previewSnapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase)))
         {
-            AddDoormakerLegacyShowcase(parent, isV0991: string.Equals(previewSnapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase), lang);
+            bool isV0991 = string.Equals(previewSnapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+            ref PanelContainer? cachedPanel = ref (isV0991 ? ref _cachedDoormaker0991Panel : ref _cachedDoormaker1032Panel);
+            if (cachedPanel != null && GodotObject.IsInstanceValid(cachedPanel))
+            {
+                cachedPanel.GetParent()?.RemoveChild(cachedPanel);
+                parent.AddChild(cachedPanel);
+            }
+            else
+            {
+                cachedPanel = BuildDoormakerLegacyShowcase(isV0991, lang);
+                parent.AddChild(cachedPanel);
+            }
             return;
         }
+
+        // Reuse the already-instantiated Spine NCreature showcase when toggling preview versions on the same monster!
+        if (_cachedMonsterShowcasePanel != null &&
+            GodotObject.IsInstanceValid(_cachedMonsterShowcasePanel) &&
+            string.Equals(_cachedMonsterShowcaseEntityId, timeline.EntityId, StringComparison.OrdinalIgnoreCase))
+        {
+            _cachedMonsterShowcasePanel.GetParent()?.RemoveChild(_cachedMonsterShowcasePanel);
+            parent.AddChild(_cachedMonsterShowcasePanel);
+            return;
+        }
+
+        DisposeCachedMonsterShowcase();
 
         try
         {
@@ -714,6 +809,66 @@ public sealed partial class TimeMachineScreenController
                 return;
             }
 
+            var showcasePanel = new PanelContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(0f, 210f),
+                ClipContents = true
+            };
+            showcasePanel.AddThemeStyleboxOverride(
+                "panel",
+                CreateBoxStyle(new Color(0.06f, 0.08f, 0.13f, 0.84f), SubtleLine, 1, 10, 14, 10));
+            parent.AddChild(showcasePanel);
+
+            var center = new CenterContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            showcasePanel.AddChild(center);
+
+            _cachedMonsterShowcaseEntityId = timeline.EntityId;
+            _cachedMonsterShowcasePanel = showcasePanel;
+
+            string? visualsPath = MonsterVisualsPathProp?.GetValue(canonical) as string;
+            if (!string.IsNullOrWhiteSpace(visualsPath) && !PreloadManager.Cache.ContainsKey(visualsPath))
+            {
+                var loadingLbl = CreateLabel(lang == "eng" ? "Loading visual..." : "加载模型中...", 13, MutedCream);
+                center.AddChild(loadingLbl);
+
+                int capturedRev = _stageRevision;
+                string capturedEntityId = timeline.EntityId;
+                _assetLoader.RequestResource<PackedScene>(
+                    visualsPath,
+                    () => GodotObject.IsInstanceValid(showcasePanel) &&
+                          GodotObject.IsInstanceValid(center) &&
+                          string.Equals(_cachedMonsterShowcaseEntityId, capturedEntityId, StringComparison.OrdinalIgnoreCase) &&
+                          (_stageRevision == capturedRev || showcasePanel.IsInsideTree()),
+                    loadedScene =>
+                    {
+                        if (!GodotObject.IsInstanceValid(center)) return;
+                        if (GodotObject.IsInstanceValid(loadingLbl)) loadingLbl.QueueFree();
+                        if (loadedScene != null)
+                        {
+                            MountMonsterCreatureIntoCenter(center, canonical, capturedEntityId);
+                        }
+                    });
+                return;
+            }
+
+            MountMonsterCreatureIntoCenter(center, canonical, timeline.EntityId);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModEntry.ModId}] Could not render monster visual for {timeline.EntityId}: {ex.Message}");
+        }
+    }
+
+    private static void MountMonsterCreatureIntoCenter(CenterContainer center, MonsterModel canonical, string entityId)
+    {
+        try
+        {
             MonsterModel mutable = canonical.ToMutable();
             mutable.Rng = Rng.Chaotic;
             mutable.RunRng = new RunRngSet(Rng.Chaotic);
@@ -730,27 +885,8 @@ public sealed partial class TimeMachineScreenController
                 return;
             }
 
-            var showcasePanel = new PanelContainer
-            {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                CustomMinimumSize = new Vector2(0f, 224f),
-                ClipContents = true
-            };
-            showcasePanel.AddThemeStyleboxOverride(
-                "panel",
-                CreateBoxStyle(new Color(0.06f, 0.08f, 0.13f, 0.84f), SubtleLine, 1, 10, 14, 10));
-            parent.AddChild(showcasePanel);
-
-            var center = new CenterContainer
-            {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-                MouseFilter = Control.MouseFilterEnum.Ignore
-            };
-            showcasePanel.AddChild(center);
-
-            const float canvasW = 380f;
-            const float canvasH = 204f;
+            const float canvasW = 360f;
+            const float canvasH = 190f;
             var canvas = new Control
             {
                 CustomMinimumSize = new Vector2(canvasW, canvasH),
@@ -794,83 +930,102 @@ public sealed partial class TimeMachineScreenController
         }
         catch (Exception ex)
         {
-            Log.Warn($"[{ModEntry.ModId}] Could not render monster visual for {timeline.EntityId}: {ex.Message}");
+            Log.Warn($"[{ModEntry.ModId}] Could not mount monster visual for {entityId}: {ex.Message}");
         }
     }
 
-    private static void AddDoormakerLegacyShowcase(VBoxContainer parent, bool isV0991, string lang)
+    private static PanelContainer BuildDoormakerLegacyShowcase(bool isV0991, string lang)
     {
         var showcasePanel = new PanelContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 224f),
+            CustomMinimumSize = new Vector2(0f, 210f),
             ClipContents = true
         };
         showcasePanel.AddThemeStyleboxOverride(
             "panel",
-            CreateBoxStyle(new Color(0.06f, 0.08f, 0.13f, 0.88f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.36f), 1, 10, 14, 10));
-        parent.AddChild(showcasePanel);
+            CreateBoxStyle(new Color(0.06f, 0.08f, 0.13f, 0.88f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.36f), 1, 10, 12, 10));
 
         var row = new HBoxContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            Alignment = BoxContainer.AlignmentMode.Center
+            CustomMinimumSize = Vector2.Zero
         };
-        row.AddThemeConstantOverride("separation", 18);
+        row.AddThemeConstantOverride("separation", 10);
         showcasePanel.AddChild(row);
 
         (string Path, string? PowerIcon, string Label)[] panels = isV0991
             ? new (string, string?, string)[]
             {
-                (LegacyDoormakerAssets.DoorClosedResPath, null, lang == "eng" ? "Door (155/165 HP)" : "门扉 (155/165 HP)"),
-                (LegacyDoormakerAssets.DoormakerScrutinyResPath, null, lang == "eng" ? "Form 1 · \"Who's there?!\"" : "形态一 ·「谁在那里！？」"),
-                (LegacyDoormakerAssets.DoormakerHungerResPath, null, lang == "eng" ? "Form 2 · \"You again?!\"" : "形态二 ·「又是你！？」"),
-                (LegacyDoormakerAssets.DoormakerGraspResPath, null, lang == "eng" ? "Form 3 · 489(512) HP" : "形态三 · 489(512) HP")
+                (LegacyDoormakerAssets.DoorClosedResPath, null, lang == "eng" ? "Door 155(165)" : "门扉 155(165)"),
+                (LegacyDoormakerAssets.DoormakerScrutinyResPath, null, lang == "eng" ? "Form 1 · Who's there?" : "形态一 · 谁在那里"),
+                (LegacyDoormakerAssets.DoormakerHungerResPath, null, lang == "eng" ? "Form 2 · You again?" : "形态二 · 又是你"),
+                (LegacyDoormakerAssets.DoormakerGraspResPath, null, lang == "eng" ? "Form 3 · 489(512)" : "形态三 · 489(512)")
             }
             : new (string, string?, string)[]
             {
                 (LegacyDoormakerAssets.DoorClosedResPath, null, lang == "eng" ? "T1 Door (∞)" : "T1 闭门 (∞)"),
-                (LegacyDoormakerAssets.DoormakerHungerResPath, LegacyDoormakerAssets.HungerPowerIconResPath, lang == "eng" ? "Hunger · Devoured" : "饥饿 · 吞噬消耗"),
+                (LegacyDoormakerAssets.DoormakerHungerResPath, LegacyDoormakerAssets.HungerPowerIconResPath, lang == "eng" ? "Hunger · Exhaust" : "饥饿 · 吞噬消耗"),
                 (LegacyDoormakerAssets.DoormakerScrutinyResPath, LegacyDoormakerAssets.ScrutinyPowerIconResPath, lang == "eng" ? "Scrutiny · No Draw" : "细看 · 禁额外抽"),
-                (LegacyDoormakerAssets.DoormakerGraspResPath, LegacyDoormakerAssets.GraspPowerIconResPath, lang == "eng" ? "Grasp · Weighted" : "紧握 · 沉重-1能")
+                (LegacyDoormakerAssets.DoormakerGraspResPath, LegacyDoormakerAssets.GraspPowerIconResPath, lang == "eng" ? "Grasp · -1 Energy" : "紧握 · 沉重-1能")
             };
 
         foreach (var item in panels)
         {
-            var col = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            var col = new VBoxContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = Vector2.Zero,
+                Alignment = BoxContainer.AlignmentMode.Center,
+                ClipContents = true
+            };
             col.AddThemeConstantOverride("separation", 6);
             row.AddChild(col);
 
             var texRect = new TextureRect
             {
-                Texture = CardPortraitOverlay.TryLoadTexture(item.Path),
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                CustomMinimumSize = new Vector2(142f, 168f),
+                CustomMinimumSize = new Vector2(0f, 152f),
                 MouseFilter = Control.MouseFilterEnum.Ignore
             };
+            CardPortraitOverlay.AssignTextureAsync(texRect, item.Path);
             col.AddChild(texRect);
 
-            var capRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            capRow.AddThemeConstantOverride("separation", 5);
+            var capRow = new HBoxContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = Vector2.Zero,
+                Alignment = BoxContainer.AlignmentMode.Center
+            };
+            capRow.AddThemeConstantOverride("separation", 4);
             col.AddChild(capRow);
 
             if (!string.IsNullOrEmpty(item.PowerIcon))
             {
                 var pIcon = new TextureRect
                 {
-                    Texture = CardPortraitOverlay.TryLoadTexture(item.PowerIcon),
                     ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                     StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                    CustomMinimumSize = new Vector2(20f, 20f),
+                    CustomMinimumSize = new Vector2(18f, 18f),
                     MouseFilter = Control.MouseFilterEnum.Ignore
                 };
+                CardPortraitOverlay.AssignTextureAsync(pIcon, item.PowerIcon);
                 capRow.AddChild(pIcon);
             }
 
-            capRow.AddChild(CreateLabel(item.Label, 13, SoftCream));
+            var capLbl = CreateLabel(item.Label, 12, SoftCream);
+            capLbl.HorizontalAlignment = HorizontalAlignment.Center;
+            capLbl.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            capLbl.ClipText = true;
+            capLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            capLbl.CustomMinimumSize = Vector2.Zero;
+            capRow.AddChild(capLbl);
         }
+
+        return showcasePanel;
     }
 
 

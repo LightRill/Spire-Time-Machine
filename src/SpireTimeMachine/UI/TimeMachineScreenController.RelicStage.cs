@@ -39,10 +39,17 @@ public sealed partial class TimeMachineScreenController
         bool isSameVersion,
         string lang)
     {
-        RelicModel? activeRelic = PreviewOverrideScope.CreatePreviewRelic(timeline.EntityId, activeSnapshot, forceVanilla: activeSnapshot == null);
-        RelicModel? previewRelic = PreviewOverrideScope.CreatePreviewRelic(timeline.EntityId, previewSnapshot, forceVanilla: previewSnapshot == null);
+        bool activeDisabled = activeSnapshot?.IsDisabledInVersion == true;
+        bool previewDisabled = previewSnapshot?.IsDisabledInVersion == true;
 
-        if (activeRelic == null || previewRelic == null)
+        RelicModel? activeRelic = activeDisabled
+            ? null
+            : PreviewOverrideScope.CreatePreviewRelic(timeline.EntityId, activeSnapshot, forceVanilla: activeSnapshot == null);
+        RelicModel? previewRelic = previewDisabled
+            ? null
+            : PreviewOverrideScope.CreatePreviewRelic(timeline.EntityId, previewSnapshot, forceVanilla: previewSnapshot == null);
+
+        if ((!activeDisabled && activeRelic == null) || (!previewDisabled && previewRelic == null))
         {
             BuildFallbackComparisonStage(timeline, previewSnapshot ?? activeSnapshot ?? timeline.Snapshots[0], lang);
             return;
@@ -61,6 +68,7 @@ public sealed partial class TimeMachineScreenController
 
         const float relicScale = 0.43f;
         float tabletWidth = 864f * relicScale;
+        Vector2 tabletSize = new Vector2(tabletWidth, tabletWidth);
 
         var leftCol = new VBoxContainer
         {
@@ -70,7 +78,9 @@ public sealed partial class TimeMachineScreenController
         leftCol.AddThemeConstantOverride("separation", 10);
         compareRow.AddChild(leftCol);
         leftCol.AddChild(CreateActiveSideCaption(activeSnapshot, lang));
-        leftCol.AddChild(CreateNativeRelicTablet(activeRelic, relicScale));
+        leftCol.AddChild(activeDisabled
+            ? CreateDisabledContentPlaceholder(timeline, activeSnapshot!, tabletSize, lang)
+            : CreateNativeRelicTablet(activeRelic!, relicScale, isActiveSide: true));
 
         var arrowBox = new VBoxContainer
         {
@@ -90,7 +100,9 @@ public sealed partial class TimeMachineScreenController
         rightCol.AddThemeConstantOverride("separation", 10);
         compareRow.AddChild(rightCol);
         rightCol.AddChild(CreatePreviewSideCaption(previewSnapshot, isSameVersion, lang));
-        rightCol.AddChild(CreateNativeRelicTablet(previewRelic, relicScale));
+        rightCol.AddChild(previewDisabled
+            ? CreateDisabledContentPlaceholder(timeline, previewSnapshot!, tabletSize, lang)
+            : CreateNativeRelicTablet(previewRelic!, relicScale, isActiveSide: false));
 
         _stageBody.AddChild(CreatePatchHistoryPanel(timeline, lang));
 
@@ -104,63 +116,52 @@ public sealed partial class TimeMachineScreenController
         _stageBody.AddChild(tipLbl);
     }
 
-    private Control CreateNativeRelicTablet(RelicModel relic, float scale)
+    private Control CreateNativeRelicTablet(RelicModel relic, float scale, bool isActiveSide)
     {
         Vector2 slotSize = new Vector2(864f * scale, 864f * scale);
         var slot = new Control { CustomMinimumSize = slotSize };
 
         try
         {
-            PackedScene? scene = PreloadManager.Cache.GetScene(InspectRelicScenePath) ?? ResourceLoader.Load<PackedScene>(InspectRelicScenePath);
-            if (scene != null)
+            Control? popup = GetOrCreateReusableRelicPopup(isActiveSide);
+            if (popup != null)
             {
-                Node screen = scene.Instantiate(PackedScene.GenEditState.Disabled);
-                Control? popup = screen.GetNodeOrNull<Control>("%Popup") ?? screen.GetNodeOrNull<Control>("Popup");
-                if (popup != null)
+                popup.GetParent()?.RemoveChild(popup);
+                popup.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+                popup.Position = Vector2.Zero;
+                popup.Scale = Vector2.One * scale;
+                slot.AddChild(popup);
+
+                MegaLabel? nameLabel = popup.GetNodeOrNull<MegaLabel>("RelicName");
+                MegaLabel? rarityLabel = popup.GetNodeOrNull<MegaLabel>("Rarity");
+                TextureRect? relicImage = popup.GetNodeOrNull<TextureRect>("RelicFrame/RelicImage");
+                TextureRect? frame = popup.GetNodeOrNull<TextureRect>("RelicFrame/Frame");
+                MegaRichTextLabel? descLabel = popup.GetNodeOrNull<MegaRichTextLabel>("VBoxContainer/RelicDescription");
+                MegaRichTextLabel? flavorLabel = popup.GetNodeOrNull<MegaRichTextLabel>("VBoxContainer/HBoxContainer/FlavorText");
+
+                nameLabel?.SetTextAutoSize(relic.Title.GetFormattedText());
+                if (rarityLabel != null)
                 {
-                    popup.GetParent()?.RemoveChild(popup);
-                    screen.Free();
-
-                    popup.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
-                    popup.Position = Vector2.Zero;
-                    popup.Scale = Vector2.One * scale;
-                    slot.AddChild(popup);
-
-                    MegaLabel? nameLabel = popup.GetNodeOrNull<MegaLabel>("RelicName");
-                    MegaLabel? rarityLabel = popup.GetNodeOrNull<MegaLabel>("Rarity");
-                    TextureRect? relicImage = popup.GetNodeOrNull<TextureRect>("RelicFrame/RelicImage");
-                    TextureRect? frame = popup.GetNodeOrNull<TextureRect>("RelicFrame/Frame");
-                    MegaRichTextLabel? descLabel = popup.GetNodeOrNull<MegaRichTextLabel>("VBoxContainer/RelicDescription");
-                    MegaRichTextLabel? flavorLabel = popup.GetNodeOrNull<MegaRichTextLabel>("VBoxContainer/HBoxContainer/FlavorText");
-
-                    nameLabel?.SetTextAutoSize(relic.Title.GetFormattedText());
-                    if (rarityLabel != null)
-                    {
-                        var rarityLoc = new LocString("gameplay_ui", "RELIC_RARITY." + relic.Rarity.ToString().ToUpperInvariant());
-                        rarityLabel.SetTextAutoSize(rarityLoc.Exists() ? rarityLoc.GetFormattedText() : relic.Rarity.ToString());
-                        rarityLabel.Modulate = GetRelicRarityColor(relic.Rarity);
-                    }
-                    if (relicImage != null)
-                    {
-                        relicImage.SelfModulate = Colors.White;
-                        relicImage.Texture = relic.BigIcon;
-                    }
-                    if (frame?.Material is ShaderMaterial mat)
-                    {
-                        var uniqueMat = (ShaderMaterial)mat.Duplicate();
-                        frame.Material = uniqueMat;
-                        Vector3 hsv = GetRelicRarityFrameHsv(relic.Rarity);
-                        uniqueMat.SetShaderParameter(ShaderParamH, hsv.X);
-                        uniqueMat.SetShaderParameter(ShaderParamS, hsv.Y);
-                        uniqueMat.SetShaderParameter(ShaderParamV, hsv.Z);
-                    }
-                    descLabel?.SetTextAutoSize(relic.DynamicDescription.GetFormattedText());
-                    flavorLabel?.SetTextAutoSize(relic.Flavor.Exists() ? relic.Flavor.GetFormattedText() : string.Empty);
-
-                    return slot;
+                    var rarityLoc = new LocString("gameplay_ui", "RELIC_RARITY." + relic.Rarity.ToString().ToUpperInvariant());
+                    rarityLabel.SetTextAutoSize(rarityLoc.Exists() ? rarityLoc.GetFormattedText() : relic.Rarity.ToString());
+                    rarityLabel.Modulate = GetRelicRarityColor(relic.Rarity);
                 }
+                if (relicImage != null)
+                {
+                    relicImage.SelfModulate = Colors.White;
+                    relicImage.Texture = relic.BigIcon;
+                }
+                if (frame?.Material is ShaderMaterial mat)
+                {
+                    Vector3 hsv = GetRelicRarityFrameHsv(relic.Rarity);
+                    mat.SetShaderParameter(ShaderParamH, hsv.X);
+                    mat.SetShaderParameter(ShaderParamS, hsv.Y);
+                    mat.SetShaderParameter(ShaderParamV, hsv.Z);
+                }
+                descLabel?.SetTextAutoSize(relic.DynamicDescription.GetFormattedText());
+                flavorLabel?.SetTextAutoSize(relic.Flavor.Exists() ? relic.Flavor.GetFormattedText() : string.Empty);
 
-                screen.Free();
+                return slot;
             }
         }
         catch (Exception ex)

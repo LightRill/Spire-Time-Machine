@@ -45,6 +45,8 @@ public sealed class ProfileManager
     private Dictionary<string, VersionSnapshot> _activeSnapshots = new(StringComparer.OrdinalIgnoreCase);
 
     public event Action? ProfileChanged;
+    /// <summary>Fired with the single changed entityId on single-item updates, or null on bulk preset/reset changes.</summary>
+    public event Action<string?>? ProfileChangedWithScope;
 
     public IReadOnlyDictionary<string, string> SelectedVersions => _profile.SelectedVersionByEntity;
     public IReadOnlyDictionary<string, VersionSnapshot> ActiveSnapshots => _activeSnapshots;
@@ -138,7 +140,7 @@ public sealed class ProfileManager
             _profile.SelectedVersionByEntity[normalizedId] = normalizedVersion;
         }
 
-        CommitChange();
+        CommitChange(normalizedId);
         return ProfileMutationStatus.Applied;
     }
 
@@ -336,11 +338,12 @@ public sealed class ProfileManager
         return true;
     }
 
-    private void CommitChange()
+    private void CommitChange(string? changedEntityId = null)
     {
         RebuildActiveSnapshots();
         Save();
         ProfileChanged?.Invoke();
+        ProfileChangedWithScope?.Invoke(changedEntityId);
     }
 
     public void RebuildActiveSnapshots()

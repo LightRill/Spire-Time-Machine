@@ -32,6 +32,9 @@ namespace SpireTimeMachine.UI;
 
 public sealed partial class TimeMachineScreenController
 {
+    private static readonly PropertyInfo? CardPortraitPngPathProp =
+        typeof(CardModel).GetProperty("PortraitPngPath", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
     private void BuildCardComparisonStage(
         EntityTimeline timeline,
         VersionSnapshot? activeSnapshot,
@@ -39,18 +42,25 @@ public sealed partial class TimeMachineScreenController
         bool isSameVersion,
         string lang)
     {
-        CardModel? activeCard = PreviewOverrideScope.CreatePreviewCard(
-            timeline.EntityId, activeSnapshot, forceVanilla: activeSnapshot == null, upgraded: _showUpgradedPreview);
-        CardModel? previewCard = PreviewOverrideScope.CreatePreviewCard(
-            timeline.EntityId, previewSnapshot, forceVanilla: previewSnapshot == null, upgraded: _showUpgradedPreview);
+        bool activeDisabled = activeSnapshot?.IsDisabledInVersion == true;
+        bool previewDisabled = previewSnapshot?.IsDisabledInVersion == true;
 
-        if (activeCard == null || previewCard == null)
+        CardModel? activeCard = activeDisabled
+            ? null
+            : PreviewOverrideScope.CreatePreviewCard(
+                timeline.EntityId, activeSnapshot, forceVanilla: activeSnapshot == null, upgraded: _showUpgradedPreview);
+        CardModel? previewCard = previewDisabled
+            ? null
+            : PreviewOverrideScope.CreatePreviewCard(
+                timeline.EntityId, previewSnapshot, forceVanilla: previewSnapshot == null, upgraded: _showUpgradedPreview);
+
+        if ((!activeDisabled && activeCard == null) || (!previewDisabled && previewCard == null))
         {
             BuildFallbackComparisonStage(timeline, previewSnapshot ?? activeSnapshot ?? timeline.Snapshots[0], lang);
             return;
         }
 
-        bool canUpgrade = activeCard.MaxUpgradeLevel > 0 || previewCard.MaxUpgradeLevel > 0;
+        bool canUpgrade = (activeCard?.MaxUpgradeLevel ?? 0) > 0 || (previewCard?.MaxUpgradeLevel ?? 0) > 0;
 
         var cardsCenter = new CenterContainer
         {
@@ -76,7 +86,14 @@ public sealed partial class TimeMachineScreenController
         compareRow.AddChild(leftCol);
 
         leftCol.AddChild(CreateActiveSideCaption(activeSnapshot, lang));
-        AddLiveCardToParent(leftCol, activeCard, slotSize, cardScale, _showUpgradedPreview);
+        if (activeDisabled)
+        {
+            leftCol.AddChild(CreateDisabledContentPlaceholder(timeline, activeSnapshot!, slotSize, lang));
+        }
+        else
+        {
+            AddLiveCardToParent(leftCol, activeCard!, slotSize, cardScale, _showUpgradedPreview);
+        }
 
         // Fixed-width middle arrow column (72px) prevents "相同" vs "切换预览" from shifting cards horizontally.
         var arrowBox = new VBoxContainer
@@ -104,7 +121,14 @@ public sealed partial class TimeMachineScreenController
         compareRow.AddChild(rightCol);
 
         rightCol.AddChild(CreatePreviewSideCaption(previewSnapshot, isSameVersion, lang));
-        AddLiveCardToParent(rightCol, previewCard, slotSize, cardScale, _showUpgradedPreview);
+        if (previewDisabled)
+        {
+            rightCol.AddChild(CreateDisabledContentPlaceholder(timeline, previewSnapshot!, slotSize, lang));
+        }
+        else
+        {
+            AddLiveCardToParent(rightCol, previewCard!, slotSize, cardScale, _showUpgradedPreview);
+        }
 
         // Bottom controls: Official NUpgradePreviewTickbox "查看升级" + tip
         var controlsCenter = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -117,17 +141,14 @@ public sealed partial class TimeMachineScreenController
         if (canUpgrade)
         {
             string upgradeText = ResolveViewUpgradesLabel(lang);
-            NTickbox? nativeUpgradeRow = TryInstantiateOfficialUpgradeTickbox(upgradeText);
+            NTickbox? nativeUpgradeRow = GetOrCreateOfficialUpgradeTickbox(upgradeText);
             if (nativeUpgradeRow != null)
             {
                 controlsRow.AddChild(nativeUpgradeRow);
+                _suppressUpgradeToggleEvent = true;
                 nativeUpgradeRow.IsTicked = _showUpgradedPreview;
+                _suppressUpgradeToggleEvent = false;
                 nativeUpgradeRow.Enable();
-                nativeUpgradeRow.Connect(NTickbox.SignalName.Toggled, Callable.From<NTickbox>(tb =>
-                {
-                    _showUpgradedPreview = tb.IsTicked;
-                    RebuildPreviewStage();
-                }));
             }
             else
             {
@@ -222,7 +243,7 @@ public sealed partial class TimeMachineScreenController
         }
     }
 
-    private static void RefreshNCardVisualsNowAndDeferred(NCard nCard, CardModel cardModel, bool upgradedPreview)
+    private void RefreshNCardVisualsNowAndDeferred(NCard nCard, CardModel cardModel, bool upgradedPreview)
     {
         void Apply()
         {
@@ -240,18 +261,51 @@ public sealed partial class TimeMachineScreenController
                 nCard.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
             }
 
-            TryApplyBigPortrait(nCard, cardModel);
+            TryApplyBigPortraitAsync(nCard, cardModel);
         }
 
-        Apply();
-        // Safety deferred pass ensures even freshly instantiated pool cards on first frame refresh cleanly.
-        Callable.From(Apply).CallDeferred();
+        if (nCard.IsNodeReady())
+        {
+            Apply();
+        }
+        else
+        {
+            Callable.From(Apply).CallDeferred();
+        }
     }
 
-    private static void TryApplyBigPortrait(NCard nCard, CardModel cardModel)
+    private void TryApplyBigPortraitAsync(NCard nCard, CardModel cardModel)
     {
         try
         {
+            // Custom legacy card portraits (e.g. Scare / Rapid Shot) are cached in CardPortraitOverlay.
+            if (!string.IsNullOrEmpty(CardPortraitOverlay.ResolvePortraitResPath(cardModel)))
+            {
+                Texture2D? customBig = cardModel.BigPortrait;
+                if (customBig != null)
+                {
+                    nCard.SetPortraitTexture(customBig);
+                }
+                return;
+            }
+
+            string? pngPath = CardPortraitPngPathProp?.GetValue(cardModel) as string;
+            if (!string.IsNullOrWhiteSpace(pngPath) && !PreloadManager.Cache.ContainsKey(pngPath))
+            {
+                int capturedRev = _stageRevision;
+                _assetLoader.RequestResource<Texture2D>(
+                    pngPath,
+                    () => _stageRevision == capturedRev && GodotObject.IsInstanceValid(nCard),
+                    tex =>
+                    {
+                        if (tex != null && GodotObject.IsInstanceValid(nCard))
+                        {
+                            nCard.SetPortraitTexture(tex);
+                        }
+                    });
+                return;
+            }
+
             Texture2D? big = cardModel.BigPortrait;
             if (big != null)
             {

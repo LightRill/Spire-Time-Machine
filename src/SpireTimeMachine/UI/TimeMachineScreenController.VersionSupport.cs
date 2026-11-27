@@ -9,8 +9,6 @@ namespace SpireTimeMachine.UI;
 
 public sealed partial class TimeMachineScreenController
 {
-    private static readonly Color BadgeLegacyColor = new(0.76f, 0.60f, 0.98f);
-
     private void RefreshVersionNoticeBanner()
     {
         if (_versionNoticeBanner == null || !GodotObject.IsInstanceValid(_versionNoticeBanner))

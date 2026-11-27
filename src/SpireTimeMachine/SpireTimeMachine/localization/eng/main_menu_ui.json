@@ -43,6 +43,7 @@
   "STM_SCREEN.DIR_MIXED_NEUTRAL": "Neutral",
   "STM_SCREEN.DIR_MIXED_BUFF": "Leans Buff",
   "STM_SCREEN.DIR_PLAYER_BUFF": "Buff",
+  "STM_SCREEN.DIR_ADDED_TOGGLE": "Added",
   "STM_SCREEN.DIR_ACTIVE_ONLY": "Active Only",
   "STM_SCREEN.ALL_PATCHES": "All Patches",
   "STM_SCREEN.SEARCH_PLACEHOLDER": "Search name, character, or diff...",
@@ -54,6 +55,5 @@
   "STM_SCREEN.BADGE_MIXED_NEUTRAL": "Neutral",
   "STM_SCREEN.BADGE_MIXED_BUFF": "Leans Buff",
   "STM_SCREEN.BADGE_BUFF": "Buff",
-  "STM_SCREEN.BADGE_INCOMPATIBLE": "Incompatible",
-  "STM_SCREEN.BADGE_LEGACY": "Legacy"
+  "STM_SCREEN.BADGE_INCOMPATIBLE": "Incompatible"
 }

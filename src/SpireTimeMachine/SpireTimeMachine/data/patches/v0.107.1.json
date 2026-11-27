@@ -1545,6 +1545,51 @@
       "rollbackTo": {
         "handlerId": "EVENT.WAR_HISTORIAN_REPY@0.103.2"
       }
+    },
+    {
+      "entityId": "RELIC.FISHING_ROD",
+      "className": "FishingRod",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.107.1 新增涅奥祝福（切回 v0.103.2 后涅奥不再提供此选项）",
+        "eng": "Added in v0.107.1 (switching to v0.103.2 removes this Neow blessing)"
+      },
+      "rollbackTo": {
+        "disableEntity": true
+      }
+    },
+    {
+      "entityId": "RELIC.KALEIDOSCOPE",
+      "className": "Kaleidoscope",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.107.1 新增涅奥祝福（切回 v0.103.2 后涅奥不再提供此选项）",
+        "eng": "Added in v0.107.1 (switching to v0.103.2 removes this Neow blessing)"
+      },
+      "rollbackTo": {
+        "disableEntity": true
+      }
+    },
+    {
+      "entityId": "RELIC.SILKEN_TRESS",
+      "className": "SilkenTress",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.107.1 新增涅奥祝福（切回 v0.103.2 后涅奥不再提供此选项）",
+        "eng": "Added in v0.107.1 (switching to v0.103.2 removes this Neow blessing)"
+      },
+      "rollbackTo": {
+        "disableEntity": true
+      }
     }
   ]
 }

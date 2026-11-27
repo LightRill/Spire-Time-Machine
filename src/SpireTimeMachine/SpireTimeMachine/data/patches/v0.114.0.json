@@ -1030,6 +1030,19 @@
           }
         }
       }
+    },
+    {
+      "entityId": "CARD.OPTIMISM",
+      "className": "Optimism",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.114.0 新增愚者卡牌（切回 v0.113.0 后从牌池禁用）",
+        "eng": "Added in v0.114.0 (switching to v0.113.0 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
     }
   ]
 }

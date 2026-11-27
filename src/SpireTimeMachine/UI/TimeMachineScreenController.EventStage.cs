@@ -50,53 +50,80 @@ public sealed partial class TimeMachineScreenController
         bool isSameVersion,
         string lang)
     {
-        EventModel? activeEvent = PreviewOverrideScope.CreatePreviewEvent(
-            timeline.EntityId, activeSnapshot, forceVanilla: activeSnapshot == null);
-        EventModel? previewEvent = PreviewOverrideScope.CreatePreviewEvent(
-            timeline.EntityId, previewSnapshot, forceVanilla: previewSnapshot == null);
+        bool activeDisabled = activeSnapshot?.IsDisabledInVersion == true;
+        bool previewDisabled = previewSnapshot?.IsDisabledInVersion == true;
 
-        if (activeEvent == null || previewEvent == null)
+        EventModel? activeEvent = activeDisabled
+            ? null
+            : PreviewOverrideScope.CreatePreviewEvent(
+                timeline.EntityId, activeSnapshot, forceVanilla: activeSnapshot == null);
+        EventModel? previewEvent = previewDisabled
+            ? null
+            : PreviewOverrideScope.CreatePreviewEvent(
+                timeline.EntityId, previewSnapshot, forceVanilla: previewSnapshot == null);
+
+        // Always have a vanilla EventModel reference for the atmospheric header banner even if one side is disabled.
+        EventModel? bannerEvent = activeEvent ?? previewEvent ?? PreviewOverrideScope.CreatePreviewEvent(
+            timeline.EntityId, null, forceVanilla: true);
+
+        if ((!activeDisabled && activeEvent == null) || (!previewDisabled && previewEvent == null))
         {
             BuildFallbackComparisonStage(timeline, previewSnapshot ?? activeSnapshot ?? timeline.Snapshots[0], lang);
             return;
         }
 
-        List<EventOptionPreviewItem> activeOptions = EvaluateEventInitialOptions(activeEvent);
-        List<EventOptionPreviewItem> previewOptions = EvaluateEventInitialOptions(previewEvent);
+        List<EventOptionPreviewItem> activeOptions = activeEvent != null ? EvaluateEventInitialOptions(activeEvent) : new List<EventOptionPreviewItem>();
+        List<EventOptionPreviewItem> previewOptions = previewEvent != null ? EvaluateEventInitialOptions(previewEvent) : new List<EventOptionPreviewItem>();
 
         var scroll = new ScrollContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            ClipContents = true,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
         _stageBody.AddChild(scroll);
 
-        var content = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var content = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
         content.AddThemeConstantOverride("separation", 14);
         scroll.AddChild(content);
 
-        // Optional atmospheric Event Portrait + Initial Prompt Strip
-        Control? banner = TryCreateEventHeaderBanner(activeEvent, timeline, lang);
-        if (banner != null)
+        // Optional atmospheric Event Portrait + Initial Prompt Strip (portrait loaded asynchronously off main thread!)
+        if (bannerEvent != null)
         {
-            content.AddChild(banner);
+            Control? banner = TryCreateEventHeaderBanner(bannerEvent, timeline, lang);
+            if (banner != null)
+            {
+                content.AddChild(banner);
+            }
         }
 
         // Side-by-side Event Option Cards: Left = Currently Active | Right = Preview Target
-        var cardsRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var cardsRow = new HBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
         cardsRow.AddThemeConstantOverride("separation", 14);
         content.AddChild(cardsRow);
 
         var leftCol = new VBoxContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = Vector2.Zero
+            SizeFlagsStretchRatio = 1f,
+            CustomMinimumSize = Vector2.Zero,
+            ClipContents = true
         };
         leftCol.AddThemeConstantOverride("separation", 8);
         cardsRow.AddChild(leftCol);
         leftCol.AddChild(CreateActiveSideCaption(activeSnapshot, lang));
-        leftCol.AddChild(CreateEventOptionsCard(activeOptions, compareAgainst: null, isActiveSide: true, lang));
+        leftCol.AddChild(activeDisabled
+            ? CreateDisabledContentPlaceholder(timeline, activeSnapshot!, new Vector2(0f, 180f), lang)
+            : CreateEventOptionsCard(activeOptions, compareAgainst: null, isActiveSide: true, lang));
 
         var midArrow = new VBoxContainer
         {
@@ -111,12 +138,16 @@ public sealed partial class TimeMachineScreenController
         var rightCol = new VBoxContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = Vector2.Zero
+            SizeFlagsStretchRatio = 1f,
+            CustomMinimumSize = Vector2.Zero,
+            ClipContents = true
         };
         rightCol.AddThemeConstantOverride("separation", 8);
         cardsRow.AddChild(rightCol);
         rightCol.AddChild(CreatePreviewSideCaption(previewSnapshot, isSameVersion, lang));
-        rightCol.AddChild(CreateEventOptionsCard(previewOptions, compareAgainst: activeOptions, isActiveSide: false, lang));
+        rightCol.AddChild(previewDisabled
+            ? CreateDisabledContentPlaceholder(timeline, previewSnapshot!, new Vector2(0f, 180f), lang)
+            : CreateEventOptionsCard(previewOptions, compareAgainst: activeDisabled ? null : activeOptions, isActiveSide: false, lang));
 
         content.AddChild(CreatePatchHistoryPanel(timeline, lang));
 
@@ -130,22 +161,11 @@ public sealed partial class TimeMachineScreenController
         _stageBody.AddChild(tipLbl);
     }
 
-    private static Control? TryCreateEventHeaderBanner(EventModel ev, EntityTimeline timeline, string lang)
+    private Control? TryCreateEventHeaderBanner(EventModel ev, EntityTimeline timeline, string lang)
     {
         string entryLower = ev.Id.Entry.ToLowerInvariant();
         string portraitPath = ImageHelper.GetImagePath($"events/{entryLower}.png");
-        Texture2D? portraitTex = null;
-        try
-        {
-            if (ResourceLoader.Exists(portraitPath))
-            {
-                portraitTex = PreloadManager.Cache.GetTexture2D(portraitPath) ?? ResourceLoader.Load<Texture2D>(portraitPath);
-            }
-        }
-        catch
-        {
-            portraitTex = null;
-        }
+        bool hasPortrait = ResourceLoader.Exists(portraitPath);
 
         string introText = string.Empty;
         try
@@ -156,6 +176,7 @@ public sealed partial class TimeMachineScreenController
                 if (intro.Exists())
                 {
                     ev.DynamicVars.AddTo(intro);
+                    intro.Add("IsMultiplayer", false);
                     introText = intro.GetFormattedText().Replace("\n\n", "\n");
                 }
             }
@@ -165,41 +186,60 @@ public sealed partial class TimeMachineScreenController
             introText = string.Empty;
         }
 
-        if (portraitTex == null && string.IsNullOrWhiteSpace(introText))
+        if (!hasPortrait && string.IsNullOrWhiteSpace(introText))
         {
             return null;
         }
 
-        var panel = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var panel = new PanelContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero,
+            ClipContents = true
+        };
         panel.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.78f), SubtleLine, 1, 10, 16, 14));
 
         var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         row.AddThemeConstantOverride("separation", 18);
         panel.AddChild(row);
 
-        if (portraitTex != null)
+        if (hasPortrait)
         {
             const float targetH = 210f;
-            Vector2 texSize = portraitTex.GetSize();
-            float targetW = texSize.Y > 1f
-                ? Mathf.Clamp(targetH * (texSize.X / texSize.Y), 160f, 300f)
-                : targetH;
-
             var thumbFrame = new PanelContainer
             {
-                CustomMinimumSize = new Vector2(targetW, targetH),
+                CustomMinimumSize = new Vector2(210f, targetH),
                 SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
             };
             thumbFrame.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.04f, 0.06f, 0.09f, 0.92f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.42f), 1, 10, 4, 4));
-            thumbFrame.AddChild(new TextureRect
+            var texRect = new TextureRect
             {
-                Texture = portraitTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 SizeFlagsVertical = Control.SizeFlags.ExpandFill
-            });
+            };
+            thumbFrame.AddChild(texRect);
             row.AddChild(thumbFrame);
+
+            int capturedRev = _stageRevision;
+            _assetLoader.RequestResource<Texture2D>(
+                portraitPath,
+                () => _stageRevision == capturedRev && GodotObject.IsInstanceValid(texRect) && GodotObject.IsInstanceValid(thumbFrame),
+                portraitTex =>
+                {
+                    if (portraitTex == null || !GodotObject.IsInstanceValid(texRect) || !GodotObject.IsInstanceValid(thumbFrame))
+                    {
+                        return;
+                    }
+                    texRect.Texture = portraitTex;
+                    Vector2 texSize = portraitTex.GetSize();
+                    if (texSize.Y > 1f)
+                    {
+                        float targetW = Mathf.Clamp(targetH * (texSize.X / texSize.Y), 160f, 300f);
+                        thumbFrame.CustomMinimumSize = new Vector2(targetW, targetH);
+                    }
+                });
         }
 
         var textCol = new VBoxContainer
@@ -264,6 +304,8 @@ public sealed partial class TimeMachineScreenController
                     var descLoc = new LocString(ev.LocTable, optBaseKey + ".description");
                     ev.DynamicVars.AddTo(titleLoc);
                     ev.DynamicVars.AddTo(descLoc);
+                    titleLoc.Add("IsMultiplayer", false);
+                    descLoc.Add("IsMultiplayer", false);
 
                     string titleText = titleLoc.Exists() ? titleLoc.GetFormattedText() : optionId;
                     string descText = descLoc.Exists() ? descLoc.GetFormattedText() : string.Empty;
@@ -331,6 +373,8 @@ public sealed partial class TimeMachineScreenController
 
             var titleLbl = CreateLabel($"[{opt.Title}]", 14, changed ? WarnGold : StsColors.gold);
             titleLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            titleLbl.CustomMinimumSize = Vector2.Zero;
+            titleLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             titleRow.AddChild(titleLbl);
 
             if (changed)

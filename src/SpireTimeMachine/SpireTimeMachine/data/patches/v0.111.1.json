@@ -1812,6 +1812,240 @@
           }
         }
       }
+    },
+    {
+      "entityId": "CARD.BLAZE",
+      "className": "Blaze",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增铁甲战士卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.MIDNIGHT",
+      "className": "Midnight",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增铁甲战士卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.OUTRAGE",
+      "className": "Outrage",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增铁甲战士卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.BLADE_SYMPHONY",
+      "className": "BladeSymphony",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增静默猎手卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.CONCOCT",
+      "className": "Concoct",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增静默猎手卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.FADE",
+      "className": "Fade",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增静默猎手卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.HIBERNATE",
+      "className": "Hibernate",
+      "entityKind": "Card",
+      "group": "Defect",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增故障机器人卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.IMITATION_LEARNING",
+      "className": "ImitationLearning",
+      "entityKind": "Card",
+      "group": "Defect",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增故障机器人卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.ONE_FOR_ALL",
+      "className": "OneForAll",
+      "entityKind": "Card",
+      "group": "Defect",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增故障机器人卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.CACOPHONY",
+      "className": "Cacophony",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增亡灵契约师卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.SOULBOUND",
+      "className": "Soulbound",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增亡灵契约师卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.UNDERWORLD",
+      "className": "Underworld",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增亡灵契约师卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.CONSTELLATION",
+      "className": "Constellation",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增储君卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.PLOT",
+      "className": "Plot",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增储君卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.TUTOR",
+      "className": "Tutor",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增储君卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.THE_BALL",
+      "className": "TheBall",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增无色卡牌（切回 v0.107.1 后从牌池禁用）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this card from pools)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "RELIC.DOWSING_ROD",
+      "className": "DowsingRod",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增涅奥祝福（切回 v0.107.1 后涅奥不再提供此选项及寻龙任务）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this Neow blessing and Dowsing quest)"
+      },
+      "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "RELIC.NEOWS_SACRIFICE",
+      "className": "NeowsSacrifice",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "v0.111.1 新增涅奥祝福（切回 v0.107.1 后涅奥不再提供此选项）",
+        "eng": "Added in v0.111.1 (switching to v0.107.1 removes this Neow blessing)"
+      },
+      "rollbackTo": { "disableEntity": true }
     }
   ]
 }

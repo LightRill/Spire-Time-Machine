@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Logging;
@@ -36,8 +37,14 @@ public sealed class PatchOrchestrator
     private readonly DataMonsterPatcher _monsterPatcher = new();
     private readonly DataRelicPatcher _relicPatcher = new();
     private readonly DataAncientPatcher _ancientPatcher = new();
+    private readonly ContentAvailabilityPatcher _availabilityPatcher = new();
     private readonly LocOverlayPatcher _locOverlayPatcher = new();
     private readonly CardPortraitOverlay _cardPortraitOverlay = new();
+
+    private static readonly object ProfileWriteLock = new();
+    private static string? _resolvedProfileGlobalPath;
+    private static string? _pendingProfileJson;
+    private static bool _profileWriteScheduled;
 
     private readonly Dictionary<string, IBalanceRollbackHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
@@ -67,11 +74,12 @@ public sealed class PatchOrchestrator
         _monsterPatcher.Install(harmony, Registry, Profiles, Guard);
         _relicPatcher.Install(harmony, Registry, Profiles, Guard);
         _ancientPatcher.Install(harmony, Registry, Profiles, Guard);
+        _availabilityPatcher.Install(harmony, Registry, Profiles, Guard);
         _locOverlayPatcher.Install(harmony, Registry, Profiles, Guard);
         _cardPortraitOverlay.Install(harmony, Profiles, Guard);
 
         // Subscribe cache refresh AFTER LocOverlayPatcher so active loc overrides rebuild before canonical caches refresh.
-        Profiles.ProfileChanged += RefreshAllCanonicalCaches;
+        Profiles.ProfileChangedWithScope += RefreshCanonicalCachesForScope;
 
         RegisterBuiltInHandlers();
         InstallRegisteredHandlers(harmony);
@@ -91,6 +99,60 @@ public sealed class PatchOrchestrator
         if (_initialized && _harmony != null)
         {
             InstallSingleHandler(_harmony, handler);
+        }
+    }
+
+    public void RefreshCanonicalCachesForScope(string? changedEntityId)
+    {
+        if (string.IsNullOrWhiteSpace(changedEntityId))
+        {
+            RefreshAllCanonicalCaches();
+            return;
+        }
+
+        try
+        {
+            ModelId id = ModelId.Deserialize(changedEntityId);
+            if (changedEntityId.StartsWith("CARD.", StringComparison.OrdinalIgnoreCase))
+            {
+                CardModel? card = ModelDb.GetByIdOrNull<CardModel>(id);
+                if (card != null)
+                {
+                    DataCardPatcher.ResetModelCaches(card);
+                }
+                if (string.Equals(changedEntityId, "CARD.FLORESCENCE", StringComparison.OrdinalIgnoreCase))
+                {
+                    CardModel? shot = ModelDb.GetByIdOrNull<CardModel>(ModelId.Deserialize("CARD.THE_SHOT"));
+                    if (shot != null) DataCardPatcher.ResetModelCaches(shot);
+                }
+            }
+            else if (changedEntityId.StartsWith("RELIC.", StringComparison.OrdinalIgnoreCase))
+            {
+                RelicModel? relic = ModelDb.GetByIdOrNull<RelicModel>(id);
+                if (relic != null)
+                {
+                    DataRelicPatcher.ResetModelCaches(relic);
+                }
+            }
+            else if (changedEntityId.StartsWith("EVENT.", StringComparison.OrdinalIgnoreCase))
+            {
+                EventModel? ev = ModelDb.GetByIdOrNull<EventModel>(id);
+                if (ev != null)
+                {
+                    DataAncientPatcher.ResetModelCaches(ev);
+                }
+                AncientEventModel? ancient = ModelDb.GetByIdOrNull<AncientEventModel>(id);
+                if (ancient != null)
+                {
+                    DataAncientPatcher.ResetModelCaches(ancient);
+                }
+            }
+
+            TryResetAuxiliaryCanonicalCaches();
+        }
+        catch
+        {
+            RefreshAllCanonicalCaches();
         }
     }
 
@@ -383,20 +445,62 @@ public sealed class PatchOrchestrator
     {
         try
         {
-            string globalDir = ProjectSettings.GlobalizePath(ProfileDir);
-            if (!Directory.Exists(globalDir))
+            // Resolve Godot user:// path once on main thread, then flush coalesced disk I/O off the main thread
+            // so clicking Apply never stalls Godot's main loop or FMOD BGM playback on disk/antivirus latency.
+            _resolvedProfileGlobalPath ??= ProjectSettings.GlobalizePath(ProfilePath);
+            string targetPath = _resolvedProfileGlobalPath;
+
+            bool shouldStartWorker;
+            lock (ProfileWriteLock)
             {
-                Directory.CreateDirectory(globalDir);
+                _pendingProfileJson = json;
+                shouldStartWorker = !_profileWriteScheduled;
+                if (shouldStartWorker)
+                {
+                    _profileWriteScheduled = true;
+                }
             }
-            using Godot.FileAccess? file = Godot.FileAccess.Open(ProfilePath, Godot.FileAccess.ModeFlags.Write);
-            if (file != null)
+
+            if (shouldStartWorker)
             {
-                file.StoreString(json);
+                _ = Task.Run(() => FlushPendingProfileWrites(targetPath));
             }
         }
         catch (Exception ex)
         {
-            Log.Error($"[{ModEntry.ModId}] Could not save profile to {ProfilePath}: {ex}");
+            Log.Error($"[{ModEntry.ModId}] Could not schedule profile save to {ProfilePath}: {ex}");
+        }
+    }
+
+    private static void FlushPendingProfileWrites(string targetPath)
+    {
+        while (true)
+        {
+            string? toWrite;
+            lock (ProfileWriteLock)
+            {
+                toWrite = _pendingProfileJson;
+                _pendingProfileJson = null;
+                if (toWrite == null)
+                {
+                    _profileWriteScheduled = false;
+                    return;
+                }
+            }
+
+            try
+            {
+                string? dir = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                File.WriteAllText(targetPath, toWrite);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[{ModEntry.ModId}] Could not save profile to {targetPath}: {ex}");
+            }
         }
     }
 }

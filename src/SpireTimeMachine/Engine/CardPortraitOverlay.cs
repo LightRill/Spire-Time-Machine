@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Logging;
@@ -20,6 +21,8 @@ public sealed class CardPortraitOverlay
 {
     private static ProfileManager? _profiles;
     private static readonly Dictionary<string, Texture2D?> TextureCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Queue<(string ResPath, Image? Decoded, TextureRect Target)> PendingGpuUploads = new();
+    private static bool _gpuUploadDrainScheduled;
 
     public void Install(Harmony harmony, ProfileManager profiles, CompatibilityGuard guard)
     {
@@ -123,6 +126,127 @@ public sealed class CardPortraitOverlay
 
         TextureCache[resPath] = loaded;
         return loaded;
+    }
+
+    /// <summary>
+    /// Assigns a cached texture immediately on the main thread, or decodes the PNG/JPG/WebP bytes
+    /// on a background worker thread and uploads <see cref="ImageTexture"/> on a deferred main-thread
+    /// tick so large legacy showcase artwork never stalls Godot's main loop or FMOD BGM playback.
+    /// </summary>
+    internal static void AssignTextureAsync(TextureRect target, string resPath)
+    {
+        if (string.IsNullOrEmpty(resPath) || !GodotObject.IsInstanceValid(target))
+        {
+            return;
+        }
+
+        if (TextureCache.TryGetValue(resPath, out Texture2D? cached))
+        {
+            target.Texture = cached;
+            return;
+        }
+
+        byte[]? bytes = null;
+        try
+        {
+            if (Godot.FileAccess.FileExists(resPath))
+            {
+                bytes = Godot.FileAccess.GetFileAsBytes(resPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            SafeLogWarn($"[{ModEntry.ModId}] Failed reading image bytes for '{resPath}': {ex.Message}");
+        }
+
+        if (bytes == null || bytes.Length == 0)
+        {
+            Texture2D? fallback = TryLoadTexture(resPath);
+            if (GodotObject.IsInstanceValid(target))
+            {
+                target.Texture = fallback;
+            }
+            return;
+        }
+
+        bool isJpg = resPath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                     resPath.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase);
+        bool isWebp = resPath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
+
+        _ = Task.Run(() =>
+        {
+            Image? decoded = null;
+            try
+            {
+                var img = new Image();
+                Error err = isJpg
+                    ? img.LoadJpgFromBuffer(bytes)
+                    : isWebp
+                        ? img.LoadWebpFromBuffer(bytes)
+                        : img.LoadPngFromBuffer(bytes);
+                if (err == Error.Ok)
+                {
+                    decoded = img;
+                }
+            }
+            catch
+            {
+                decoded = null;
+            }
+
+            Callable.From(() =>
+            {
+                PendingGpuUploads.Enqueue((resPath, decoded, target));
+                ScheduleNextGpuUpload();
+            }).CallDeferred();
+        });
+    }
+
+    private static void ScheduleNextGpuUpload()
+    {
+        if (_gpuUploadDrainScheduled)
+        {
+            return;
+        }
+        _gpuUploadDrainScheduled = true;
+        Callable.From(DrainOneGpuUpload).CallDeferred();
+    }
+
+    private static void DrainOneGpuUpload()
+    {
+        _gpuUploadDrainScheduled = false;
+        if (PendingGpuUploads.Count == 0)
+        {
+            return;
+        }
+
+        // Upload at most ONE decoded Image to GPU per frame so multi-panel Doormaker showcases
+        // never trigger a multi-megabyte synchronous D3D12/Vulkan texture upload spike in one frame.
+        (string resPath, Image? decoded, TextureRect target) = PendingGpuUploads.Dequeue();
+        Texture2D? tex;
+        if (TextureCache.TryGetValue(resPath, out Texture2D? existing) && existing != null)
+        {
+            tex = existing;
+        }
+        else if (decoded != null)
+        {
+            tex = ImageTexture.CreateFromImage(decoded);
+            TextureCache[resPath] = tex;
+        }
+        else
+        {
+            tex = TryLoadTexture(resPath);
+        }
+
+        if (GodotObject.IsInstanceValid(target))
+        {
+            target.Texture = tex;
+        }
+
+        if (PendingGpuUploads.Count > 0)
+        {
+            ScheduleNextGpuUpload();
+        }
     }
 
     private static void SafeLogWarn(string msg)

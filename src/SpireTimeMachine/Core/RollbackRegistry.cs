@@ -26,6 +26,8 @@ public sealed class VersionSnapshot
     public required RollbackTier Tier { get; init; }
     public required ChangeDirection Directions { get; init; }
     public required PatchEntry Entry { get; init; }
+
+    public bool IsDisabledInVersion => Entry.RollbackTo.DisableEntity;
 }
 
 /// <summary>
@@ -41,6 +43,9 @@ public sealed class EntityTimeline
 
     /// <summary>Ordered newest TargetVersion first (e.g. ["0.111.1", "0.107.1"]).</summary>
     public required IReadOnlyList<VersionSnapshot> Snapshots { get; init; }
+
+    public bool HasDisabledVersion => Snapshots.Any(s => s.IsDisabledInVersion);
+    public bool IsPureAddedContentTimeline => Snapshots.Count > 0 && Snapshots.All(s => s.IsDisabledInVersion);
 
     public VersionSnapshot? FindByTargetVersion(string? targetVersion)
     {
