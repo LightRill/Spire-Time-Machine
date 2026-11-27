@@ -1,48 +1,67 @@
 extends SceneTree
 
+var files: Dictionary = {}
+
 func _init() -> void:
-	var user_args := OS.get_cmdline_user_args()
-	if user_args.size() < 1:
-		push_error("Usage: godot --headless --path <proj> --script pack-pck.gd -- <output.pck>")
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 1:
+		push_error("Expected output PCK path")
 		quit(1)
 		return
-
-	var output_path := user_args[0]
-	var packer := PCKPacker.new()
-	var err := packer.pck_start(output_path)
-	if err != OK:
-		push_error("Failed to start PCK at %s (err=%d)" % [output_path, err])
+	if not _collect("res://SpireTimeMachine") or files.is_empty():
+		push_error("Unable to enumerate mod resources")
 		quit(2)
 		return
-
-	var count := _add_dir_recursive(packer, "res://SpireTimeMachine")
-	err = packer.flush(true)
-	if err != OK:
-		push_error("Failed to flush PCK (err=%d)" % err)
+	var inventory_path: String = get_script().resource_path.get_base_dir().path_join("pck-files.txt")
+	var expected := FileAccess.get_file_as_string(inventory_path).strip_edges().split("\n", false)
+	if files.size() != expected.size():
+		push_error("Expected %d resources but found %d" % [expected.size(), files.size()])
 		quit(3)
 		return
-
-	print("Packed %d files into %s" % [count, output_path])
+	var packer := PCKPacker.new()
+	var err := packer.pck_start(args[0])
+	if err != OK:
+		push_error("Cannot start pack: %s" % error_string(err))
+		quit(4)
+		return
+	for entry in expected:
+		var path := "res://SpireTimeMachine/" + entry.strip_edges()
+		if not files.erase(path):
+			push_error("Missing or duplicate resource: " + path)
+			quit(5)
+			return
+		err = packer.add_file(path, path)
+		if err != OK:
+			push_error("Cannot add %s: %s" % [path, error_string(err)])
+			quit(6)
+			return
+	err = packer.flush()
+	if err != OK:
+		push_error("Cannot flush pack: %s" % error_string(err))
+		quit(7)
+		return
+	print("Packed %d files into %s" % [expected.size(), args[0]])
 	quit(0)
 
-func _add_dir_recursive(packer: PCKPacker, res_dir: String) -> int:
-	var dir := DirAccess.open(res_dir)
-	if dir == null:
-		return 0
-	var count := 0
-	dir.list_dir_begin()
+func _collect(root: String) -> bool:
+	var dir := DirAccess.open(root)
+	if dir == null or dir.list_dir_begin() != OK:
+		push_error("Cannot enumerate " + root)
+		return false
 	var entry := dir.get_next()
 	while entry != "":
-		if not entry.begins_with("."):
-			var full_res := res_dir + "/" + entry
-			if dir.current_is_dir():
-				count += _add_dir_recursive(packer, full_res)
-			else:
-				var add_err := packer.add_file(full_res, full_res)
-				if add_err != OK:
-					push_error("Failed to add %s (err=%d)" % [full_res, add_err])
-				else:
-					count += 1
+		var path := root.path_join(entry)
+		if dir.is_link(entry):
+			push_error("Linked resource is not supported: " + path)
+			return false
+		if dir.current_is_dir():
+			if not _collect(path):
+				return false
+		elif not entry.ends_with(".import") and not entry.ends_with(".uid"):
+			if files.has(path):
+				push_error("Duplicate resource: " + path)
+				return false
+			files[path] = true
 		entry = dir.get_next()
 	dir.list_dir_end()
-	return count
+	return true

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
@@ -73,12 +74,20 @@ public sealed class AmethystAubergineV0991Handler : IBalanceRollbackHandler
 }
 
 /// <summary>
-/// v0.103.2 -> v0.99.1: Bowler Hat grants +20% Gold (via DataRelicPatcher GoldIncrease=1.2) and can appear in Shops.
-/// Verified line-for-line against decompiled v0.99.1 BowlerHat.cs.
+/// v0.99.1 grants the floored 20% bonus as a separate gold event and allows shop offers.
 /// </summary>
 public sealed class BowlerHatV0991Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
+    private sealed class BonusState
+    {
+        public decimal Pending;
+        public bool Applying;
+    }
+    private static readonly ConditionalWeakTable<BowlerHat, BonusState> Bonuses = new();
+    private static readonly MethodInfo? ModifyGold = AccessTools.DeclaredMethod(typeof(BowlerHat), nameof(BowlerHat.ModifyGoldGained), [typeof(Player), typeof(decimal)]);
+    private static readonly MethodInfo? AfterGold = AccessTools.DeclaredMethod(typeof(BowlerHat), nameof(BowlerHat.AfterGoldGained), [typeof(Player)])
+        ?? AccessTools.DeclaredMethod(typeof(AbstractModel), nameof(AbstractModel.AfterGoldGained), [typeof(Player)]);
 
     public string HandlerId => "RELIC.BOWLER_HAT@0.99.1";
     public string EntityId => "RELIC.BOWLER_HAT";
@@ -86,9 +95,10 @@ public sealed class BowlerHatV0991Handler : IBalanceRollbackHandler
 
     public bool CheckCompatibility(out string? reason)
     {
-        if (AccessTools.PropertyGetter(typeof(BowlerHat), nameof(BowlerHat.IsAllowedInShops)) == null)
+        if (AccessTools.PropertyGetter(typeof(BowlerHat), nameof(BowlerHat.IsAllowedInShops)) == null ||
+            ModifyGold == null || AfterGold?.ReturnType != typeof(Task))
         {
-            reason = "Missing BowlerHat.IsAllowedInShops.";
+            reason = "Missing BowlerHat gold hooks or shop availability.";
             return false;
         }
         reason = null;
@@ -101,6 +111,42 @@ public sealed class BowlerHatV0991Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.PropertyGetter(typeof(BowlerHat), nameof(BowlerHat.IsAllowedInShops))!,
             postfix: new HarmonyMethod(typeof(BowlerHatV0991Handler), nameof(AfterIsAllowedInShops)));
+        harmony.Patch(ModifyGold!, prefix: new HarmonyMethod(typeof(BowlerHatV0991Handler), nameof(BeforeModifyGold)));
+        harmony.Patch(AfterGold!, prefix: new HarmonyMethod(typeof(BowlerHatV0991Handler), nameof(BeforeAfterGold)));
+    }
+
+    private static bool BeforeModifyGold(BowlerHat __instance, Player player, decimal amount, ref decimal __result)
+    {
+        if (!_isActive()) return true;
+        __result = amount;
+        if (__instance.IsMutable && __instance.Owner == player)
+        {
+            var state = Bonuses.GetOrCreateValue(__instance);
+            if (!state.Applying) state.Pending = Math.Floor(amount * 0.2m);
+        }
+        return false;
+    }
+
+    private static bool BeforeAfterGold(AbstractModel __instance, Player player, ref Task __result)
+    {
+        // Current BowlerHat inherits this virtual hook from AbstractModel.
+        if (__instance is not BowlerHat hat || !_isActive() || !hat.IsMutable || hat.Owner != player ||
+            !Bonuses.TryGetValue(hat, out var state) || state.Applying || state.Pending <= 0m) return true;
+        __result = ApplyBonus(hat, state, player);
+        return false;
+    }
+
+    private static async Task ApplyBonus(BowlerHat hat, BonusState state, Player player)
+    {
+        decimal bonus = state.Pending;
+        state.Pending = 0m;
+        state.Applying = true;
+        try
+        {
+            hat.Flash();
+            await PlayerCmd.GainGold(bonus, player);
+        }
+        finally { state.Applying = false; }
     }
 
     private static void AfterIsAllowedInShops(BowlerHat __instance, ref bool __result)

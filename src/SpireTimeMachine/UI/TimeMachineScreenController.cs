@@ -46,8 +46,8 @@ public sealed partial class TimeMachineScreenController
     private const string CardScenePath = "res://scenes/cards/card.tscn";
     private const string InspectRelicScenePath = "res://scenes/screens/inspect_relic_screen/inspect_relic_screen.tscn";
 
-    private enum CategoryFilter { All, Card, Monster, Relic, Ancient, Event }
-    private enum DirectionFilter { All, PlayerNerf, MixedLeansNerf, MixedNeutral, MixedLeansBuff, PlayerBuff, AddedContent, ActiveOnly }
+    internal enum CategoryFilter { All, Card, Monster, Relic, Ancient, Event, Mechanics }
+    internal enum DirectionFilter { All, PlayerNerf, MixedLeansNerf, MixedNeutral, MixedLeansBuff, PlayerBuff, AddedContent, ActiveOnly }
 
     private static readonly Color BackdropVeil = new(0.03f, 0.05f, 0.08f, 0.42f);
     private static readonly Color StageVeil = new(0.05f, 0.07f, 0.11f, 0.56f);
@@ -153,6 +153,8 @@ public sealed partial class TimeMachineScreenController
 
     private readonly NMainMenu _mainMenu;
     private readonly Control _root;
+    private readonly VBoxContainer _mainLayout;
+    private readonly Godot.Timer _searchTimer;
     private readonly NBackButton? _backButton;
 
     private readonly ScrollContainer _listScroll;
@@ -168,6 +170,7 @@ public sealed partial class TimeMachineScreenController
     private readonly UiAsyncAssetLoader _assetLoader;
     private readonly Label _headerSummaryLabel;
     private readonly Label _toastLabel;
+    private string _toastMessage = string.Empty;
     private readonly LineEdit _searchEdit;
     private readonly OptionButton _patchFilter;
     private readonly OptionButton _directionFilterPicker;
@@ -177,7 +180,9 @@ public sealed partial class TimeMachineScreenController
     private readonly Label _versionNoticeLabel;
 
     private readonly Dictionary<CategoryFilter, Button> _categoryButtons = new();
-    private readonly List<RowHandle> _rowHandles = new();
+    private readonly Dictionary<string, RowHandle> _rowHandles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(bool Selected, bool Active, bool Incompatible), StyleBoxFlat> _rowStyles = new();
+    private readonly Dictionary<(bool Active, bool Disabled), StyleBoxFlat> _badgeStyles = new();
 
     private CategoryFilter _categoryFilter = CategoryFilter.All;
     private DirectionFilter _directionFilter = DirectionFilter.All;
@@ -200,6 +205,7 @@ public sealed partial class TimeMachineScreenController
     private string _stageApplyLang = "zhs";
 
     private string? _cachedMonsterShowcaseEntityId;
+    private string? _cachedMonsterShowcaseLanguage;
     private PanelContainer? _cachedMonsterShowcasePanel;
     private PanelContainer? _cachedDoormaker1032Panel;
     private PanelContainer? _cachedDoormaker0991Panel;
@@ -247,11 +253,12 @@ public sealed partial class TimeMachineScreenController
         outerMargin.AddThemeConstantOverride("margin_bottom", 26);
         _root.AddChild(outerMargin);
 
-        var mainLayout = new VBoxContainer
+        _mainLayout = new VBoxContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill
         };
+        var mainLayout = _mainLayout;
         mainLayout.AddThemeConstantOverride("separation", 10);
         outerMargin.AddChild(mainLayout);
 
@@ -309,6 +316,7 @@ public sealed partial class TimeMachineScreenController
         AddCategoryTab(tabBar, CategoryFilter.Relic, Loc("STM_SCREEN.TAB_RELIC", "遗物"));
         AddCategoryTab(tabBar, CategoryFilter.Ancient, Loc("STM_SCREEN.TAB_ANCIENT", "先古"));
         AddCategoryTab(tabBar, CategoryFilter.Event, Loc("STM_SCREEN.TAB_EVENT", "事件"));
+        AddCategoryTab(tabBar, CategoryFilter.Mechanics, Loc("STM_SCREEN.TAB_MECHANICS", "机制"));
 
         navRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 
@@ -331,11 +339,15 @@ public sealed partial class TimeMachineScreenController
         _searchEdit.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
         _searchEdit.AddThemeStyleboxOverride("normal", CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.72f), PillBorderNeutral, 1, 6, 12, 4));
         _searchEdit.AddThemeStyleboxOverride("focus", CreateBoxStyle(new Color(0.11f, 0.15f, 0.22f, 0.88f), StsColors.gold, 1, 6, 12, 4));
-        _searchEdit.TextChanged += text =>
+        _searchTimer = new Godot.Timer { WaitTime = 0.12, OneShot = true, IgnoreTimeScale = true };
+        _root.AddChild(_searchTimer);
+        _searchTimer.Timeout += () =>
         {
-            _searchQuery = text?.Trim() ?? string.Empty;
+            if (!_root.IsVisibleInTree()) return;
+            _searchQuery = _searchEdit.Text.Trim();
             RebuildEntryList(preserveScroll: false);
         };
+        _searchEdit.TextChanged += _ => _searchTimer.Start();
         navRow.AddChild(_searchEdit);
 
         mainLayout.AddChild(new HSeparator { Modulate = SubtleLine });
@@ -475,18 +487,26 @@ public sealed partial class TimeMachineScreenController
         if (_backButton != null)
         {
             _root.AddChild(_backButton);
-            _backButton.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => Close()));
+            _backButton.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => Back()));
             _backButton.Disable();
         }
         else
         {
             var fallback = CreateActionButton("返回 / Back", new Color(0.45f, 0.16f, 0.16f));
-            fallback.Pressed += Close;
+            fallback.Pressed += Back;
             mainLayout.AddChild(fallback);
         }
 
+        ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
+        void OnStorageErrorChanged() => Callable.From(() =>
+        {
+            if (GodotObject.IsInstanceValid(_root) && _root.IsInsideTree())
+                RefreshHeaderSummary();
+        }).CallDeferred();
+        profiles.StorageErrorChanged += OnStorageErrorChanged;
         _root.TreeExiting += () =>
         {
+            profiles.StorageErrorChanged -= OnStorageErrorChanged;
             NHoverTipSet.Clear();
             DisposeCachedStageVisuals();
             if (_activeInstance == this)
@@ -520,15 +540,16 @@ public sealed partial class TimeMachineScreenController
         PopulatePatchFilterOptions();
         PopulateDirectionFilterOptions();
         UpdateCategoryTabVisuals();
+        _toastMessage = string.Empty;
         RefreshHeaderSummary();
         RefreshVersionNoticeBanner();
-        _toastLabel.Text = string.Empty;
 
         // Make screen visible BEFORE building NCard previews so every newly added NCard enters a visible tree immediately.
         SetMainMenuChromeVisible(false);
         _mainMenu.EnableBackstop();
         _root.Visible = true;
 
+        _searchQuery = _searchEdit.Text.Trim();
         RebuildEntryList(preserveScroll: false);
 
         if (_backButton != null && GodotObject.IsInstanceValid(_backButton))
@@ -536,10 +557,18 @@ public sealed partial class TimeMachineScreenController
             _backButton.MoveToHidePosition();
             _backButton.Enable();
         }
+        FocusSelectedRow();
+    }
+
+    private void Back()
+    {
+        if (_modalOverlay != null) CloseOverlayModal();
+        else Close();
     }
 
     private void Close()
     {
+        _searchTimer.Stop();
         CloseOverlayModal();
         NHoverTipSet.Clear();
         DisposeCachedMonsterShowcase();
@@ -613,10 +642,12 @@ public sealed partial class TimeMachineScreenController
     private void RebuildEntryList(bool preserveScroll)
     {
         int savedScroll = preserveScroll ? _listScroll.ScrollVertical : 0;
+        bool hadRowFocus = _listContainer.GetViewport()?.GuiGetFocusOwner() is Control focused && _listContainer.IsAncestorOf(focused);
 
         _rowHandles.Clear();
         foreach (Node child in _listContainer.GetChildren())
         {
+            _listContainer.RemoveChild(child);
             child.QueueFree();
         }
 
@@ -627,8 +658,7 @@ public sealed partial class TimeMachineScreenController
 
         IEnumerable<EntityTimeline> items = registry.AllTimelines
             .Where(t => MatchesCategory(t, _categoryFilter))
-            .Where(t => MatchesPatchFilter(t, _selectedPatchVersion))
-            .Where(t => MatchesDirectionFilter(t, _directionFilter, profiles));
+            .Where(t => MatchesFilters(t, _selectedPatchVersion, _directionFilter, profiles));
 
         var resolvedList = items
             .Select(t => new
@@ -669,6 +699,7 @@ public sealed partial class TimeMachineScreenController
             Control row = CreateEntityRow(item.Timeline, item.DisplayName, item.ActiveSnapshot, guard.GetStatus(item.Timeline.EntityId), lang);
             _listContainer.AddChild(row);
         }
+        if (hadRowFocus) FocusSelectedRow();
 
         if (preserveScroll)
         {
@@ -682,6 +713,12 @@ public sealed partial class TimeMachineScreenController
         }
 
         RebuildPreviewStage();
+    }
+
+    private void FocusSelectedRow()
+    {
+        if (_selectedEntityId != null && _rowHandles.TryGetValue(_selectedEntityId, out var row))
+            row.Panel.GrabFocus();
     }
 
     private static string PickDefaultPreviewToken(EntityTimeline timeline, VersionSnapshot? activeSnapshot)
@@ -720,12 +757,23 @@ public sealed partial class TimeMachineScreenController
             MouseFilter = Control.MouseFilterEnum.Stop,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand
         };
-        rowPanel.AddThemeStyleboxOverride("panel", CreateRowStyle(isSelected, isActive, isIncompatible));
+        rowPanel.FocusMode = Control.FocusModeEnum.All;
+        rowPanel.AddThemeStyleboxOverride("panel", GetRowStyle(isSelected, isActive, isIncompatible));
+        rowPanel.Draw += () =>
+        {
+            if (rowPanel.HasFocus()) rowPanel.DrawRect(new Rect2(Vector2.One, rowPanel.Size - Vector2.One * 2), StsColors.gold, false, 2);
+        };
+        rowPanel.FocusEntered += () => { _listScroll.EnsureControlVisible(rowPanel); rowPanel.QueueRedraw(); };
+        rowPanel.FocusExited += rowPanel.QueueRedraw;
         rowPanel.GuiInput += inputEvent =>
         {
-            if (inputEvent is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+            if (inputEvent is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }
+                || inputEvent.IsActionPressed("ui_accept")
+                || inputEvent.IsActionPressed("ui_select")
+                || inputEvent is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter or Key.Space })
             {
                 SelectEntity(timeline.EntityId);
+                rowPanel.AcceptEvent();
             }
         };
 
@@ -777,16 +825,10 @@ public sealed partial class TimeMachineScreenController
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        Color badgeBg = isDisabledActive
-            ? new Color(0.32f, 0.16f, 0.14f, 0.90f)
-            : (isActive ? PillBgActive : PillBgNeutral);
-        Color badgeBorder = isDisabledActive
-            ? BadgeNerfColor
-            : (isActive ? ActiveTeal : PillBorderNeutral);
         Color badgeTextColor = isDisabledActive
             ? BadgeNerfColor
             : (isActive ? ActiveTeal : MutedCream);
-        statusBadge.AddThemeStyleboxOverride("panel", CreateBoxStyle(badgeBg, badgeBorder, 1, 6, 10, 4));
+        statusBadge.AddThemeStyleboxOverride("panel", GetBadgeStyle(isActive, isDisabledActive));
         var badgeLbl = CreateLabel(statusText, 13, badgeTextColor);
         badgeLbl.HorizontalAlignment = HorizontalAlignment.Center;
         badgeLbl.VerticalAlignment = VerticalAlignment.Center;
@@ -794,7 +836,7 @@ public sealed partial class TimeMachineScreenController
         statusBadge.AddChild(badgeLbl);
         rowBox.AddChild(statusBadge);
 
-        _rowHandles.Add(new RowHandle
+        _rowHandles.Add(timeline.EntityId, new RowHandle
         {
             EntityId = timeline.EntityId,
             Panel = rowPanel,
@@ -815,34 +857,30 @@ public sealed partial class TimeMachineScreenController
             return;
         }
 
+        string? previous = _selectedEntityId;
         _selectedEntityId = entityId;
         EntityTimeline? timeline = PatchOrchestrator.Instance.Registry.GetTimeline(entityId);
         VersionSnapshot? active = timeline != null ? PatchOrchestrator.Instance.Profiles.GetActiveSnapshot(entityId) : null;
         _previewVersionToken = timeline != null ? PickDefaultPreviewToken(timeline, active) : RollbackRegistry.LatestVersionToken;
 
-        RefreshRowHighlightStates();
+        RefreshRowHighlight(previous, false);
+        RefreshRowHighlight(entityId, true);
         RebuildPreviewStage();
     }
 
-    private void RefreshRowHighlightStates()
+    private void RefreshRowHighlight(string? entityId, bool selected)
     {
-        foreach (RowHandle handle in _rowHandles)
-        {
-            if (!GodotObject.IsInstanceValid(handle.Panel)) continue;
-            bool selected = string.Equals(handle.EntityId, _selectedEntityId, StringComparison.OrdinalIgnoreCase);
-            handle.Panel.AddThemeStyleboxOverride("panel", CreateRowStyle(selected, handle.IsActive, handle.IsIncompatible));
-        }
+        if (entityId != null && _rowHandles.TryGetValue(entityId, out var row))
+            row.Panel.AddThemeStyleboxOverride("panel", GetRowStyle(selected, row.IsActive, row.IsIncompatible));
     }
 
     private void RefreshRowActiveStatesInPlace(string? onlyEntityId = null)
     {
         ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
-        foreach (RowHandle handle in _rowHandles)
+        IEnumerable<RowHandle> rows = onlyEntityId == null ? _rowHandles.Values
+            : _rowHandles.TryGetValue(onlyEntityId, out var single) ? [single] : [];
+        foreach (RowHandle handle in rows)
         {
-            if (onlyEntityId != null && !string.Equals(handle.EntityId, onlyEntityId, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
 
             if (!GodotObject.IsInstanceValid(handle.Panel))
             {
@@ -856,7 +894,7 @@ public sealed partial class TimeMachineScreenController
             string lang = LocManager.Instance?.Language ?? "zhs";
 
             bool selected = string.Equals(handle.EntityId, _selectedEntityId, StringComparison.OrdinalIgnoreCase);
-            handle.Panel.AddThemeStyleboxOverride("panel", CreateRowStyle(selected, isActive, handle.IsIncompatible));
+            handle.Panel.AddThemeStyleboxOverride("panel", GetRowStyle(selected, isActive, handle.IsIncompatible));
 
             if (GodotObject.IsInstanceValid(handle.NameLabel))
             {
@@ -865,10 +903,7 @@ public sealed partial class TimeMachineScreenController
 
             if (GodotObject.IsInstanceValid(handle.BadgePanel))
             {
-                handle.BadgePanel.AddThemeStyleboxOverride("panel", CreateBoxStyle(
-                    isDisabledActive ? new Color(0.32f, 0.16f, 0.14f, 0.90f) : (isActive ? PillBgActive : PillBgNeutral),
-                    isDisabledActive ? BadgeNerfColor : (isActive ? ActiveTeal : PillBorderNeutral),
-                    1, 6, 10, 4));
+                handle.BadgePanel.AddThemeStyleboxOverride("panel", GetBadgeStyle(isActive, isDisabledActive));
             }
 
             if (GodotObject.IsInstanceValid(handle.BadgeLabel))
@@ -889,6 +924,12 @@ public sealed partial class TimeMachineScreenController
         if (status == ProfileMutationStatus.BlockedByActiveRun)
         {
             ShowToast(lang == "eng" ? "Locked during an active run." : "对局进行中已锁定，请结束对局或返回主菜单后再调整。");
+            RebuildPreviewStage();
+            return;
+        }
+        if (status != ProfileMutationStatus.Applied)
+        {
+            ShowToast(lang == "eng" ? "This version is unavailable." : "该版本当前不可用。");
             RebuildPreviewStage();
             return;
         }
@@ -923,7 +964,9 @@ public sealed partial class TimeMachineScreenController
         _stageRevision++;
         NHoverTipSet.Clear();
         DetachReusableStageControls();
-        if (!string.Equals(_selectedEntityId, _cachedMonsterShowcaseEntityId, StringComparison.OrdinalIgnoreCase))
+        string lang = LocManager.Instance?.Language ?? "zhs";
+        if (!string.Equals(_selectedEntityId, _cachedMonsterShowcaseEntityId, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(lang, _cachedMonsterShowcaseLanguage, StringComparison.Ordinal))
         {
             DisposeCachedMonsterShowcase();
         }
@@ -933,7 +976,6 @@ public sealed partial class TimeMachineScreenController
             child.QueueFreeSafely();
         }
 
-        string lang = LocManager.Instance?.Language ?? "zhs";
         if (string.IsNullOrEmpty(_selectedEntityId))
         {
             _stageHeader.Visible = false;
@@ -960,7 +1002,6 @@ public sealed partial class TimeMachineScreenController
         }
 
         ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
-        CompatibilityRecord compat = PatchOrchestrator.Instance.Guard.GetStatus(timeline.EntityId);
         VersionSnapshot? activeSnapshot = profiles.GetActiveSnapshot(timeline.EntityId);
         string activeToken = activeSnapshot?.TargetVersion ?? RollbackRegistry.LatestVersionToken;
 
@@ -976,8 +1017,10 @@ public sealed partial class TimeMachineScreenController
             : timeline.FindByTargetVersion(_previewVersionToken);
         string previewToken = previewSnapshot?.TargetVersion ?? RollbackRegistry.LatestVersionToken;
 
-        bool isSameVersion = string.Equals(activeToken, previewToken, StringComparison.OrdinalIgnoreCase);
-        bool isIncompatible = compat.State == CompatibilityState.Incompatible;
+        bool clearingIsolated = previewSnapshot == null && activeSnapshot == null && profiles.SelectedVersions.ContainsKey(timeline.EntityId);
+        bool isSameVersion = !clearingIsolated && string.Equals(activeToken, previewToken, StringComparison.OrdinalIgnoreCase);
+        CompatibilityRecord compat = PatchOrchestrator.Instance.Guard.GetStatus(timeline.EntityId, previewToken);
+        bool isIncompatible = previewSnapshot != null && compat.State != CompatibilityState.Healthy;
         string displayName = ResolveLocalizedEntityName(timeline);
 
         // Snapshot used for fallback text
@@ -1050,21 +1093,21 @@ public sealed partial class TimeMachineScreenController
         bool previewIsDisabled = previewSnapshot?.IsDisabledInVersion == true;
         bool switchingDisabledToEnabled = activeSnapshot?.IsDisabledInVersion == true && previewSnapshot == null;
 
-        string applyText = isLockedByRun
-            ? Loc("STM_SCREEN.LOCKED_IN_RUN", "对局中已锁定")
-            : isSameVersion
-                ? Loc("STM_SCREEN.BTN_APPLIED", "✓ 已生效")
-                : previewIsDisabled
-                    ? (lang == "eng" ? $"Disable (v{previewVersionNumber})" : $"禁用 (v{previewVersionNumber})")
-                    : switchingDisabledToEnabled
-                        ? (lang == "eng" ? $"Enable (v{previewVersionNumber})" : $"启用 (v{previewVersionNumber})")
-                        : Loc("STM_SCREEN.BTN_APPLY_PREFIX", "应用 v") + previewVersionNumber;
+        string applyText;
+        if (isLockedByRun) applyText = Loc("STM_SCREEN.LOCKED_IN_RUN", "对局中已锁定");
+        else if (isIncompatible) applyText = lang == "eng" ? "Unavailable on this build" : "此版本当前不兼容";
+        else if (clearingIsolated) applyText = lang == "eng" ? "Clear unavailable selection" : "清除未生效选择，恢复最新版";
+        else if (isSameVersion) applyText = Loc("STM_SCREEN.BTN_APPLIED", "✓ 已生效");
+        else if (previewIsDisabled) applyText = lang == "eng" ? $"Disable (v{previewVersionNumber})" : $"禁用 (v{previewVersionNumber})";
+        else if (switchingDisabledToEnabled) applyText = lang == "eng" ? $"Enable (v{previewVersionNumber})" : $"启用 (v{previewVersionNumber})";
+        else applyText = Loc("STM_SCREEN.BTN_APPLY_PREFIX", "应用 v") + previewVersionNumber;
 
         _stageApplyTimeline = timeline;
         _stageApplyDisplayName = displayName;
         _stageApplyTargetToken = previewToken;
         _stageApplyLang = lang;
         _stageApplyButton.Text = applyText;
+        _stageApplyButton.TooltipText = isIncompatible ? compat.Message ?? string.Empty : string.Empty;
         _stageApplyButton.Disabled = isSameVersion || isIncompatible || isLockedByRun;
         if (isLockedByRun)
         {
@@ -1103,6 +1146,10 @@ public sealed partial class TimeMachineScreenController
         else if (timeline.EntityId.StartsWith("EVENT.", StringComparison.OrdinalIgnoreCase))
         {
             BuildEventComparisonStage(timeline, activeSnapshot, previewSnapshot, isSameVersion, lang);
+        }
+        else if (timeline.EntityKind is EntityKind.Potion or EntityKind.Power)
+        {
+            _stageBody.AddChild(BuildMechanicsComparisonStage(timeline, activeSnapshot, previewSnapshot, lang));
         }
         else
         {
@@ -1292,15 +1339,29 @@ public sealed partial class TimeMachineScreenController
         string lockSuffix = profiles.IsLockedByActiveRun
             ? (lang == "eng" ? " · 🔒 Read-Only (In Run)" : " · 🔒 对局中只读")
             : string.Empty;
-        _headerSummaryLabel.AddThemeColorOverride("font_color", profiles.IsLockedByActiveRun ? WarnGold : MutedCream);
+        bool saveFailed = profiles.LastStorageError != null;
+        _headerSummaryLabel.AddThemeColorOverride("font_color", saveFailed || profiles.IsLockedByActiveRun ? WarnGold : MutedCream);
         _headerSummaryLabel.Text = (lang == "eng"
-            ? $"{profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} active · Co-op #{profiles.Fingerprint}"
-            : $"已启用 {profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} 项回调 · 联机指纹 #{profiles.Fingerprint}") + lockSuffix;
+            ? $"{profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} active · Co-op #{profiles.EffectiveFingerprint}"
+            : $"已启用 {profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} 项回调 · 联机指纹 #{profiles.EffectiveFingerprint}") + lockSuffix;
+        _headerSummaryLabel.TooltipText = profiles.LastStorageError ?? string.Empty;
+        if (saveFailed)
+            _headerSummaryLabel.Text += lang == "eng" ? " · Save failed" : " · 写盘失败";
+        RefreshToast();
     }
 
     private void ShowToast(string message)
     {
-        _toastLabel.Text = message;
+        _toastMessage = message;
+        RefreshToast();
+    }
+
+    private void RefreshToast()
+    {
+        string notice = PatchOrchestrator.Instance.Profiles.LastStorageError == null ? string.Empty
+            : LocManager.Instance?.Language == "eng" ? "Changes could not be saved to disk." : "配置写盘失败，当前修改尚未保存。";
+        _toastLabel.Text = _toastMessage.Length == 0 || notice.Length == 0
+            ? _toastMessage + notice : _toastMessage + " · " + notice;
     }
 
     private void AddCategoryTab(HBoxContainer parent, CategoryFilter filter, string label)
@@ -1360,41 +1421,38 @@ public sealed partial class TimeMachineScreenController
         }
     }
 
-    private static bool MatchesCategory(EntityTimeline timeline, CategoryFilter filter)
+    internal static bool MatchesCategory(EntityTimeline timeline, CategoryFilter filter)
     {
         return filter switch
         {
             CategoryFilter.All => true,
-            CategoryFilter.Card => timeline.EntityKind == EntityKind.Card,
+            CategoryFilter.Card => timeline.EntityKind == EntityKind.Card || timeline.EntityId == "RELIC.CROSSBOW",
             CategoryFilter.Monster => timeline.EntityKind == EntityKind.Monster,
             CategoryFilter.Relic => timeline.EntityKind == EntityKind.Relic || timeline.EntityKind == EntityKind.Ancient,
             CategoryFilter.Ancient => timeline.EntityKind == EntityKind.Ancient ||
                                       string.Equals(timeline.Group, "Ancient", StringComparison.OrdinalIgnoreCase),
             CategoryFilter.Event => timeline.EntityKind == EntityKind.Event,
+            CategoryFilter.Mechanics => timeline.EntityKind is EntityKind.Power or EntityKind.Potion,
             _ => true
         };
     }
 
-    private static bool MatchesPatchFilter(EntityTimeline timeline, string? patchVersion)
+    internal static bool MatchesFilters(EntityTimeline timeline, string? patchVersion, DirectionFilter filter, ProfileManager profiles)
     {
-        if (string.IsNullOrEmpty(patchVersion)) return true;
-        return timeline.Snapshots.Any(s => string.Equals(s.IntroducedInPatch, patchVersion, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool MatchesDirectionFilter(EntityTimeline timeline, DirectionFilter filter, ProfileManager profiles)
-    {
-        return filter switch
+        if (filter == DirectionFilter.ActiveOnly && profiles.GetActiveSnapshot(timeline.EntityId) == null) return false;
+        if (filter == DirectionFilter.AddedContent && !timeline.HasDisabledVersion) return false;
+        ChangeDirection direction = filter switch
         {
-            DirectionFilter.All => true,
-            DirectionFilter.PlayerNerf => timeline.Snapshots.Any(s => (s.Directions & ChangeDirection.PlayerNerf) != 0),
-            DirectionFilter.MixedLeansNerf => timeline.Snapshots.Any(s => (s.Directions & ChangeDirection.MixedLeansNerf) != 0),
-            DirectionFilter.MixedNeutral => timeline.Snapshots.Any(s => (s.Directions & ChangeDirection.MixedNeutral) != 0),
-            DirectionFilter.MixedLeansBuff => timeline.Snapshots.Any(s => (s.Directions & ChangeDirection.MixedLeansBuff) != 0),
-            DirectionFilter.PlayerBuff => timeline.Snapshots.Any(s => (s.Directions & ChangeDirection.PlayerBuff) != 0),
-            DirectionFilter.AddedContent => timeline.HasDisabledVersion,
-            DirectionFilter.ActiveOnly => profiles.GetActiveSnapshot(timeline.EntityId) != null,
-            _ => true
+            DirectionFilter.PlayerNerf => ChangeDirection.PlayerNerf,
+            DirectionFilter.MixedLeansNerf => ChangeDirection.MixedLeansNerf,
+            DirectionFilter.MixedNeutral => ChangeDirection.MixedNeutral,
+            DirectionFilter.MixedLeansBuff => ChangeDirection.MixedLeansBuff,
+            DirectionFilter.PlayerBuff => ChangeDirection.PlayerBuff,
+            _ => 0
         };
+        return timeline.Snapshots.Any(s => (string.IsNullOrEmpty(patchVersion) ||
+            string.Equals(s.IntroducedInPatch, patchVersion, StringComparison.OrdinalIgnoreCase))
+            && (direction == 0 || (s.Directions & direction) != 0));
     }
 
     private static bool MatchesSearch(EntityTimeline timeline, string displayName, string query, string lang)
@@ -1438,6 +1496,8 @@ public sealed partial class TimeMachineScreenController
                     "CARD" => ("cards", ".title"),
                     "MONSTER" => ("monsters", ".name"),
                     "RELIC" => ("relics", ".title"),
+                    "POWER" => ("powers", ".title"),
+                    "POTION" => ("potions", ".title"),
                     "EVENT" => (timeline.EntityKind == EntityKind.Ancient ? "ancients" : "events", ".title"),
                     _ => (string.Empty, string.Empty)
                 };
@@ -1561,6 +1621,8 @@ public sealed partial class TimeMachineScreenController
             "Colorless" => "无色",
             "Ancient" => "先古",
             "Event" => "事件",
+            "Power" => "能力",
+            "Potion" => "药水",
             "Act1" => "第一幕",
             "Act2" => "第二幕",
             "Act3" => "第三幕",
@@ -1660,6 +1722,7 @@ public sealed partial class TimeMachineScreenController
         }
         _cachedMonsterShowcasePanel = null;
         _cachedMonsterShowcaseEntityId = null;
+        _cachedMonsterShowcaseLanguage = null;
 
         if (_cachedDoormaker1032Panel != null && GodotObject.IsInstanceValid(_cachedDoormaker1032Panel))
         {
@@ -1827,8 +1890,19 @@ public sealed partial class TimeMachineScreenController
         }
     }
 
-    private static StyleBoxFlat CreateRowStyle(bool isSelected, bool isActive, bool isIncompatible)
+    private StyleBoxFlat GetBadgeStyle(bool active, bool disabled)
     {
+        if (_badgeStyles.TryGetValue((active, disabled), out var style)) return style;
+        var background = disabled ? new Color(0.32f, 0.16f, 0.14f, 0.90f) : (active ? PillBgActive : PillBgNeutral);
+        var border = disabled ? BadgeNerfColor : (active ? ActiveTeal : PillBorderNeutral);
+        return _badgeStyles[(active, disabled)] = CreateBoxStyle(background, border, 1, 6, 10, 4);
+    }
+
+    private StyleBoxFlat GetRowStyle(bool isSelected, bool isActive, bool isIncompatible)
+    {
+        isActive &= !isIncompatible;
+        var key = (isSelected, isActive, isIncompatible);
+        if (_rowStyles.TryGetValue(key, out var shared)) return shared;
         Color bg = (isSelected, isActive) switch
         {
             (true, true) => RowBgActiveSelected,
@@ -1845,7 +1919,7 @@ public sealed partial class TimeMachineScreenController
             ? new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.45f)
             : new Color(1f, 1f, 1f, 0.05f);
 
-        return new StyleBoxFlat
+        return _rowStyles[key] = new StyleBoxFlat
         {
             BgColor = bg,
             BorderColor = leftAccent,

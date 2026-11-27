@@ -69,16 +69,19 @@ public static class PreviewOverrideScope
     private sealed class MonsterPreviewHandle : IDisposable
     {
         private readonly PreviewBinding? _previous;
+        private readonly PreviewBinding? _previousContext;
         private bool _disposed;
 
         public MonsterPreviewHandle(VersionSnapshot? snapshot, bool forceVanilla)
         {
             _previous = _monsterPreviewForCurrentThread;
+            _previousContext = _activePreviewContextForCurrentThread;
             _monsterPreviewForCurrentThread = new PreviewBinding
             {
                 ForceVanilla = forceVanilla || snapshot == null,
                 Snapshot = snapshot
             };
+            _activePreviewContextForCurrentThread = _monsterPreviewForCurrentThread;
         }
 
         public void Dispose()
@@ -86,6 +89,7 @@ public static class PreviewOverrideScope
             if (!_disposed)
             {
                 _monsterPreviewForCurrentThread = _previous;
+                _activePreviewContextForCurrentThread = _previousContext;
                 _disposed = true;
             }
         }
@@ -128,6 +132,7 @@ public static class PreviewOverrideScope
     private static PreviewBinding? _activePreviewContextForCurrentThread;
 
     public static bool IsBypassedForCurrentThread => _bypassAllForCurrentThread;
+    internal static bool HasPreviewBinding(AbstractModel model) => Bindings.TryGetValue(model, out _);
     public static bool HasActiveThreadPreviewContext => _activePreviewContextForCurrentThread != null;
 
     public static IDisposable EnterVanillaBypass() => new BypassHandle();
@@ -409,43 +414,6 @@ public static class PreviewOverrideScope
         return false;
     }
 
-    public static bool TryGetAncientOverride(EventModel model, out AncientOverride? ancientOverride)
-    {
-        if (_bypassAllForCurrentThread)
-        {
-            ancientOverride = null;
-            return true;
-        }
-
-        PreviewBinding? binding = null;
-        if (Bindings.TryGetValue(model, out PreviewBinding? direct))
-        {
-            binding = direct;
-        }
-        else if (_activePreviewContextForCurrentThread is PreviewBinding ctx)
-        {
-            binding = ctx;
-        }
-
-        if (binding != null)
-        {
-            if (binding.ForceVanilla || binding.Snapshot == null)
-            {
-                ancientOverride = null;
-                return true;
-            }
-
-            string? modelId = model.Id?.ToString();
-            ancientOverride = !string.IsNullOrEmpty(modelId) &&
-                              string.Equals(binding.Snapshot.EntityId, modelId, StringComparison.OrdinalIgnoreCase)
-                ? binding.Snapshot.Entry.RollbackTo.Ancient
-                : null;
-            return true;
-        }
-
-        ancientOverride = null;
-        return false;
-    }
 
     public static bool TryGetEventCanonicalVars(EventModel model, out Dictionary<string, decimal>? canonicalVars)
     {

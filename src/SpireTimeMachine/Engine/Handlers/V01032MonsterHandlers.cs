@@ -24,6 +24,17 @@ using MegaCrit.Sts2.Core.ValueProps;
 
 namespace SpireTimeMachine.Engine.Handlers;
 
+internal static class CrabRageOwnership
+{
+    internal static readonly MethodInfo? AssignOwner = AccessTools.PropertySetter(typeof(PowerModel),
+        nameof(PowerModel.Owner));
+
+    internal static bool CheckCompatibility(out string? reason)
+    {
+        reason = AssignOwner == null ? "Missing PowerModel.Owner setter." : null;
+        return reason == null;
+    }
+}
 /// <summary>
 /// v0.103.2 -> v0.99.1: Crusher has 199(A8:209) HP &amp; flat +2 Adapt Strength (via DataMonsterPatcher)
 /// and CrabRagePower grants +5 Strength (instead of +6) when Rocket dies.
@@ -39,49 +50,19 @@ public sealed class CrusherV0991Handler : IBalanceRollbackHandler
 
     public bool CheckCompatibility(out string? reason)
     {
-        if (AccessTools.PropertyGetter(typeof(CrabRagePower), "CanonicalVars") == null ||
-            AccessTools.Method(typeof(CrabRagePower), nameof(CrabRagePower.AfterDeath), new[] { typeof(PlayerChoiceContext), typeof(Creature), typeof(CardModel), typeof(bool), typeof(float) }) == null)
-        {
-            reason = "Missing CrabRagePower members required for Crusher v0.99.1 rollback.";
-            return false;
-        }
-        reason = null;
-        return true;
+        return CrabRageOwnership.CheckCompatibility(out reason);
     }
 
     public void Install(Harmony harmony, Func<bool> isActive)
     {
         _isActive = isActive;
-
-        harmony.Patch(
-            AccessTools.PropertyGetter(typeof(CrabRagePower), "CanonicalVars")!,
-            prefix: new HarmonyMethod(typeof(CrusherV0991Handler), nameof(BeforeCrabRageCanonicalVars)));
-        harmony.Patch(
-            AccessTools.Method(typeof(CrabRagePower), nameof(CrabRagePower.AfterDeath), new[] { typeof(PlayerChoiceContext), typeof(Creature), typeof(CardModel), typeof(bool), typeof(float) })!,
-            prefix: new HarmonyMethod(typeof(CrusherV0991Handler), nameof(BeforeCrabRageAfterDeath)));
+        harmony.Patch(CrabRageOwnership.AssignOwner!, postfix: new HarmonyMethod(typeof(CrusherV0991Handler), nameof(AfterAssignOwner)));
     }
 
-    private static bool BeforeCrabRageCanonicalVars(CrabRagePower __instance, ref IEnumerable<DynamicVar> __result)
+    private static void AfterAssignOwner(PowerModel __instance, Creature __0)
     {
-        if (!_isActive() || (__instance.IsMutable && __instance.Owner != null && __instance.Owner.Monster is not Crusher))
-        {
-            return true;
-        }
-
-        __result = new DynamicVar[]
-        {
-            new PowerVar<StrengthPower>(5m),
-            new BlockVar(99m, ValueProp.Unpowered)
-        };
-        return false;
-    }
-
-    private static void BeforeCrabRageAfterDeath(CrabRagePower __instance)
-    {
-        if (_isActive() && __instance.IsMutable && __instance.Owner?.Monster is Crusher)
-        {
-            __instance.DynamicVars.Strength.BaseValue = 5m;
-        }
+        if (__instance is CrabRagePower && __instance.IsMutable && __0?.Monster is Crusher &&
+            _isActive()) __instance.DynamicVars.Strength.BaseValue = 5m;
     }
 }
 
@@ -100,49 +81,19 @@ public sealed class RocketV0991Handler : IBalanceRollbackHandler
 
     public bool CheckCompatibility(out string? reason)
     {
-        if (AccessTools.PropertyGetter(typeof(CrabRagePower), "CanonicalVars") == null ||
-            AccessTools.Method(typeof(CrabRagePower), nameof(CrabRagePower.AfterDeath), new[] { typeof(PlayerChoiceContext), typeof(Creature), typeof(CardModel), typeof(bool), typeof(float) }) == null)
-        {
-            reason = "Missing CrabRagePower members required for Rocket v0.99.1 rollback.";
-            return false;
-        }
-        reason = null;
-        return true;
+        return CrabRageOwnership.CheckCompatibility(out reason);
     }
 
     public void Install(Harmony harmony, Func<bool> isActive)
     {
         _isActive = isActive;
-
-        harmony.Patch(
-            AccessTools.PropertyGetter(typeof(CrabRagePower), "CanonicalVars")!,
-            prefix: new HarmonyMethod(typeof(RocketV0991Handler), nameof(BeforeCrabRageCanonicalVars)));
-        harmony.Patch(
-            AccessTools.Method(typeof(CrabRagePower), nameof(CrabRagePower.AfterDeath), new[] { typeof(PlayerChoiceContext), typeof(Creature), typeof(CardModel), typeof(bool), typeof(float) })!,
-            prefix: new HarmonyMethod(typeof(RocketV0991Handler), nameof(BeforeCrabRageAfterDeath)));
+        harmony.Patch(CrabRageOwnership.AssignOwner!, postfix: new HarmonyMethod(typeof(RocketV0991Handler), nameof(AfterAssignOwner)));
     }
 
-    private static bool BeforeCrabRageCanonicalVars(CrabRagePower __instance, ref IEnumerable<DynamicVar> __result)
+    private static void AfterAssignOwner(PowerModel __instance, Creature __0)
     {
-        if (!_isActive() || (__instance.IsMutable && __instance.Owner != null && __instance.Owner.Monster is not Rocket))
-        {
-            return true;
-        }
-
-        __result = new DynamicVar[]
-        {
-            new PowerVar<StrengthPower>(5m),
-            new BlockVar(99m, ValueProp.Unpowered)
-        };
-        return false;
-    }
-
-    private static void BeforeCrabRageAfterDeath(CrabRagePower __instance)
-    {
-        if (_isActive() && __instance.IsMutable && __instance.Owner?.Monster is Rocket)
-        {
-            __instance.DynamicVars.Strength.BaseValue = 5m;
-        }
+        if (__instance is CrabRagePower && __instance.IsMutable && __0?.Monster is Rocket &&
+            _isActive()) __instance.DynamicVars.Strength.BaseValue = 5m;
     }
 }
 

@@ -15,6 +15,7 @@ using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
 using MegaCrit.Sts2.Core.Nodes.Combat;
@@ -72,8 +73,8 @@ public sealed partial class TimeMachineScreenController
             return;
         }
 
-        List<EventOptionPreviewItem> activeOptions = activeEvent != null ? EvaluateEventInitialOptions(activeEvent) : new List<EventOptionPreviewItem>();
-        List<EventOptionPreviewItem> previewOptions = previewEvent != null ? EvaluateEventInitialOptions(previewEvent) : new List<EventOptionPreviewItem>();
+        List<EventOptionPreviewItem> activeOptions = activeEvent != null ? EvaluateEventInitialOptions(activeEvent, lang) : new();
+        List<EventOptionPreviewItem> previewOptions = previewEvent != null ? EvaluateEventInitialOptions(previewEvent, lang) : new();
 
         var scroll = new ScrollContainer
         {
@@ -123,7 +124,7 @@ public sealed partial class TimeMachineScreenController
         leftCol.AddChild(CreateActiveSideCaption(activeSnapshot, lang));
         leftCol.AddChild(activeDisabled
             ? CreateDisabledContentPlaceholder(timeline, activeSnapshot!, new Vector2(0f, 180f), lang)
-            : CreateEventOptionsCard(activeOptions, compareAgainst: null, isActiveSide: true, lang));
+            : CreateEventOptionsCard(activeOptions, compareAgainst: null, isActiveSide: true, lang, EventAvailability(activeEvent!, activeSnapshot, lang)));
 
         var midArrow = new VBoxContainer
         {
@@ -147,7 +148,7 @@ public sealed partial class TimeMachineScreenController
         rightCol.AddChild(CreatePreviewSideCaption(previewSnapshot, isSameVersion, lang));
         rightCol.AddChild(previewDisabled
             ? CreateDisabledContentPlaceholder(timeline, previewSnapshot!, new Vector2(0f, 180f), lang)
-            : CreateEventOptionsCard(previewOptions, compareAgainst: activeDisabled ? null : activeOptions, isActiveSide: false, lang));
+            : CreateEventOptionsCard(previewOptions, compareAgainst: activeDisabled ? null : activeOptions, isActiveSide: false, lang, EventAvailability(previewEvent!, previewSnapshot, lang)));
 
         content.AddChild(CreatePatchHistoryPanel(timeline, lang));
 
@@ -265,7 +266,7 @@ public sealed partial class TimeMachineScreenController
         return panel;
     }
 
-    private static List<EventOptionPreviewItem> EvaluateEventInitialOptions(EventModel ev)
+    private static List<EventOptionPreviewItem> EvaluateEventInitialOptions(EventModel ev, string lang)
     {
         var items = new List<EventOptionPreviewItem>();
         try
@@ -307,8 +308,27 @@ public sealed partial class TimeMachineScreenController
                     titleLoc.Add("IsMultiplayer", false);
                     descLoc.Add("IsMultiplayer", false);
 
+                    bool dynamicHp = ev is WuppyInTrouble && optionId == "BE_CAUTIOUS";
+                    const int exampleHp = 80;
+                    if (dynamicHp) descLoc.Add("HpLoss", exampleHp * 0.05m);
                     string titleText = titleLoc.Exists() ? titleLoc.GetFormattedText() : optionId;
                     string descText = descLoc.Exists() ? descLoc.GetFormattedText() : string.Empty;
+                    if (dynamicHp)
+                    {
+                        descText += lang == "eng"
+                            ? $"\nExample at {exampleHp} current HP. The loss is 5% of current HP."
+                            : $"\n示例按当前生命 {exampleHp} 点计算，实际损失为当前生命的 5%。";
+                    }
+                    string? costKey = (ev, optionId) switch
+                    {
+                        (ZenWeaver, "EMOTIONAL_AWARENESS") => "EmotionalAwarenessCost",
+                        (ZenWeaver, "ARACHNID_ACUPUNCTURE") => "ArachnidAcupunctureCost",
+                        (WaterloggedScriptorium, "TENTACLE_QUILL") => "Gold",
+                        (WaterloggedScriptorium, "PRICKLY_SPONGE") => "PricklySpongeGold",
+                        _ => null
+                    };
+                    if (costKey != null && ev.DynamicVars.TryGetValue(costKey, out var price))
+                        descText += lang == "eng" ? $"\nLocked below {price.IntValue} Gold." : $"\n金币低于 {price.IntValue} 时锁定。";
 
                     items.Add(new EventOptionPreviewItem
                     {
@@ -327,11 +347,30 @@ public sealed partial class TimeMachineScreenController
         return items;
     }
 
-    private static Control CreateEventOptionsCard(
+    private static string? EventAvailability(EventModel ev, VersionSnapshot? snapshot, string lang)
+    {
+        using var scope = PreviewOverrideScope.EnterPreviewContextFor(ev);
+        bool english = lang == "eng";
+        return ev switch
+        {
+            WuppyInTrouble => english ? "Appears only if no player has an event pet and every player can survive the HP loss."
+                : "出现条件：所有玩家均无事件宠物，且当前生命高于本事件的生命损失。",
+            ZenWeaver => english ? $"Each player needs at least {ev.DynamicVars["EmotionalAwarenessCost"].IntValue} Gold for this event to appear."
+                : $"出现条件：每名玩家至少有 {ev.DynamicVars["EmotionalAwarenessCost"].IntValue} 金币。",
+            WaterloggedScriptorium => english ? "Each player needs at least 55 Gold for this event to appear."
+                : "出现条件：每名玩家至少有 55 金币。",
+            RoundTeaParty when snapshot?.TargetVersion == "0.99.1" => english ? "This event has no minimum HP requirement." : "此版本没有最低生命要求。",
+            RoundTeaParty => english ? "Each player needs at least 12 HP for this event to appear." : "出现条件：每名玩家至少有 12 点生命。",
+            _ => null
+        };
+    }
+
+    private Control CreateEventOptionsCard(
         List<EventOptionPreviewItem> options,
         List<EventOptionPreviewItem>? compareAgainst,
         bool isActiveSide,
-        string lang)
+        string lang,
+        string? availability)
     {
         Color borderColor = isActiveSide
             ? new Color(ActiveTeal.R, ActiveTeal.G, ActiveTeal.B, 0.42f)
@@ -343,6 +382,7 @@ public sealed partial class TimeMachineScreenController
         var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         col.AddThemeConstantOverride("separation", 8);
         card.AddChild(col);
+        if (availability != null) col.AddChild(CreateStsRichText(availability, 13, MutedCream));
 
         Dictionary<string, EventOptionPreviewItem>? compareMap = compareAgainst?.ToDictionary(o => o.Key, StringComparer.OrdinalIgnoreCase);
 
@@ -398,41 +438,24 @@ public sealed partial class TimeMachineScreenController
         return card;
     }
 
-    private static Control CreateStsRichText(string bbcodeText, int fontSize, Color defaultColor)
+    private Control CreateStsRichText(string bbcodeText, int fontSize, Color defaultColor)
     {
-        try
+        var rich = new MegaRichTextLabel
         {
-            var rich = new MegaRichTextLabel
-            {
-                BbcodeEnabled = true,
-                FitContent = true,
-                AutoSizeEnabled = false,
-                ScrollActive = false,
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                Text = bbcodeText
-            };
-            rich.AddThemeFontSizeOverride("normal_font_size", fontSize);
-            rich.AddThemeColorOverride("default_color", defaultColor);
-            rich.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.RichTextLabel.NormalFont);
-            return rich;
-        }
-        catch
-        {
-            var fallback = new RichTextLabel
-            {
-                BbcodeEnabled = true,
-                FitContent = true,
-                ScrollActive = false,
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                Text = bbcodeText
-            };
-            fallback.AddThemeFontSizeOverride("normal_font_size", fontSize);
-            fallback.AddThemeColorOverride("default_color", defaultColor);
-            fallback.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.RichTextLabel.NormalFont);
-            return fallback;
-        }
+            BbcodeEnabled = true,
+            FitContent = true,
+            AutoSizeEnabled = false,
+            ScrollActive = false,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Text = bbcodeText
+        };
+        var fontKey = ThemeConstants.RichTextLabel.NormalFont;
+        rich.AddThemeFontOverride(fontKey, _root.GetThemeFont(fontKey, "RichTextLabel") ?? ThemeDB.FallbackFont);
+        rich.AddThemeFontSizeOverride("normal_font_size", fontSize);
+        rich.AddThemeColorOverride("default_color", defaultColor);
+        rich.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.RichTextLabel.NormalFont);
+        return rich;
     }
 
     private void BuildFallbackComparisonStage(EntityTimeline timeline, VersionSnapshot targetSnap, string lang)

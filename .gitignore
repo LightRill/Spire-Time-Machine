@@ -2,6 +2,9 @@
 .tools/
 .decompiled/
 
+# Local audit reports & probes (keep local-only)
+docs/audits/
+
 # Local user-specific paths
 Directory.Build.user.props
 

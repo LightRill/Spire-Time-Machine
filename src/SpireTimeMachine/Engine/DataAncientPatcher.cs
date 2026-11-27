@@ -23,11 +23,11 @@ public sealed class DataAncientPatcher
     {
         _profiles = profiles;
 
-        guard.TryExecute("Engine.Ancient.DynamicVars", () =>
+        guard.TryInstall(harmony, "Engine.Ancient.DynamicVars", scoped =>
         {
             MethodInfo getter = AccessTools.PropertyGetter(typeof(EventModel), "DynamicVars")
                 ?? throw new MissingMethodException(nameof(EventModel), "get_DynamicVars");
-            harmony.Patch(
+            scoped.Patch(
                 getter,
                 prefix: new HarmonyMethod(typeof(DataAncientPatcher), nameof(BeforeGetDynamicVars)),
                 postfix: new HarmonyMethod(typeof(DataAncientPatcher), nameof(AfterGetDynamicVars)));

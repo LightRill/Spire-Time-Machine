@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
@@ -11,7 +12,8 @@ namespace SpireTimeMachine;
 public static class ModEntry
 {
     public const string ModId = "SpireTimeMachine";
-    public const string ModVersion = "0.13.0";
+    public static string ModVersion { get; } = typeof(ModEntry).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     /// <summary>True once <see cref="Initialize"/> has been invoked by StS2 inside the live Godot runtime.</summary>
     internal static bool IsLiveGodotRuntime { get; private set; }

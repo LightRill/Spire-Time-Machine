@@ -456,6 +456,56 @@
         "eng": "Added in v0.113.0 (switching to v0.111.1 disables this Act 1 event)"
       },
       "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "RELIC.POWER_CELL",
+      "className": "PowerCell",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "开场抽取零费牌时优先选择非固有牌，原先将全部符合条件的牌一起洗乱。",
+        "eng": "Opening zero-cost draws now prioritize non-Innate cards. Previously all eligible cards were shuffled together."
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.POWER_CELL@0.111.1",
+        "locOverrides": {
+          "zhs": {
+            "relics/POWER_CELL.description": "在每场战斗开始时，将[blue]{Cards}[/blue]张耗能为0的卡牌从你的[gold]抽牌堆[/gold]放入你的[gold]手牌[/gold]。"
+          },
+          "eng": {
+            "relics/POWER_CELL.description": "At the start of each combat, add [blue]{Cards}[/blue] zero-cost cards from your [gold]Draw Pile[/gold] into your [gold]Hand[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.RINGING_TRIANGLE",
+      "className": "RingingTriangle",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "第一回合手牌保留从跳过弃牌改为授予保留手牌能力。",
+        "eng": "First-turn hand retention now grants Retain Hand. Previously the relic skipped the first hand flush."
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.RINGING_TRIANGLE@0.111.1",
+        "locOverrides": {
+          "zhs": {
+            "relics/RINGING_TRIANGLE.description": "在每场战斗的第一回合[gold]保留[/gold]你的[gold]手牌[/gold]。"
+          },
+          "eng": {
+            "relics/RINGING_TRIANGLE.description": "[gold]Retain[/gold] your [gold]Hand[/gold] on the first turn of combat."
+          }
+        }
+      }
     }
   ]
 }

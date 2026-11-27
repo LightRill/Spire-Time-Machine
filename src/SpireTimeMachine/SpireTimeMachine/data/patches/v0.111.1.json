@@ -2046,6 +2046,132 @@
         "eng": "Added in v0.111.1 (switching to v0.107.1 removes this Neow blessing)"
       },
       "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.FORGOTTEN_RITUAL",
+      "className": "ForgottenRitual",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "移除本回合须消耗过自己的牌才能获得能量的条件。",
+        "eng": "No longer requires one of your cards to have been Exhausted this turn to gain Energy."
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.FORGOTTEN_RITUAL@0.107.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/FORGOTTEN_RITUAL.description": "如果你在本回合[gold]消耗过[/gold]卡牌，则获得{Energy:energyIcons()}。"
+          },
+          "eng": {
+            "cards/FORGOTTEN_RITUAL.description": "If you [gold]Exhausted[/gold] a card this turn, gain {Energy:energyIcons()}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.SAND_CASTLE",
+      "className": "SandCastle",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "沙堡从欧洛巴斯的第一组选项移至第二组。",
+        "eng": "Sand Castle moved from Orobas’s first option pool to its second."
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.SAND_CASTLE@0.107.1"
+      }
+    },
+    {
+      "entityId": "EVENT.DARV",
+      "className": "Darv",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "四件能量遗物从两组拆为四组，贤者之石和天鹅绒颈圈从第三章提前至第二章开放。",
+        "eng": "Darv split two pairs of Energy relics into four independent options. Philosopher’s Stone and Velvet Choker became available in Act 2 instead of Act 3."
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.DARV@0.107.1"
+      }
+    },
+    {
+      "entityId": "RELIC.JEWELED_MASK",
+      "className": "JeweledMask",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "开场选择能力牌时优先选非固有牌，原先在全部能力牌中随机选择。",
+        "eng": "Now prefers non-Innate Powers in the opening draw pile. Previously every Power was eligible."
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.JEWELED_MASK@0.107.1",
+        "locOverrides": {
+          "zhs": {
+            "relics/JEWELED_MASK.description": "在每场战斗开始时，将一张随机能力牌从你的[gold]抽牌堆[/gold]放入你的[gold]手牌[/gold]，这张牌在本场战斗可以免费打出。"
+          },
+          "eng": {
+            "relics/JEWELED_MASK.description": "At the start of each combat, put a random Power from your [gold]Draw Pile[/gold] into your [gold]Hand[/gold]. It's free to play this combat."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SCRAPE",
+      "className": "Scrape",
+      "entityKind": "Card",
+      "group": "Defect",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "抽牌后检查零费时现计入全局修正，原先只看卡牌本地的费用修正。",
+        "eng": "Drawn cards now check global Energy modifiers as well. Previously only local cost modifiers counted."
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.SCRAPE@0.107.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/SCRAPE.description": "造成{Damage:diff()}点伤害。\n抽{Cards:diff()}张牌。\n丢弃抽到的牌中耗能不为0{energyPrefix:energyIcons(1)}的牌。"
+          },
+          "eng": {
+            "cards/SCRAPE.description": "Deal {Damage:diff()} damage.\nDraw {Cards:diff()} cards.\nDiscard all cards drawn this way that do not cost 0 {energyPrefix:energyIcons(1)}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "POWER.DOOM_POWER",
+      "className": "DoomPower",
+      "entityKind": "Power",
+      "group": "Power",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "玩家侧灾厄从回合结束前延后至回合结束后结算；敌方时机不变。",
+        "eng": "Doom on the player side now resolves after end-of-turn effects. Previously it resolved before those effects."
+      },
+      "rollbackTo": {
+        "handlerId": "POWER.DOOM_POWER@0.107.1"
+      }
     }
   ]
 }

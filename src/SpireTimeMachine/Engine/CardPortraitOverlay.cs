@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
@@ -20,23 +21,51 @@ namespace SpireTimeMachine.Engine;
 public sealed class CardPortraitOverlay
 {
     private static ProfileManager? _profiles;
-    private static readonly Dictionary<string, Texture2D?> TextureCache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Queue<(string ResPath, Image? Decoded, TextureRect Target)> PendingGpuUploads = new();
-    private static bool _gpuUploadDrainScheduled;
+    private static readonly Dictionary<string, Texture2D> TextureCache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, PortraitRequest> Pending = new(StringComparer.Ordinal);
+    private static readonly ConditionalWeakTable<TextureRect, TextureBinding> Bindings = new();
+    private static SceneTree? _frameSource;
+
+    private sealed class PortraitRequest(string path)
+    {
+        public Task<Image?> Decode { get; } = Task.Run(() => ReadAndDecodeImage(path));
+        public Dictionary<Node, PortraitDelivery> Targets { get; } = new();
+    }
+
+    private sealed record PortraitDelivery(Func<bool> IsCurrent, Action<Texture2D> Assign);
+
+    // The two cached Doormaker panels can leave and re-enter the tree while decoding.
+    private sealed class TextureBinding
+    {
+        private readonly TextureRect _target;
+        public string Path { get; set; } = string.Empty;
+
+        public TextureBinding(TextureRect target)
+        {
+            _target = target;
+            target.TreeEntered += Request;
+        }
+
+        public void Request()
+        {
+            string path = Path;
+            RequestTextureAsync(_target, path, () => Path == path, texture => _target.Texture = texture);
+        }
+    }
 
     public void Install(Harmony harmony, ProfileManager profiles, CompatibilityGuard guard)
     {
         _profiles = profiles;
 
-        guard.TryExecute("Engine.Card.PortraitOverlay", () =>
+        guard.TryInstall(harmony, "Engine.Card.PortraitOverlay", scoped =>
         {
             MethodInfo portraitGetter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.Portrait))
                 ?? throw new MissingMethodException(nameof(CardModel), "get_Portrait");
-            harmony.Patch(portraitGetter, prefix: new HarmonyMethod(typeof(CardPortraitOverlay), nameof(BeforeGetCardPortrait)));
+            scoped.Patch(portraitGetter, prefix: new HarmonyMethod(typeof(CardPortraitOverlay), nameof(BeforeGetCardPortrait)));
 
             MethodInfo bigPortraitGetter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.BigPortrait))
                 ?? throw new MissingMethodException(nameof(CardModel), "get_BigPortrait");
-            harmony.Patch(bigPortraitGetter, prefix: new HarmonyMethod(typeof(CardPortraitOverlay), nameof(BeforeGetCardPortrait)));
+            scoped.Patch(bigPortraitGetter, prefix: new HarmonyMethod(typeof(CardPortraitOverlay), nameof(BeforeGetCardPortrait)));
         }, msg => SafeLogError(msg));
     }
 
@@ -70,7 +99,11 @@ public sealed class CardPortraitOverlay
             return true;
         }
 
-        Texture2D? tex = TryLoadTexture(resPath);
+        // NCard.UpdateVisuals asks for Portrait before the comparison stage can assign the big art.
+        // Its isolated preview clone can show vanilla art until the next async upload.
+        Texture2D? tex = PreviewOverrideScope.HasPreviewBinding(__instance)
+            ? TextureCache.GetValueOrDefault(resPath)
+            : TryLoadTexture(resPath);
         if (tex != null)
         {
             __result = tex;
@@ -82,170 +115,130 @@ public sealed class CardPortraitOverlay
 
     internal static Texture2D? TryLoadTexture(string resPath)
     {
-        if (TextureCache.TryGetValue(resPath, out Texture2D? cached))
-        {
-            return cached;
-        }
+        if (TextureCache.TryGetValue(resPath, out var cached)) return cached;
+        // A normal in-game getter is synchronous. Reuse an in-flight preview decode, if present.
+        if (Pending.TryGetValue(resPath, out var request))
+            return CreateTexture(resPath, request.Decode.GetAwaiter().GetResult());
 
-        Texture2D? loaded = null;
+        using Image? decoded = ReadAndDecodeImage(resPath);
+        return CreateTexture(resPath, decoded);
+    }
+
+    private static Image? ReadAndDecodeImage(string resPath)
+    {
+        Image? image = null;
         try
         {
-            if (Godot.FileAccess.FileExists(resPath))
+            if (!Godot.FileAccess.FileExists(resPath)) return null;
+            byte[] bytes = Godot.FileAccess.GetFileAsBytes(resPath);
+            if (bytes.Length == 0) return null;
+            image = new Image();
+            Error result = System.IO.Path.GetExtension(resPath).ToLowerInvariant() switch
             {
-                byte[] bytes = Godot.FileAccess.GetFileAsBytes(resPath);
-                if (bytes != null && bytes.Length > 0)
-                {
-                    var img = new Image();
-                    Error err = resPath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
-                                resPath.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
-                        ? img.LoadJpgFromBuffer(bytes)
-                        : resPath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
-                            ? img.LoadWebpFromBuffer(bytes)
-                            : img.LoadPngFromBuffer(bytes);
-
-                    if (err == Error.Ok)
-                    {
-                        loaded = ImageTexture.CreateFromImage(img);
-                    }
-                    else
-                    {
-                        SafeLogWarn($"[{ModEntry.ModId}] Image decode failed for portrait '{resPath}' (err={err}).");
-                    }
-                }
-            }
-
-            if (loaded == null && ResourceLoader.Exists(resPath))
-            {
-                loaded = ResourceLoader.Load<Texture2D>(resPath, null, ResourceLoader.CacheMode.Reuse);
-            }
+                ".jpg" or ".jpeg" => image.LoadJpgFromBuffer(bytes),
+                ".webp" => image.LoadWebpFromBuffer(bytes),
+                _ => image.LoadPngFromBuffer(bytes)
+            };
+            if (result == Error.Ok) return image;
+            SafeLogWarn($"[{ModEntry.ModId}] Failed decoding '{resPath}': {result}");
         }
         catch (Exception ex)
         {
-            SafeLogWarn($"[{ModEntry.ModId}] Failed loading portrait '{resPath}': {ex.Message}");
+            SafeLogWarn($"[{ModEntry.ModId}] Failed reading '{resPath}': {ex.Message}");
         }
-
-        TextureCache[resPath] = loaded;
-        return loaded;
+        image?.Dispose();
+        return null;
     }
 
-    /// <summary>
-    /// Assigns a cached texture immediately on the main thread, or decodes the PNG/JPG/WebP bytes
-    /// on a background worker thread and uploads <see cref="ImageTexture"/> on a deferred main-thread
-    /// tick so large legacy showcase artwork never stalls Godot's main loop or FMOD BGM playback.
-    /// </summary>
+    private static Texture2D? CreateTexture(string resPath, Image? decoded)
+    {
+        try
+        {
+            Texture2D? texture = decoded != null
+                ? ImageTexture.CreateFromImage(decoded)
+                : ResourceLoader.Exists(resPath) ? ResourceLoader.Load<Texture2D>(resPath) : null;
+            if (texture != null) TextureCache.Add(resPath, texture);
+            return texture;
+        }
+        catch (Exception ex)
+        {
+            SafeLogWarn($"[{ModEntry.ModId}] Failed loading texture '{resPath}': {ex.Message}");
+            return null;
+        }
+    }
+
     internal static void AssignTextureAsync(TextureRect target, string resPath)
     {
-        if (string.IsNullOrEmpty(resPath) || !GodotObject.IsInstanceValid(target))
-        {
-            return;
-        }
-
-        if (TextureCache.TryGetValue(resPath, out Texture2D? cached))
-        {
-            target.Texture = cached;
-            return;
-        }
-
-        byte[]? bytes = null;
-        try
-        {
-            if (Godot.FileAccess.FileExists(resPath))
-            {
-                bytes = Godot.FileAccess.GetFileAsBytes(resPath);
-            }
-        }
-        catch (Exception ex)
-        {
-            SafeLogWarn($"[{ModEntry.ModId}] Failed reading image bytes for '{resPath}': {ex.Message}");
-        }
-
-        if (bytes == null || bytes.Length == 0)
-        {
-            Texture2D? fallback = TryLoadTexture(resPath);
-            if (GodotObject.IsInstanceValid(target))
-            {
-                target.Texture = fallback;
-            }
-            return;
-        }
-
-        bool isJpg = resPath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
-                     resPath.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase);
-        bool isWebp = resPath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
-
-        _ = Task.Run(() =>
-        {
-            Image? decoded = null;
-            try
-            {
-                var img = new Image();
-                Error err = isJpg
-                    ? img.LoadJpgFromBuffer(bytes)
-                    : isWebp
-                        ? img.LoadWebpFromBuffer(bytes)
-                        : img.LoadPngFromBuffer(bytes);
-                if (err == Error.Ok)
-                {
-                    decoded = img;
-                }
-            }
-            catch
-            {
-                decoded = null;
-            }
-
-            Callable.From(() =>
-            {
-                PendingGpuUploads.Enqueue((resPath, decoded, target));
-                ScheduleNextGpuUpload();
-            }).CallDeferred();
-        });
+        if (!GodotObject.IsInstanceValid(target)) return;
+        var binding = Bindings.GetValue(target, rect => new TextureBinding(rect));
+        binding.Path = resPath;
+        if (target.IsInsideTree()) binding.Request();
     }
 
-    private static void ScheduleNextGpuUpload()
+    internal static void RequestTextureAsync(Node target, string resPath, Func<bool> isCurrent, Action<Texture2D> assign)
     {
-        if (_gpuUploadDrainScheduled)
+        if (string.IsNullOrWhiteSpace(resPath) || !IsLiveTarget(target) || !isCurrent()) return;
+        if (TextureCache.TryGetValue(resPath, out var cached))
         {
+            assign(cached);
             return;
         }
-        _gpuUploadDrainScheduled = true;
-        Callable.From(DrainOneGpuUpload).CallDeferred();
+
+        if (!Pending.TryGetValue(resPath, out var request))
+        {
+            request = new PortraitRequest(resPath);
+            Pending.Add(resPath, request);
+        }
+        request.Targets[target] = new PortraitDelivery(isCurrent, assign);
+        if (_frameSource == null)
+        {
+            _frameSource = target.GetTree();
+            _frameSource.ProcessFrame += DrainOneGpuUpload;
+        }
+    }
+
+    private static bool IsLiveTarget(Node target)
+    {
+        if (!GodotObject.IsInstanceValid(target) || !target.IsInsideTree()) return false;
+        for (Node? ancestor = target; ancestor != null; ancestor = ancestor.GetParent())
+            if (ancestor.IsQueuedForDeletion()) return false;
+        return true;
     }
 
     private static void DrainOneGpuUpload()
     {
-        _gpuUploadDrainScheduled = false;
-        if (PendingGpuUploads.Count == 0)
+        // One signal invocation per actual process frame. Workers never call RenderingServer.
+        foreach (var (resPath, request) in Pending)
         {
-            return;
+            if (!request.Decode.IsCompleted) continue;
+            Pending.Remove(resPath);
+            using Image? decoded = request.Decode.GetAwaiter().GetResult();
+            TextureCache.TryGetValue(resPath, out var texture);
+            bool triedUpload = texture != null;
+            foreach (var (target, delivery) in request.Targets)
+            {
+                try
+                {
+                    if (!IsLiveTarget(target) || !delivery.IsCurrent()) continue;
+                    if (!triedUpload)
+                    {
+                        triedUpload = true;
+                        texture = CreateTexture(resPath, decoded);
+                    }
+                    if (texture != null) delivery.Assign(texture);
+                }
+                catch (Exception ex)
+                {
+                    SafeLogWarn($"[{ModEntry.ModId}] Failed assigning '{resPath}': {ex.Message}");
+                }
+            }
+            break;
         }
 
-        // Upload at most ONE decoded Image to GPU per frame so multi-panel Doormaker showcases
-        // never trigger a multi-megabyte synchronous D3D12/Vulkan texture upload spike in one frame.
-        (string resPath, Image? decoded, TextureRect target) = PendingGpuUploads.Dequeue();
-        Texture2D? tex;
-        if (TextureCache.TryGetValue(resPath, out Texture2D? existing) && existing != null)
+        if (Pending.Count == 0 && _frameSource != null)
         {
-            tex = existing;
-        }
-        else if (decoded != null)
-        {
-            tex = ImageTexture.CreateFromImage(decoded);
-            TextureCache[resPath] = tex;
-        }
-        else
-        {
-            tex = TryLoadTexture(resPath);
-        }
-
-        if (GodotObject.IsInstanceValid(target))
-        {
-            target.Texture = tex;
-        }
-
-        if (PendingGpuUploads.Count > 0)
-        {
-            ScheduleNextGpuUpload();
+            _frameSource.ProcessFrame -= DrainOneGpuUpload;
+            _frameSource = null;
         }
     }
 

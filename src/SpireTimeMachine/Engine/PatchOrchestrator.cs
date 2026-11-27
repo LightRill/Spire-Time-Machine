@@ -22,7 +22,6 @@ namespace SpireTimeMachine.Engine;
 /// </summary>
 public sealed class PatchOrchestrator
 {
-    private const string ProfileDir = "user://spire_time_machine";
     private const string ProfilePath = "user://spire_time_machine/profile.json";
     private const string BuiltInPatchesResDir = "res://SpireTimeMachine/data/patches";
 
@@ -41,10 +40,10 @@ public sealed class PatchOrchestrator
     private readonly LocOverlayPatcher _locOverlayPatcher = new();
     private readonly CardPortraitOverlay _cardPortraitOverlay = new();
 
-    private static readonly object ProfileWriteLock = new();
-    private static string? _resolvedProfileGlobalPath;
-    private static string? _pendingProfileJson;
-    private static bool _profileWriteScheduled;
+    private AtomicJsonStore _profileFile = null!;
+    private RunBindingStore _runBindings = null!;
+    private readonly object _storageStatusLock = new();
+    private readonly Dictionary<string, string> _storageErrors = new();
 
     private readonly Dictionary<string, IBalanceRollbackHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
@@ -62,13 +61,26 @@ public sealed class PatchOrchestrator
         VersionReport = GameVersionDetector.DetectLiveReport();
         LoadBuiltInPatchManifests();
 
+        string storagePath = ProjectSettings.GlobalizePath(ProfilePath);
+        _profileFile = new AtomicJsonStore(storagePath, json => ProfileManager.ReadProfile(json),
+            error => ReportStorage("profile", error), msg => Log.Warn($"[{ModEntry.ModId}] {msg}"));
+        _runBindings = new RunBindingStore(Path.Combine(Path.GetDirectoryName(storagePath)!, "run_bindings.json"),
+            error => ReportStorage("bindings", error), msg => Log.Warn($"[{ModEntry.ModId}] {msg}"));
+
         Profiles = new ProfileManager(
             Registry,
             ReadProfileFromUserDir,
             WriteProfileToUserDir,
-            IsRunCurrentlyInProgress);
+            IsRunCurrentlyInProgress,
+            Guard.IsHealthy);
 
+        CheckSupportedVersions();
         Profiles.Load();
+        Guard.TryInstall(harmony, "Engine.RunBindings",
+            scoped => RunBindingPatcher.Install(scoped, _runBindings, Profiles, Registry), msg => Log.Error(msg));
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => FlushStorage();
+        if (Godot.Engine.GetMainLoop() is SceneTree tree) tree.Root.TreeExiting += FlushStorage;
+        Guard.TryInstall(harmony, "Engine.Handshake", scoped => MultiplayerHandshakePatcher.Install(scoped, Registry, Profiles), msg => Log.Error(msg));
 
         _cardPatcher.Install(harmony, Registry, Profiles, Guard);
         _monsterPatcher.Install(harmony, Registry, Profiles, Guard);
@@ -83,6 +95,9 @@ public sealed class PatchOrchestrator
 
         RegisterBuiltInHandlers();
         InstallRegisteredHandlers(harmony);
+        IsolateFailedModules();
+        Profiles.RebuildActiveSnapshots();
+        LocOverlayPatcher.RebuildActiveOverrides();
 
         _initialized = true;
         Log.Info(
@@ -90,7 +105,7 @@ public sealed class PatchOrchestrator
             $"{Registry.PatchFiles.Count} patch manifest(s), " +
             $"{Registry.TimelinesByEntity.Count} tracked entities, " +
             $"{Profiles.ActiveRollbackCount} active rollback(s), " +
-            $"{Guard.IncompatibleCount} incompatible item(s), fingerprint #{Profiles.Fingerprint}.");
+            $"{Guard.IncompatibleCount} incompatible item(s), fingerprint #{Profiles.EffectiveFingerprint}.");
     }
 
     public void RegisterHandler(IBalanceRollbackHandler handler)
@@ -99,6 +114,9 @@ public sealed class PatchOrchestrator
         if (_initialized && _harmony != null)
         {
             InstallSingleHandler(_harmony, handler);
+            Profiles.RebuildActiveSnapshots();
+            LocOverlayPatcher.RebuildActiveOverrides();
+            RefreshCanonicalCachesForScope(handler.EntityId);
         }
     }
 
@@ -141,11 +159,6 @@ public sealed class PatchOrchestrator
                 {
                     DataAncientPatcher.ResetModelCaches(ev);
                 }
-                AncientEventModel? ancient = ModelDb.GetByIdOrNull<AncientEventModel>(id);
-                if (ancient != null)
-                {
-                    DataAncientPatcher.ResetModelCaches(ancient);
-                }
             }
 
             TryResetAuxiliaryCanonicalCaches();
@@ -164,24 +177,83 @@ public sealed class PatchOrchestrator
         TryResetAuxiliaryCanonicalCaches();
     }
 
-    private static void TryResetAuxiliaryCanonicalCaches()
+    private static readonly (Type Base, string Id, Func<AbstractModel> Resolve)[] AuxiliaryModels =
     {
-        try
+        (typeof(EnchantmentModel), nameof(Inky), ModelDb.Enchantment<Inky>),
+        (typeof(EnchantmentModel), nameof(TezcatarasEmber), ModelDb.Enchantment<TezcatarasEmber>),
+        (typeof(EnchantmentModel), nameof(Instinct), ModelDb.Enchantment<Instinct>),
+        (typeof(PowerModel), nameof(TankPower), ModelDb.Power<TankPower>),
+        (typeof(PowerModel), nameof(WellLaidPlansPower), ModelDb.Power<WellLaidPlansPower>),
+        (typeof(PowerModel), nameof(VitalSparkPower), ModelDb.Power<VitalSparkPower>),
+        (typeof(PowerModel), nameof(ArsenalPower), ModelDb.Power<ArsenalPower>),
+        (typeof(PowerModel), nameof(BeaconOfHopePower), ModelDb.Power<BeaconOfHopePower>),
+        (typeof(PowerModel), nameof(CrabRagePower), ModelDb.Power<CrabRagePower>),
+        (typeof(PowerModel), nameof(SwordSagePower), ModelDb.Power<SwordSagePower>)
+    };
+
+    private static readonly Dictionary<Type, FieldInfo?> AuxiliaryFields = new()
+    {
+        [typeof(EnchantmentModel)] = AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars"),
+        [typeof(PowerModel)] = AccessTools.Field(typeof(PowerModel), "_dynamicVars")
+    };
+    private static readonly HashSet<Type> WarnedMissingFields = new();
+
+    private static void TryResetAuxiliaryCanonicalCaches() =>
+        ResetAuxiliaryCaches(AuxiliaryModels, msg => Log.Warn($"[{ModEntry.ModId}] {msg}"));
+
+    internal static void ResetAuxiliaryCaches(IEnumerable<(Type Base, string Id, Func<AbstractModel> Resolve)> models,
+        Action<string> warn)
+    {
+        foreach (var (type, id, resolve) in models)
         {
-            AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars")?.SetValue(ModelDb.Enchantment<Inky>(), null);
-            AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars")?.SetValue(ModelDb.Enchantment<TezcatarasEmber>(), null);
-            AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars")?.SetValue(ModelDb.Enchantment<Instinct>(), null);
-            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<TankPower>(), null);
-            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<WellLaidPlansPower>(), null);
-            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<VitalSparkPower>(), null);
-            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<ArsenalPower>(), null);
-            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<BeaconOfHopePower>(), null);
-            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<CrabRagePower>(), null);
-            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<SwordSagePower>(), null);
+            if (!AuxiliaryFields.TryGetValue(type, out var field) || field == null)
+            {
+                if (WarnedMissingFields.Add(type)) warn($"Missing {type.Name}._dynamicVars");
+                continue;
+            }
+            try { field.SetValue(resolve(), null); }
+            catch (Exception ex) { warn($"Could not refresh {id}: {ex.Message}"); }
         }
-        catch (Exception ex)
+    }
+
+    internal void CheckSupportedVersions()
+    {
+        string game = VersionReport.DisplayVersion;
+        foreach (PatchFile file in Registry.PatchFiles)
+        foreach (PatchEntry entry in file.Entries)
         {
-            Log.Warn($"[{ModEntry.ModId}] Skipped auxiliary canonical cache refresh: {ex.Message}");
+            if (!VersionRangeMatcher.IsSatisfied(game, file.SupportedGameVersions) ||
+                !VersionRangeMatcher.IsSatisfied(game, entry.SupportedGameVersions))
+                Guard.MarkIncompatible(entry.EntityId, file.PreviousVersion, "GameVersion",
+                    $"Game v{game} outside supported versions {file.SupportedGameVersions} / {entry.SupportedGameVersions}");
+        }
+    }
+
+    private void IsolateFailedModules()
+    {
+        var failures = new List<CompatibilityRecord>(Guard.Records.Values);
+        foreach (var failure in failures)
+        {
+            if (failure.State == CompatibilityState.Healthy || !failure.Key.StartsWith("Engine.", StringComparison.Ordinal)) continue;
+            foreach (var timeline in Registry.AllTimelines)
+            foreach (var snap in timeline.Snapshots)
+            {
+                var payload = snap.Entry.RollbackTo;
+                bool required = failure.Key switch
+                {
+                    "Engine.Availability.CardPools" => payload.DisableEntity && snap.EntityKind == EntityKind.Card,
+                    "Engine.Availability.NeowRelics" => payload.DisableEntity && snap.EntityKind == EntityKind.Ancient,
+                    "Engine.Availability.Events" => payload.DisableEntity && snap.EntityKind == EntityKind.Event,
+                    _ when failure.Key.StartsWith("Engine.Card.", StringComparison.Ordinal) => payload.Card != null,
+                    _ when failure.Key.StartsWith("Engine.Monster.", StringComparison.Ordinal) => payload.Monster != null,
+                    _ when failure.Key.StartsWith("Engine.Relic.", StringComparison.Ordinal) => payload.Relic != null,
+                    _ when failure.Key.StartsWith("Engine.Ancient.", StringComparison.Ordinal) => payload.EventCanonicalVars != null,
+                    _ when failure.Key.StartsWith("Engine.Loc.", StringComparison.Ordinal) => payload.LocOverrides != null,
+                    _ when failure.Key.StartsWith("Engine.Preview.", StringComparison.Ordinal) => false,
+                    _ => true
+                };
+                if (required) Guard.MarkIncompatible(snap.EntityId, snap.TargetVersion, failure.Key, failure.Message ?? failure.Key);
+            }
         }
     }
 
@@ -221,6 +293,11 @@ public sealed class PatchOrchestrator
     }
 
     private void RegisterBuiltInHandlers()
+    {
+        foreach (var handler in CreateBuiltInHandlers()) _handlers[handler.HandlerId] = handler;
+    }
+
+    internal static IEnumerable<IBalanceRollbackHandler> CreateBuiltInHandlers()
     {
         IBalanceRollbackHandler[] builtIns =
         {
@@ -364,10 +441,7 @@ public sealed class PatchOrchestrator
             new WhisperingHollowV0991Handler()
         };
 
-        foreach (IBalanceRollbackHandler handler in builtIns)
-        {
-            _handlers[handler.HandlerId] = handler;
-        }
+        return builtIns.Concat(HistoricalCardRules.Create()).Concat(HistoricalRelicHandlers.Create()).Concat(HistoricalPowerHandlers.Create());
     }
 
     private void InstallRegisteredHandlers(Harmony harmony)
@@ -382,13 +456,14 @@ public sealed class PatchOrchestrator
                     continue;
                 }
 
+                if (!Guard.IsHealthy(timeline.EntityId, snap.TargetVersion)) continue;
                 if (_handlers.TryGetValue(handlerId, out IBalanceRollbackHandler? handler))
                 {
                     InstallSingleHandler(harmony, handler);
                 }
                 else
                 {
-                    Guard.MarkPendingHandler(timeline.EntityId, handlerId);
+                    Guard.MarkPendingHandler(timeline.EntityId, handlerId, snap.TargetVersion);
                 }
             }
         }
@@ -396,19 +471,20 @@ public sealed class PatchOrchestrator
 
     private void InstallSingleHandler(Harmony harmony, IBalanceRollbackHandler handler)
     {
-        Guard.TryExecute(handler.EntityId, () =>
+        bool installed = Guard.TryInstall(harmony, handler.EntityId, handler.TargetVersion, handler.HandlerId, scoped =>
         {
             if (!handler.CheckCompatibility(out string? reason))
             {
                 throw new InvalidOperationException(reason ?? "Handler compatibility check failed.");
             }
 
-            handler.Install(harmony, () =>
+            handler.Install(scoped, () =>
             {
                 VersionSnapshot? active = Profiles.GetActiveSnapshot(handler.EntityId);
                 return active != null && string.Equals(active.TargetVersion, handler.TargetVersion, StringComparison.OrdinalIgnoreCase);
             });
         }, msg => Log.Error(msg));
+        if (installed) Guard.ResolvePendingHandler(handler.EntityId, handler.TargetVersion, handler.HandlerId);
     }
 
     private static bool IsRunCurrentlyInProgress()
@@ -423,84 +499,22 @@ public sealed class PatchOrchestrator
         }
     }
 
-    private static string? ReadProfileFromUserDir()
+    private string? ReadProfileFromUserDir() => _profileFile.Read();
+
+    private void WriteProfileToUserDir(string json) => _ = _profileFile.WriteAsync(json);
+
+    public Task PendingStorageWrites => Task.WhenAll(_profileFile.WhenIdle, _runBindings.WhenIdle);
+
+    private void FlushStorage() => PendingStorageWrites.Wait(TimeSpan.FromMilliseconds(1500));
+
+    private void ReportStorage(string name, string? error)
     {
-        try
+        lock (_storageStatusLock)
         {
-            if (!Godot.FileAccess.FileExists(ProfilePath))
-            {
-                return null;
-            }
-            using Godot.FileAccess? file = Godot.FileAccess.Open(ProfilePath, Godot.FileAccess.ModeFlags.Read);
-            return file?.GetAsText();
+            if (error == null) _storageErrors.Remove(name);
+            else _storageErrors[name] = error;
+            Profiles.ReportStorageError(_storageErrors.Count == 0 ? null : string.Join(System.Environment.NewLine, _storageErrors.Values));
         }
-        catch (Exception ex)
-        {
-            Log.Warn($"[{ModEntry.ModId}] Could not read saved profile: {ex.Message}");
-            return null;
-        }
-    }
-
-    private static void WriteProfileToUserDir(string json)
-    {
-        try
-        {
-            // Resolve Godot user:// path once on main thread, then flush coalesced disk I/O off the main thread
-            // so clicking Apply never stalls Godot's main loop or FMOD BGM playback on disk/antivirus latency.
-            _resolvedProfileGlobalPath ??= ProjectSettings.GlobalizePath(ProfilePath);
-            string targetPath = _resolvedProfileGlobalPath;
-
-            bool shouldStartWorker;
-            lock (ProfileWriteLock)
-            {
-                _pendingProfileJson = json;
-                shouldStartWorker = !_profileWriteScheduled;
-                if (shouldStartWorker)
-                {
-                    _profileWriteScheduled = true;
-                }
-            }
-
-            if (shouldStartWorker)
-            {
-                _ = Task.Run(() => FlushPendingProfileWrites(targetPath));
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error($"[{ModEntry.ModId}] Could not schedule profile save to {ProfilePath}: {ex}");
-        }
-    }
-
-    private static void FlushPendingProfileWrites(string targetPath)
-    {
-        while (true)
-        {
-            string? toWrite;
-            lock (ProfileWriteLock)
-            {
-                toWrite = _pendingProfileJson;
-                _pendingProfileJson = null;
-                if (toWrite == null)
-                {
-                    _profileWriteScheduled = false;
-                    return;
-                }
-            }
-
-            try
-            {
-                string? dir = Path.GetDirectoryName(targetPath);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
-                File.WriteAllText(targetPath, toWrite);
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"[{ModEntry.ModId}] Could not save profile to {targetPath}: {ex}");
-            }
-        }
+        if (error != null) Log.Error($"[{ModEntry.ModId}] {error}");
     }
 }

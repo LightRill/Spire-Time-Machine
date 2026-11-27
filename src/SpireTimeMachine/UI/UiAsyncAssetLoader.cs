@@ -2,160 +2,119 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using MegaCrit.Sts2.Core.Assets;
+using MegaCrit.Sts2.Core.Logging;
 
 namespace SpireTimeMachine.UI;
 
-/// <summary>
-/// Non-blocking Godot 4 threaded resource loader for Time Machine UI previews.
-/// Uses <see cref="ResourceLoader.LoadThreadedRequest"/> to load uncached monster Spine scenes,
-/// event portraits, and card big portraits off the main thread, stores them in
-/// <see cref="PreloadManager.Cache"/> once ready, and invokes at most ONE mount callback per tick
-/// so preview switches never stall Godot's main loop or FMOD BGM audio.
-/// </summary>
+/// <summary>Coalesces threaded loads and mounts at most one completed resource per process frame.</summary>
 internal sealed class UiAsyncAssetLoader
 {
-    private sealed class PendingRequest
-    {
-        public string Path { get; init; } = string.Empty;
-        public List<(Func<bool> IsStillValid, Action<Resource?> OnLoaded)> Callbacks { get; } = new();
-    }
-
-    private readonly Godot.Timer _pollTimer;
-    private readonly Dictionary<string, PendingRequest> _pendingByPath = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<string> _pathOrder = new();
+    private readonly Node _host;
+    private readonly Dictionary<string, List<Action<Resource?>>> _pending = new(StringComparer.Ordinal);
+    private SceneTree? _frameSource;
+    private int _hostGeneration;
 
     public UiAsyncAssetLoader(Node host)
     {
-        _pollTimer = new Godot.Timer
+        _host = host;
+        host.TreeExiting += () =>
         {
-            Name = "StmAsyncAssetPollTimer",
-            WaitTime = 0.016,
-            OneShot = false,
-            Autostart = false
+            _hostGeneration++;
+            foreach (var subscribers in _pending.Values) subscribers.Clear();
         };
-        _pollTimer.Timeout += PollPendingRequests;
-        host.AddChild(_pollTimer);
+    }
+
+    internal static void Deliver<T>(T? result, Func<bool> isStillValid, Action<T?> onLoaded) where T : Resource
+    {
+        if (isStillValid()) onLoaded(result);
     }
 
     public void RequestResource<T>(string resPath, Func<bool> isStillValid, Action<T?> onLoaded) where T : Resource
     {
-        if (string.IsNullOrWhiteSpace(resPath))
-        {
-            onLoaded(null);
-            return;
-        }
+        int generation = _hostGeneration;
+        bool IsCurrent() => generation == _hostGeneration && GodotObject.IsInstanceValid(_host) &&
+            _host.IsInsideTree() && !_host.IsQueuedForDeletion() && isStillValid();
+        void Complete(Resource? result) => Deliver(result as T, IsCurrent, onLoaded);
 
-        // Fast path: already loaded in PreloadManager.Cache or Godot's ResourceLoader cache.
-        if (PreloadManager.Cache.ContainsKey(resPath))
+        if (!IsCurrent()) return;
+        Resource? loaded = null;
+        try
         {
-            try
+            if (!string.IsNullOrWhiteSpace(resPath))
             {
-                onLoaded(PreloadManager.Cache.GetAsset<T>(resPath));
+                if (_pending.TryGetValue(resPath, out var subscribers))
+                {
+                    subscribers.Add(Complete);
+                    return;
+                }
+                if (PreloadManager.Cache.ContainsKey(resPath))
+                {
+                    loaded = PreloadManager.Cache.GetAsset<Resource>(resPath);
+                }
+                else if (ResourceLoader.HasCached(resPath))
+                {
+                    loaded = ResourceLoader.Load(resPath);
+                    if (loaded != null) PreloadManager.Cache.SetAsset(resPath, loaded);
+                }
+                else if (ResourceLoader.Exists(resPath) &&
+                    ResourceLoader.LoadThreadedRequest(resPath, useSubThreads: false) == Error.Ok)
+                {
+                    _pending.Add(resPath, [Complete]);
+                    if (_frameSource == null)
+                    {
+                        _frameSource = _host.GetTree();
+                        _frameSource.ProcessFrame += PollPendingRequests;
+                    }
+                    return;
+                }
             }
-            catch
-            {
-                onLoaded(null);
-            }
-            return;
         }
-
-        if (ResourceLoader.HasCached(resPath))
+        catch (Exception ex)
         {
-            T? cached = ResourceLoader.Load<T>(resPath, null, ResourceLoader.CacheMode.Reuse);
-            if (cached != null)
-            {
-                PreloadManager.Cache.SetAsset(resPath, cached);
-            }
-            onLoaded(cached);
-            return;
+            Log.Warn($"[{ModEntry.ModId}] Failed requesting '{resPath}': {ex.Message}");
         }
 
-        if (!ResourceLoader.Exists(resPath))
-        {
-            onLoaded(null);
-            return;
-        }
-
-        if (!_pendingByPath.TryGetValue(resPath, out PendingRequest? req))
-        {
-            Error err = ResourceLoader.LoadThreadedRequest(resPath, string.Empty, useSubThreads: false, ResourceLoader.CacheMode.Reuse);
-            if (err != Error.Ok)
-            {
-                onLoaded(null);
-                return;
-            }
-
-            req = new PendingRequest { Path = resPath };
-            _pendingByPath[resPath] = req;
-            _pathOrder.Add(resPath);
-        }
-
-        req.Callbacks.Add((isStillValid, res => onLoaded(res as T)));
-
-        if (_pollTimer.IsStopped() && _pollTimer.IsInsideTree())
-        {
-            _pollTimer.Start();
-        }
+        Complete(loaded);
     }
 
     private void PollPendingRequests()
     {
-        if (_pathOrder.Count == 0)
+        foreach (var (path, subscribers) in _pending)
         {
-            if (!_pollTimer.IsStopped())
-            {
-                _pollTimer.Stop();
-            }
-            return;
-        }
-
-        // Complete at most ONE resource per tick so heavy Spine/texture instantiation stays spread across frames.
-        for (int i = 0; i < _pathOrder.Count; i++)
-        {
-            string path = _pathOrder[i];
-            ResourceLoader.ThreadLoadStatus status = ResourceLoader.LoadThreadedGetStatus(path);
-            if (status == ResourceLoader.ThreadLoadStatus.InProgress)
-            {
-                continue;
-            }
-
-            _pathOrder.RemoveAt(i);
-            _pendingByPath.Remove(path, out PendingRequest? req);
-
             Resource? loaded = null;
-            if (status == ResourceLoader.ThreadLoadStatus.Loaded)
+            try
             {
-                try
+                var status = ResourceLoader.LoadThreadedGetStatus(path);
+                if (status == ResourceLoader.ThreadLoadStatus.InProgress) continue;
+                if (status == ResourceLoader.ThreadLoadStatus.Loaded)
                 {
+                    // Always collect the outstanding Godot request, including after the host exits.
                     loaded = ResourceLoader.LoadThreadedGet(path);
-                    if (loaded != null)
-                    {
-                        PreloadManager.Cache.SetAsset(path, loaded);
-                    }
-                }
-                catch
-                {
-                    loaded = null;
+                    if (loaded != null && subscribers.Count > 0) PreloadManager.Cache.SetAsset(path, loaded);
                 }
             }
-
-            if (req != null)
+            catch (Exception ex)
             {
-                foreach ((Func<bool> isStillValid, Action<Resource?> callback) in req.Callbacks)
-                {
-                    if (isStillValid())
-                    {
-                        callback(loaded);
-                    }
-                }
+                Log.Warn($"[{ModEntry.ModId}] Failed loading '{path}': {ex.Message}");
             }
 
+            _pending.Remove(path);
+            foreach (var complete in subscribers)
+            {
+                try { complete(loaded); }
+                catch (Exception ex)
+                {
+                    // The resource has been collected. A subscriber failure must not retry it or skip its peers.
+                    Log.Warn($"[{ModEntry.ModId}] Preview callback failed for '{path}': {ex.Message}");
+                }
+            }
             break;
         }
 
-        if (_pathOrder.Count == 0 && !_pollTimer.IsStopped())
+        if (_pending.Count == 0 && _frameSource != null)
         {
-            _pollTimer.Stop();
+            _frameSource.ProcessFrame -= PollPendingRequests;
+            _frameSource = null;
         }
     }
 }

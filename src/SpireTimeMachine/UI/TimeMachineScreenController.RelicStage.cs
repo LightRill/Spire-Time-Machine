@@ -119,19 +119,18 @@ public sealed partial class TimeMachineScreenController
     private Control CreateNativeRelicTablet(RelicModel relic, float scale, bool isActiveSide)
     {
         Vector2 slotSize = new Vector2(864f * scale, 864f * scale);
-        var slot = new Control { CustomMinimumSize = slotSize };
+        Control? popup = null;
+        Control? slot = null;
 
         try
         {
-            Control? popup = GetOrCreateReusableRelicPopup(isActiveSide);
+            popup = GetOrCreateReusableRelicPopup(isActiveSide);
             if (popup != null)
             {
                 popup.GetParent()?.RemoveChild(popup);
                 popup.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
                 popup.Position = Vector2.Zero;
                 popup.Scale = Vector2.One * scale;
-                slot.AddChild(popup);
-
                 MegaLabel? nameLabel = popup.GetNodeOrNull<MegaLabel>("RelicName");
                 MegaLabel? rarityLabel = popup.GetNodeOrNull<MegaLabel>("Rarity");
                 TextureRect? relicImage = popup.GetNodeOrNull<TextureRect>("RelicFrame/RelicImage");
@@ -161,29 +160,45 @@ public sealed partial class TimeMachineScreenController
                 descLabel?.SetTextAutoSize(relic.DynamicDescription.GetFormattedText());
                 flavorLabel?.SetTextAutoSize(relic.Flavor.Exists() ? relic.Flavor.GetFormattedText() : string.Empty);
 
+                slot = new Control { CustomMinimumSize = slotSize };
+                slot.AddChild(popup);
                 return slot;
             }
         }
         catch (Exception ex)
         {
+            if (slot != null && GodotObject.IsInstanceValid(slot))
+            {
+                if (popup != null && GodotObject.IsInstanceValid(popup) && popup.GetParent() == slot)
+                    slot.RemoveChild(popup);
+                slot.Free();
+            }
             Log.Warn($"[{ModEntry.ModId}] Native Relic tablet preview failed for {relic.Id}, using styled fallback: {ex.Message}");
         }
 
+        // A failing native asset/getter also has to be safe on the fallback path.
+        T? Read<T>(Func<T?> getter) where T : class
+        {
+            try { return getter(); } catch (Exception) { return null; }
+        }
+        string fallbackTitle = Read(() => relic.Title.GetFormattedText()) ?? relic.Id.Entry;
+        Texture2D? fallbackIcon = Read(() => relic.BigIcon);
+        string fallbackDescription = Read(() => relic.DynamicDescription.GetFormattedText()) ?? string.Empty;
         var fallbackPanel = new PanelContainer { CustomMinimumSize = slotSize };
         fallbackPanel.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.11f, 0.16f, 0.21f, 0.92f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.45f), 1, 10, 18, 18));
         var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         box.AddThemeConstantOverride("separation", 10);
         fallbackPanel.AddChild(box);
 
-        var title = CreateLabel(relic.Title.GetFormattedText(), 22, StsColors.gold);
+        var title = CreateLabel(fallbackTitle, 22, StsColors.gold);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         box.AddChild(title);
 
-        if (relic.BigIcon != null)
+        if (fallbackIcon != null)
         {
             box.AddChild(new TextureRect
             {
-                Texture = relic.BigIcon,
+                Texture = fallbackIcon,
                 CustomMinimumSize = new Vector2(110f, 110f),
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
@@ -195,7 +210,7 @@ public sealed partial class TimeMachineScreenController
         {
             BbcodeEnabled = true,
             FitContent = true,
-            Text = relic.DynamicDescription.GetFormattedText(),
+            Text = fallbackDescription,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
         };
         desc.AddThemeFontSizeOverride("normal_font_size", 16);

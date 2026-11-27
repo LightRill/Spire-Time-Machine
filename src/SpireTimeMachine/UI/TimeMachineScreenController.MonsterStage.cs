@@ -763,6 +763,8 @@ public sealed partial class TimeMachineScreenController
             return;
         }
 
+        _cachedMonsterShowcaseEntityId = timeline.EntityId;
+        _cachedMonsterShowcaseLanguage = lang;
         // Authentic multi-form official showcase when previewing historical Doormaker eras on MONSTER.AEONGLASS!
         if (string.Equals(timeline.ClassName, "Aeonglass", StringComparison.Ordinal) &&
             (string.Equals(previewSnapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase) ||
@@ -792,8 +794,6 @@ public sealed partial class TimeMachineScreenController
             parent.AddChild(_cachedMonsterShowcasePanel);
             return;
         }
-
-        DisposeCachedMonsterShowcase();
 
         try
         {
@@ -828,7 +828,6 @@ public sealed partial class TimeMachineScreenController
             };
             showcasePanel.AddChild(center);
 
-            _cachedMonsterShowcaseEntityId = timeline.EntityId;
             _cachedMonsterShowcasePanel = showcasePanel;
 
             string? visualsPath = MonsterVisualsPathProp?.GetValue(canonical) as string;

@@ -28,11 +28,9 @@ if ([string]::IsNullOrWhiteSpace($Username) -and (Test-Path $savedUserFile)) {
     $Username = (Get-Content -Path $savedUserFile -Raw).Trim()
 }
 
-$stagingDir = Join-Path $ddDir "staging"
-if (Test-Path $stagingDir) {
-    Remove-Item $stagingDir -Recurse -Force
-}
-New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
+$stagingDir = Join-Path $ddDir ("staging-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $stagingDir | Out-Null
+[IO.File]::WriteAllText((Join-Path $stagingDir ".stm-temporary-depot"), [IO.Path]::GetFullPath($stagingDir))
 
 $ddArgs = @(
     "-app", "2868840",

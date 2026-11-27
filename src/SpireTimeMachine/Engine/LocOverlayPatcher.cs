@@ -35,7 +35,8 @@ public sealed class LocOverlayPatcher
     private static readonly Dictionary<(string Table, string Key), Dictionary<string, string>> CustomFallbackEntries = new(TableKeyComparer.Instance);
 
     // Conditional dynamic localization providers (e.g., AeonglassBoss title/loss overridden to Doormaker only in non-Dread runs).
-    private static readonly List<Func<string, string, string, string?>> DynamicProviders = new();
+    private static readonly object ProviderGate = new();
+    private static volatile Func<string, string, string, string?>[] _dynamicProviders = [];
 
     public static void RegisterCustomEntry(string table, string key, string zhs, string eng)
     {
@@ -53,17 +54,24 @@ public sealed class LocOverlayPatcher
 
     public static void RegisterDynamicProvider(Func<string, string, string, string?> provider)
     {
-        if (provider != null && !DynamicProviders.Contains(provider))
+        if (provider == null) return;
+        lock (ProviderGate)
         {
-            DynamicProviders.Add(provider);
+            if (!_dynamicProviders.Contains(provider)) _dynamicProviders = [.. _dynamicProviders, provider];
         }
+    }
+
+    internal static void UnregisterDynamicProvider(Func<string, string, string, string?> provider)
+    {
+        lock (ProviderGate)
+            _dynamicProviders = _dynamicProviders.Where(p => p != provider).ToArray();
     }
 
     public static string? ResolveCustomOrDynamic(string table, string key, string lang)
     {
-        for (int i = 0; i < DynamicProviders.Count; i++)
+        foreach (var provider in _dynamicProviders)
         {
-            string? dyn = DynamicProviders[i](table, key, lang);
+            string? dyn = provider(table, key, lang);
             if (dyn != null)
             {
                 return dyn;
@@ -86,69 +94,69 @@ public sealed class LocOverlayPatcher
 
         profiles.ProfileChanged += RebuildActiveOverrides;
 
-        guard.TryExecute("Engine.Loc.LocStringGetRawText", () =>
+        guard.TryInstall(harmony, "Engine.Loc.LocStringGetRawText", scoped =>
         {
             MethodInfo method = AccessTools.Method(typeof(LocString), nameof(LocString.GetRawText), Type.EmptyTypes)
                 ?? throw new MissingMethodException(nameof(LocString), nameof(LocString.GetRawText));
-            harmony.Patch(method, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeLocStringGetRawText)));
+            scoped.Patch(method, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeLocStringGetRawText)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Loc.LocTableGetRawText", () =>
+        guard.TryInstall(harmony, "Engine.Loc.LocTableGetRawText", scoped =>
         {
             MethodInfo method = AccessTools.Method(typeof(LocTable), nameof(LocTable.GetRawText), new[] { typeof(string) })
                 ?? throw new MissingMethodException(nameof(LocTable), nameof(LocTable.GetRawText));
-            harmony.Patch(method, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeLocTableGetRawText)));
+            scoped.Patch(method, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeLocTableGetRawText)));
 
             MethodInfo hasEntry = AccessTools.Method(typeof(LocTable), nameof(LocTable.HasEntry), new[] { typeof(string) })
                 ?? throw new MissingMethodException(nameof(LocTable), nameof(LocTable.HasEntry));
-            harmony.Patch(hasEntry, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeLocTableHasEntry)));
+            scoped.Patch(hasEntry, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeLocTableHasEntry)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Loc.CardDescriptionBinding", () =>
+        guard.TryInstall(harmony, "Engine.Loc.CardDescriptionBinding", scoped =>
         {
             MethodInfo getter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.Description))
                 ?? throw new MissingMethodException(nameof(CardModel), "get_Description");
-            harmony.Patch(getter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
+            scoped.Patch(getter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
 
             MethodInfo titleGetter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.TitleLocString))
                 ?? throw new MissingMethodException(nameof(CardModel), "get_TitleLocString");
-            harmony.Patch(titleGetter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
+            scoped.Patch(titleGetter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Loc.RelicDescriptionBinding", () =>
+        guard.TryInstall(harmony, "Engine.Loc.RelicDescriptionBinding", scoped =>
         {
             MethodInfo dynGetter = AccessTools.PropertyGetter(typeof(RelicModel), nameof(RelicModel.DynamicDescription))
                 ?? throw new MissingMethodException(nameof(RelicModel), "get_DynamicDescription");
-            harmony.Patch(dynGetter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
+            scoped.Patch(dynGetter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
 
             MethodInfo evtGetter = AccessTools.PropertyGetter(typeof(RelicModel), nameof(RelicModel.DynamicEventDescription))
                 ?? throw new MissingMethodException(nameof(RelicModel), "get_DynamicEventDescription");
-            harmony.Patch(evtGetter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
+            scoped.Patch(evtGetter, postfix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(AfterModelLocStringCreated)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Preview.HoverTipsIsolation", () =>
+        guard.TryInstall(harmony, "Engine.Preview.HoverTipsIsolation", scoped =>
         {
             MethodInfo cardHoverTipsGetter = AccessTools.PropertyGetter(typeof(CardModel), nameof(CardModel.HoverTips))
                 ?? throw new MissingMethodException(nameof(CardModel), "get_HoverTips");
-            harmony.Patch(
+            scoped.Patch(
                 cardHoverTipsGetter,
                 prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeModelGetHoverTips)),
                 finalizer: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(FinallyModelGetHoverTips)));
 
             MethodInfo relicHoverTipsGetter = AccessTools.PropertyGetter(typeof(RelicModel), nameof(RelicModel.HoverTips))
                 ?? throw new MissingMethodException(nameof(RelicModel), "get_HoverTips");
-            harmony.Patch(
+            scoped.Patch(
                 relicHoverTipsGetter,
                 prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeModelGetHoverTips)),
                 finalizer: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(FinallyModelGetHoverTips)));
 
             MethodInfo fromCard = AccessTools.Method(typeof(HoverTipFactory), nameof(HoverTipFactory.FromCard), new[] { typeof(CardModel), typeof(bool) })
                 ?? throw new MissingMethodException(nameof(HoverTipFactory), nameof(HoverTipFactory.FromCard));
-            harmony.Patch(fromCard, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeHoverTipFromCard)));
+            scoped.Patch(fromCard, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeHoverTipFromCard)));
 
             MethodInfo fromEnchantment = AccessTools.Method(typeof(HoverTipFactory), nameof(HoverTipFactory.FromEnchantment), new[] { typeof(EnchantmentModel), typeof(int) })
                 ?? throw new MissingMethodException(nameof(HoverTipFactory), nameof(HoverTipFactory.FromEnchantment));
-            harmony.Patch(fromEnchantment, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeHoverTipFromEnchantment)));
+            scoped.Patch(fromEnchantment, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeHoverTipFromEnchantment)));
         }, msg => Log.Error(msg));
     }
 
@@ -331,81 +339,26 @@ public sealed class LocOverlayPatcher
 
     private static bool BeforeLocTableGetRawText(LocTable __instance, string key, ref string __result)
     {
-        string? tableName = TableNameField?.GetValue(__instance) as string;
-        if (string.IsNullOrEmpty(tableName))
-        {
-            return true;
-        }
-
-        string lang = GetCurrentLanguage();
-
-        // Thread-local preview context (e.g. evaluating hovertips for a preview card/relic) takes strict precedence
-        // and NEVER leaks active global overrides into vanilla or other-version previews.
-        if (PreviewOverrideScope.TryGetActiveThreadPreviewBinding(out bool forceVanilla, out VersionSnapshot? previewSnapshot))
-        {
-            if (forceVanilla || previewSnapshot == null)
-            {
-                return true;
-            }
-
-            string? previewOverride = ResolveSnapshotOverride(previewSnapshot, tableName, key, lang);
-            if (previewOverride != null)
-            {
-                __result = previewOverride;
-                return false;
-            }
-
-            return true;
-        }
-
-        if (_activeOverrides.Count > 0)
-        {
-            string? overrideText = ResolveActiveOverride(tableName, key, lang);
-            if (overrideText != null)
-            {
-                __result = overrideText;
-                return false;
-            }
-        }
-
-        string? customOrDynamic = ResolveCustomOrDynamic(tableName, key, lang);
-        if (customOrDynamic != null)
-        {
-            __result = customOrDynamic;
-            return false;
-        }
-
-        return true;
+        string? text = ResolveTableOverride(__instance, key);
+        if (text == null) return true;
+        __result = text;
+        return false;
     }
 
     private static bool BeforeLocTableHasEntry(LocTable __instance, string key, ref bool __result)
     {
-        string? tableName = TableNameField?.GetValue(__instance) as string;
-        if (string.IsNullOrEmpty(tableName))
-        {
-            return true;
-        }
+        if (ResolveTableOverride(__instance, key) == null) return true;
+        __result = true;
+        return false;
+    }
 
-        if (CustomFallbackEntries.ContainsKey((tableName, key)))
-        {
-            __result = true;
-            return false;
-        }
-
-        if (DynamicProviders.Count > 0)
-        {
-            string lang = GetCurrentLanguage();
-            for (int i = 0; i < DynamicProviders.Count; i++)
-            {
-                if (DynamicProviders[i](tableName, key, lang) != null)
-                {
-                    __result = true;
-                    return false;
-                }
-            }
-        }
-
-        return true;
+    private static string? ResolveTableOverride(LocTable table, string key)
+    {
+        if (TableNameField?.GetValue(table) is not string name || name.Length == 0) return null;
+        string lang = GetCurrentLanguage();
+        if (PreviewOverrideScope.TryGetActiveThreadPreviewBinding(out bool vanilla, out VersionSnapshot? snapshot))
+            return vanilla || snapshot == null ? null : ResolveSnapshotOverride(snapshot, name, key, lang);
+        return ResolveActiveOverride(name, key, lang) ?? ResolveCustomOrDynamic(name, key, lang);
     }
 
     private static string GetCurrentLanguage()
@@ -462,6 +415,7 @@ public sealed class LocOverlayPatcher
             "RELIC" => "relics",
             "MONSTER" => "monsters",
             "POWER" => "powers",
+            "POTION" => "potions",
             "EVENT" => entityKind == EntityKind.Ancient ? "ancients" : "events",
             _ => string.Empty
         };

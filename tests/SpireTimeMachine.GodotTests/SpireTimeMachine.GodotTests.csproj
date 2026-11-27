@@ -1,0 +1,18 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <BundleDir Condition="'$(BundleDir)' == ''">$(STM_TEST_BUNDLE)</BundleDir>
+    <BundleDir Condition="'$(BundleDir)' == ''">$(MSBuildThisFileDirectory)..\..\dist\SpireTimeMachine</BundleDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="SpireTimeMachine" HintPath="$(BundleDir)/SpireTimeMachine.dll" Private="true" />
+    <Reference Include="sts2" HintPath="$(Sts2DataDir)/sts2.dll" />
+    <Reference Include="0Harmony" HintPath="$(Sts2DataDir)/0Harmony.dll" />
+  </ItemGroup>
+  <!-- A different bundle may carry the same assembly identity, size and timestamp. Refresh the Godot shadow copy. -->
+  <Target Name="CopyAcceptanceBundleAssembly" AfterTargets="Build">
+    <Copy SourceFiles="$(BundleDir)/SpireTimeMachine.dll" DestinationFolder="$(TargetDir)" />
+  </Target>
+</Project>

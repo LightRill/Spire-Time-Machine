@@ -32,6 +32,12 @@ public sealed class UserProfile
 public static class ProfileShareCode
 {
     private const string Prefix = "STM1";
+    public const int MaxCodeLength = 64 * 1024;
+    public const int MaxCompressedBytes = 48 * 1024;
+    public const int MaxPayloadBytes = 128 * 1024;
+    public const int MaxEntries = 2048;
+    public const int MaxEntityIdLength = 160;
+    public const int MaxVersionLength = 64;
     private static readonly uint[] Crc32Table = BuildCrc32Table();
 
     public static string ComputeFingerprint(IReadOnlyDictionary<string, string> selection)
@@ -66,6 +72,11 @@ public static class ProfileShareCode
         selection = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         error = null;
 
+        if (shareCode is { Length: > MaxCodeLength })
+        {
+            error = "Share code exceeds the input limit.";
+            return false;
+        }
         if (string.IsNullOrWhiteSpace(shareCode))
         {
             error = "Share code is empty.";
@@ -73,8 +84,8 @@ public static class ProfileShareCode
         }
 
         string trimmed = shareCode.Trim();
-        string[] parts = trimmed.Split(':');
-        if (parts.Length != 3 || !string.Equals(parts[0], Prefix, StringComparison.Ordinal))
+        string[] parts = trimmed.Split(':', 3);
+        if (parts.Length != 3 || parts[0] != Prefix || parts[1].Length != 8 || !parts[1].All(Uri.IsHexDigit))
         {
             error = "Invalid share code format (expected STM1:<hash>:<payload>).";
             return false;
@@ -89,11 +100,22 @@ public static class ProfileShareCode
                 base64 = base64.PadRight(base64.Length + (4 - mod), '=');
             }
 
+            if (base64.Length > (MaxCompressedBytes + 2) / 3 * 4)
+                throw new InvalidDataException("Compressed share code exceeds the size limit.");
             byte[] compressed = Convert.FromBase64String(base64);
+            if (compressed.Length > MaxCompressedBytes)
+                throw new InvalidDataException("Compressed share code exceeds the size limit.");
             using var input = new MemoryStream(compressed);
             using var gzip = new GZipStream(input, CompressionMode.Decompress);
             using var output = new MemoryStream();
-            gzip.CopyTo(output);
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = gzip.Read(buffer)) != 0)
+            {
+                if (output.Length + count > MaxPayloadBytes)
+                    throw new InvalidDataException("Decompressed share code exceeds the size limit.");
+                output.Write(buffer, 0, count);
+            }
 
             byte[] rawBytes = output.ToArray();
             string computedHash = ComputeCrc32(rawBytes).ToString("X8");
@@ -103,20 +125,18 @@ public static class ProfileShareCode
                 return false;
             }
 
-            var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(rawBytes);
-            if (parsed == null)
+            using var doc = JsonDocument.Parse(rawBytes);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Expected an object of entity selections.");
+            var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (JsonProperty property in doc.RootElement.EnumerateObject())
             {
-                error = "Decoded payload is null.";
-                return false;
+                if (parsed.Count >= MaxEntries)
+                    throw new InvalidDataException("Too many share code entries.");
+                if (!TryReadSelection(property, out string id, out string version) || !parsed.TryAdd(id, version))
+                    throw new InvalidDataException("Invalid or duplicate entity selection.");
             }
-
-            foreach (KeyValuePair<string, string> kvp in parsed)
-            {
-                if (!string.IsNullOrWhiteSpace(kvp.Key) && !string.IsNullOrWhiteSpace(kvp.Value))
-                {
-                    selection[kvp.Key] = VersionComparer.Normalize(kvp.Value);
-                }
-            }
+            selection = parsed;
 
             return true;
         }
@@ -125,6 +145,19 @@ public static class ProfileShareCode
             error = $"Failed to decode share code: {ex.Message}";
             return false;
         }
+    }
+
+    internal static bool TryReadSelection(JsonProperty property, out string id, out string version)
+    {
+        id = property.Name.Trim().ToUpperInvariant();
+        version = string.Empty;
+        if (id.Length == 0 || property.Name.Length > MaxEntityIdLength || property.Value.ValueKind != JsonValueKind.String)
+            return false;
+        string? value = property.Value.GetString();
+        if (value is null || value.Length > MaxVersionLength)
+            return false;
+        version = VersionComparer.Normalize(value);
+        return version.Length != 0;
     }
 
     private static string SerializeCanonicalSelection(IReadOnlyDictionary<string, string> selection)
@@ -141,7 +174,7 @@ public static class ProfileShareCode
             {
                 continue;
             }
-            sorted[kvp.Key.ToUpperInvariant()] = normalizedVersion;
+            sorted[kvp.Key.Trim().ToUpperInvariant()] = normalizedVersion;
         }
 
         return JsonSerializer.Serialize(sorted);

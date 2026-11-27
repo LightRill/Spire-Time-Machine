@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using SpireTimeMachine.Core.Models;
 
@@ -60,17 +62,7 @@ public sealed class EntityTimeline
             string.Equals(s.TargetVersion, normalized, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>
-    /// Finds the newest snapshot whose TargetVersion is less than or equal to <paramref name="maxTargetVersion"/>.
-    /// Used when rolling back the entire game to a specific historical version milestone.
-    /// </summary>
-    public VersionSnapshot? FindLatestAtOrBefore(string maxTargetVersion)
-    {
-        string normalized = VersionComparer.Normalize(maxTargetVersion);
-        // Find the oldest snapshot whose change was introduced AFTER maxTargetVersion,
-        // meaning its TargetVersion <= maxTargetVersion.
-        return Snapshots.FirstOrDefault(s => VersionComparer.Instance.Compare(s.TargetVersion, normalized) <= 0);
-    }
+
 }
 
 /// <summary>
@@ -78,6 +70,8 @@ public sealed class EntityTimeline
 /// </summary>
 public sealed class RollbackRegistry
 {
+    public string ManifestDigest { get; private set; } = Convert.ToHexString(SHA256.HashData(Array.Empty<byte>()))[..8];
+
     public const string LatestVersionToken = "latest";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -171,6 +165,14 @@ public sealed class RollbackRegistry
                 }
             }
         }
+
+        // JSON encodes field boundaries unambiguously; display language and file enumeration order are irrelevant.
+        var manifestRows = grouped.Values.SelectMany(rows => rows)
+            .OrderBy(s => s.IntroducedInPatch, StringComparer.Ordinal)
+            .ThenBy(s => s.EntityId, StringComparer.Ordinal)
+            .ThenBy(s => s.TargetVersion, StringComparer.Ordinal)
+            .Select(s => new { s.IntroducedInPatch, s.EntityId, s.TargetVersion, s.IsDisabledInVersion, s.Entry.RollbackTo.HandlerId });
+        ManifestDigest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifestRows))))[..8];
 
         foreach (KeyValuePair<string, List<VersionSnapshot>> kvp in grouped)
         {

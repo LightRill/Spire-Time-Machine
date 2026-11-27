@@ -1156,6 +1156,10 @@ public sealed class NightmareV01032Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
     private static readonly FieldInfo? InternalDataField = AccessTools.Field(typeof(PowerModel), "_internalData");
+    private static readonly Type? DataType = AccessTools.Inner(typeof(NightmarePower), "Data");
+    private static readonly FieldInfo? SelectedCard = DataType?.GetField("selectedCard", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly MethodInfo? InitializeData = AccessTools.DeclaredMethod(typeof(NightmarePower), "InitInternalData", Type.EmptyTypes);
+    private static readonly MethodInfo? SetCard = AccessTools.DeclaredMethod(typeof(NightmarePower), nameof(NightmarePower.SetSelectedCard), [typeof(CardModel)]);
 
     public string HandlerId => "CARD.NIGHTMARE@0.103.2";
     public string EntityId => "CARD.NIGHTMARE";
@@ -1163,10 +1167,11 @@ public sealed class NightmareV01032Handler : IBalanceRollbackHandler
 
     public bool CheckCompatibility(out string? reason)
     {
-        if (AccessTools.Method(typeof(NightmarePower), nameof(NightmarePower.SetSelectedCard), new[] { typeof(CardModel) }) == null ||
-            AccessTools.Method(typeof(PowerModel), "GetInternalData") == null)
+        if (SetCard?.ReturnType != typeof(void) || InitializeData?.ReturnType != typeof(object) ||
+            InternalDataField?.FieldType != typeof(object) || InternalDataField.IsInitOnly || InternalDataField.IsStatic ||
+            SelectedCard?.FieldType != typeof(CardModel) || SelectedCard.IsInitOnly)
         {
-            reason = "Missing NightmarePower.SetSelectedCard or PowerModel.GetInternalData.";
+            reason = "NightmarePower.SetSelectedCard, InitInternalData, _internalData or Data.selectedCard is incompatible.";
             return false;
         }
         reason = null;
@@ -1178,7 +1183,7 @@ public sealed class NightmareV01032Handler : IBalanceRollbackHandler
         _isActive = isActive;
 
         harmony.Patch(
-            AccessTools.Method(typeof(NightmarePower), nameof(NightmarePower.SetSelectedCard), new[] { typeof(CardModel) })!,
+            SetCard!,
             prefix: new HarmonyMethod(typeof(NightmareV01032Handler), nameof(BeforeSetSelectedCard)));
     }
 
@@ -1189,25 +1194,21 @@ public sealed class NightmareV01032Handler : IBalanceRollbackHandler
             return true;
         }
 
-        CardModel clone = card.CreateClone();
-        clone.EndOfTurnCleanup();
-
-        object? data = InternalDataField?.GetValue(__instance);
+        object? data = InternalDataField!.GetValue(__instance);
         if (data == null)
         {
-            MethodInfo? initMethod = AccessTools.Method(typeof(NightmarePower), "InitInternalData");
-            data = initMethod?.Invoke(__instance, null);
-            InternalDataField?.SetValue(__instance, data);
+            data = InitializeData!.Invoke(__instance, null);
+            if (!DataType!.IsInstanceOfType(data)) throw new InvalidOperationException("Invalid NightmarePower data initializer.");
+            InternalDataField.SetValue(__instance, data);
         }
-
-        FieldInfo? selectedCardField = data != null ? AccessTools.Field(data.GetType(), "selectedCard") : null;
-        if (data == null || selectedCardField == null)
+        if (!DataType!.IsInstanceOfType(data) || !__instance.DynamicVars.TryGetValue("Card", out var variable) || variable is not StringVar title)
         {
-            return true;
+            throw new InvalidOperationException("Invalid NightmarePower selection data.");
         }
-
-        selectedCardField.SetValue(data, clone);
-        ((StringVar)__instance.DynamicVars["Card"]).StringValue = clone.Title;
+        // CreateClone registers with the combat state. Resolve all fallible targets first.
+        string cardTitle = card.Title;
+        SelectedCard!.SetValue(data, card.CreateClone());
+        title.StringValue = cardTitle;
         return false;
     }
 }

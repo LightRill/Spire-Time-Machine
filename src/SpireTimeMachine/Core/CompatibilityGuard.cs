@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
 
 namespace SpireTimeMachine.Core;
 
@@ -18,11 +20,17 @@ public sealed record CompatibilityRecord(string Key, CompatibilityState State, s
 /// </summary>
 public sealed class CompatibilityGuard
 {
+    private readonly record struct Scope(string Entity, string Version, string Component);
+    private readonly HashSet<string> _installedOwners = new(StringComparer.Ordinal);
+    private readonly Dictionary<Scope, CompatibilityRecord> _issues = new();
     private readonly Dictionary<string, CompatibilityRecord> _records = new(StringComparer.OrdinalIgnoreCase);
-
     public IReadOnlyDictionary<string, CompatibilityRecord> Records => _records;
+    public int IncompatibleCount => _issues.Values.Count(r => r.State == CompatibilityState.Incompatible);
 
     public bool TryExecute(string key, Action action, Action<string>? logError = null)
+        => TryExecute(key, "*", key, action, logError);
+
+    private bool TryExecute(string key, string version, string component, Action action, Action<string>? logError)
     {
         try
         {
@@ -32,48 +40,94 @@ public sealed class CompatibilityGuard
         }
         catch (Exception ex)
         {
-            string msg = $"{ex.GetType().Name}: {ex.Message}";
-            MarkIncompatible(key, msg);
-            logError?.Invoke($"[CompatibilityGuard] Isolated failure for '{key}': {ex}");
+            MarkIncompatible(key, version, component, $"{ex.GetType().Name}: {ex.Message}");
+            logError?.Invoke($"[CompatibilityGuard] Isolated failure for {key}@{version} ({component}): {ex}");
             return false;
         }
     }
 
-    public void MarkHealthy(string key)
-    {
-        _records[key] = new CompatibilityRecord(key, CompatibilityState.Healthy, null);
-    }
+    public bool TryInstall(Harmony parent, string key, Action<Harmony> install, Action<string>? logError = null)
+        => TryInstall(parent, key, "*", key, install, logError);
 
-    public void MarkIncompatible(string key, string reason)
+    public bool TryInstall(Harmony parent, string entity, string version, string component, Action<Harmony> install, Action<string>? logError = null)
     {
-        _records[key] = new CompatibilityRecord(key, CompatibilityState.Incompatible, reason);
-    }
-
-    public void MarkPendingHandler(string key, string handlerId)
-    {
-        _records[key] = new CompatibilityRecord(key, CompatibilityState.PendingM3Handler, $"Requires handler: {handlerId}");
-    }
-
-    public CompatibilityRecord GetStatus(string key)
-    {
-        return _records.TryGetValue(key, out CompatibilityRecord? record)
-            ? record
-            : new CompatibilityRecord(key, CompatibilityState.Healthy, null);
-    }
-
-    public int IncompatibleCount
-    {
-        get
+        var owner = new Harmony($"{parent.Id}/stm/{entity}/{version}/{component}");
+        if (_installedOwners.Contains(owner.Id)) return true;
+        return TryExecute(entity, version, component, () =>
         {
-            int count = 0;
-            foreach (CompatibilityRecord rec in _records.Values)
+            try
             {
-                if (rec.State == CompatibilityState.Incompatible)
-                {
-                    count++;
-                }
+                install(owner);
+                _installedOwners.Add(owner.Id);
             }
-            return count;
+            catch
+            {
+                owner.UnpatchAll(owner.Id);
+                throw;
+            }
+        }, logError);
+    }
+
+    public static event Action<Harmony>? OwnerTreeUninstalled;
+
+    public static void UninstallOwnerTree(Harmony parent)
+    {
+        string prefix = parent.Id + "/stm/";
+        string[] owners = Harmony.GetAllPatchedMethods()
+            .SelectMany(m => Harmony.GetPatchInfo(m)!.Owners)
+            .Where(id => id == parent.Id || id.StartsWith(prefix, StringComparison.Ordinal))
+            .Distinct().ToArray();
+        foreach (string owner in owners) parent.UnpatchAll(owner);
+        OwnerTreeUninstalled?.Invoke(parent);
+    }
+
+    public void MarkHealthy(string key) =>
+        _records.TryAdd(key, new CompatibilityRecord(key, CompatibilityState.Healthy, null));
+
+    public void MarkIncompatible(string key, string reason) => MarkIncompatible(key, "*", key, reason);
+
+    public void MarkIncompatible(string key, string version, string component, string reason)
+        => Record(key, version, component, CompatibilityState.Incompatible, reason);
+
+    public void MarkPendingHandler(string key, string handlerId, string version = "*")
+        => Record(key, version, handlerId, CompatibilityState.PendingM3Handler, $"Requires handler: {handlerId}");
+
+    public void ResolvePendingHandler(string key, string version, string handlerId)
+    {
+        var scope = new Scope(key.ToUpperInvariant(), version.ToUpperInvariant(), handlerId.ToUpperInvariant());
+        if (_issues.TryGetValue(scope, out var record) && record.State == CompatibilityState.PendingM3Handler)
+        {
+            _issues.Remove(scope);
+            _records[key] = GetStatus(key);
         }
+    }
+
+    private void Record(string key, string version, string component, CompatibilityState state, string reason)
+    {
+        var scope = new Scope(key.ToUpperInvariant(), version.ToUpperInvariant(), component.ToUpperInvariant());
+        var record = new CompatibilityRecord(key, state, reason);
+        if (!_issues.TryGetValue(scope, out var prior) || prior.State != CompatibilityState.Incompatible)
+            _issues[scope] = record;
+        _records[key] = GetStatus(key);
+    }
+
+    public bool IsHealthy(string key, string version) => GetStatus(key, version).State == CompatibilityState.Healthy;
+
+    public CompatibilityRecord GetStatus(string key, string? version = null)
+    {
+        if (!string.Equals(version, RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
+        {
+            CompatibilityRecord? pending = null;
+            foreach (var (scope, record) in _issues)
+            {
+                if (!string.Equals(scope.Entity, key, StringComparison.OrdinalIgnoreCase) ||
+                    (version != null && scope.Version != "*" && !string.Equals(scope.Version, version, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (record.State == CompatibilityState.Incompatible) return record;
+                pending = record;
+            }
+            if (pending != null) return pending;
+        }
+        return new CompatibilityRecord(key, CompatibilityState.Healthy, null);
     }
 }

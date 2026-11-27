@@ -4,6 +4,8 @@ using System.Linq;
 using Godot;
 using MegaCrit.Sts2.addons.mega_text;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using SpireTimeMachine.Core;
@@ -20,6 +22,7 @@ public sealed partial class TimeMachineScreenController
 
     private readonly List<string> _menuCustomPresetNames = new();
     private Control? _modalOverlay;
+    private Control? _focusBeforeModal;
 
     private void ConfigurePresetMenu(MenuButton menuButton)
     {
@@ -103,11 +106,11 @@ public sealed partial class TimeMachineScreenController
                 return;
             case 10:
                 ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
-                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Card)));
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfOnly, entityFilter: t => MatchesCategory(t, CategoryFilter.Card))));
                 return;
             case 11:
                 ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
-                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Card)));
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(nerfPlusMixed, entityFilter: t => MatchesCategory(t, CategoryFilter.Card))));
                 return;
             case 20:
                 ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
@@ -224,8 +227,8 @@ public sealed partial class TimeMachineScreenController
         DisplayServer.ClipboardSet(code);
         string lang = LocManager.Instance?.Language ?? "zhs";
         ShowToast(lang == "eng"
-            ? $"Copied co-op code (#{PatchOrchestrator.Instance.Profiles.Fingerprint}) to clipboard!"
-            : $"已复制联机配置码（指纹 #{PatchOrchestrator.Instance.Profiles.Fingerprint}）到剪贴板！");
+            ? $"Copied configuration. Local handshake #{PatchOrchestrator.Instance.Profiles.EffectiveFingerprint}."
+            : $"已复制配置码。本地握手指纹 #{PatchOrchestrator.Instance.Profiles.EffectiveFingerprint}。");
     }
 
     private void OnImportShareCodeFromClipboard()
@@ -237,7 +240,8 @@ public sealed partial class TimeMachineScreenController
     private bool ApplyShareCode(string shareCode)
     {
         string lang = LocManager.Instance?.Language ?? "zhs";
-        ProfileMutationStatus status = PatchOrchestrator.Instance.Profiles.ImportShareCode(shareCode, out string? error);
+        ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
+        ProfileMutationStatus status = profiles.ImportShareCode(shareCode, out ProfileImportResult result, out string? error);
         if (status == ProfileMutationStatus.Applied)
         {
             if (!string.IsNullOrEmpty(_selectedEntityId))
@@ -258,9 +262,17 @@ public sealed partial class TimeMachineScreenController
                 RebuildPreviewStage();
             }
             RefreshHeaderSummary();
-            ShowToast(lang == "eng"
-                ? $"Imported co-op code (#{PatchOrchestrator.Instance.Profiles.Fingerprint})!"
-                : $"已导入联机配置（指纹 #{PatchOrchestrator.Instance.Profiles.Fingerprint}，共 {PatchOrchestrator.Instance.Profiles.ActiveRollbackCount} 项）！");
+            string summary = lang == "eng"
+                ? $"Applied {result.AppliedCount}. Handshake #{profiles.EffectiveFingerprint}."
+                : $"已应用 {result.AppliedCount} 项。握手指纹 #{profiles.EffectiveFingerprint}。";
+            if (result.SkippedUnknown.Count > 0 || result.Isolated.Count > 0)
+            {
+                string sample = string.Join(", ", result.SkippedUnknown.Concat(result.Isolated).Take(2));
+                summary += lang == "eng"
+                    ? $" Unknown entries skipped: {result.SkippedUnknown.Count}. Incompatible: {result.Isolated.Count}. {sample}"
+                    : $" 跳过未知项 {result.SkippedUnknown.Count} 项，隔离不兼容项 {result.Isolated.Count} 项。{sample}";
+            }
+            ShowToast(summary);
             return true;
         }
 
@@ -287,8 +299,8 @@ public sealed partial class TimeMachineScreenController
         if (diffs.Count == 0)
         {
             ShowToast(lang == "eng"
-                ? $"✓ Exact match with teammate (#{remoteFp}, {profiles.ActiveRollbackCount} rollback(s))!"
-                : $"✓ 与队友联机配置完全一致（指纹 #{remoteFp}，共 {profiles.ActiveRollbackCount} 项回调）！");
+                ? $"Share code selections match. Local handshake #{profiles.EffectiveFingerprint}."
+                : $"分享码中的配置项相同。本地握手指纹 #{profiles.EffectiveFingerprint}。");
             return;
         }
 
@@ -297,8 +309,8 @@ public sealed partial class TimeMachineScreenController
         {
             body.AddChild(CreateLabel(
                 lang == "eng"
-                    ? $"Local #{profiles.Fingerprint}  vs  Teammate #{remoteFp}  ·  {diffs.Count} difference(s)"
-                    : $"本地指纹 #{profiles.Fingerprint}  vs  队友指纹 #{remoteFp}  ·  共 {diffs.Count} 项差异",
+                    ? $"Local handshake #{profiles.EffectiveFingerprint} · Peer code checksum #{remoteFp} · {diffs.Count} difference(s)"
+                    : $"本地握手指纹 #{profiles.EffectiveFingerprint} · 对端配置码校验值 #{remoteFp} · 共 {diffs.Count} 项差异",
                 14,
                 MutedCream));
 
@@ -319,6 +331,8 @@ public sealed partial class TimeMachineScreenController
             {
                 EntityTimeline? tl = registry.GetTimeline(diff.EntityId);
                 string name = tl != null ? ResolveLocalizedEntityName(tl) : diff.EntityId;
+                if (diff.IsUnknownLocally) name += lang == "eng" ? " (unknown locally)" : "（本地未知条目或版本）";
+                else if (diff.IsIncompatibleLocally) name += lang == "eng" ? " (incompatible locally)" : "（本地不兼容）";
                 string localVer = diff.LocalVersion == RollbackRegistry.LatestVersionToken ? $"v{LatestGameVersion}" : $"v{diff.LocalVersion}";
                 string remoteVer = diff.RemoteVersion == RollbackRegistry.LatestVersionToken ? $"v{LatestGameVersion}" : $"v{diff.RemoteVersion}";
 
@@ -377,8 +391,8 @@ public sealed partial class TimeMachineScreenController
         {
             body.AddChild(CreateLabel(
                 lang == "eng"
-                    ? $"Current config: {profiles.ActiveRollbackCount} rollback(s) · Fingerprint #{profiles.Fingerprint}"
-                    : $"当前配置：共启用 {profiles.ActiveRollbackCount} 项回调 · 联机指纹 #{profiles.Fingerprint}",
+                    ? $"Current config: {profiles.ActiveRollbackCount} rollback(s) · Handshake #{profiles.EffectiveFingerprint}"
+                    : $"当前配置：共启用 {profiles.ActiveRollbackCount} 项回调 · 握手指纹 #{profiles.EffectiveFingerprint}",
                 14,
                 MutedCream));
 
@@ -408,8 +422,8 @@ public sealed partial class TimeMachineScreenController
                     RebuildPresetMenu();
                     CloseOverlayModal();
                     ShowToast(lang == "eng"
-                        ? $"Saved custom preset '{rawName}'."
-                        : $"已保存自定义预设「{rawName}」（可在「一键预设」菜单随时切换）");
+                        ? $"Added custom preset '{rawName}'."
+                        : $"已添加自定义预设「{rawName}」。");
                 }
                 else
                 {
@@ -433,7 +447,7 @@ public sealed partial class TimeMachineScreenController
             saveBtn.Pressed += TrySave;
             btnRow.AddChild(saveBtn);
 
-            nameEdit.GrabFocus();
+
         });
     }
 
@@ -540,8 +554,27 @@ public sealed partial class TimeMachineScreenController
         };
         overlay.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         overlay.SetOffsetsPreset(Control.LayoutPreset.FullRect);
+        var viewport = _root.GetViewport();
+        _focusBeforeModal = viewport.GuiGetFocusOwner();
         _root.AddChild(overlay);
         _modalOverlay = overlay;
+        var previousFocusBehavior = _mainLayout.FocusBehaviorRecursive;
+        _mainLayout.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
+        var previousBackFocus = _backButton?.FocusBehaviorRecursive;
+        if (_backButton != null) _backButton.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
+        var hotkeys = NHotkeyManager.Instance;
+        hotkeys?.AddBlockingScreen(overlay);
+        string[] cancelActions = [MegaInput.cancel, MegaInput.back, MegaInput.pauseAndBack];
+        foreach (string action in cancelActions)
+            hotkeys?.PushHotkeyReleasedBinding(action, overlay, CloseOverlayModal);
+        overlay.TreeExiting += () =>
+        {
+            foreach (string action in cancelActions)
+                hotkeys?.RemoveHotkeyReleasedBinding(action, overlay, CloseOverlayModal);
+            hotkeys?.RemoveBlockingScreen(overlay);
+            _mainLayout.FocusBehaviorRecursive = previousFocusBehavior;
+            if (_backButton != null && previousBackFocus.HasValue) _backButton.FocusBehaviorRecursive = previousBackFocus.Value;
+        };
 
         var dim = new ColorRect
         {
@@ -582,14 +615,65 @@ public sealed partial class TimeMachineScreenController
         col.AddChild(new HSeparator { Modulate = SubtleLine });
 
         buildBody(col);
+        var stops = col.FindChildren("*", "Control", true, false).OfType<Control>()
+            .Where(c => c.IsVisibleInTree() && c.GetFocusModeWithOverride() == Control.FocusModeEnum.All &&
+                (c is LineEdit || c is BaseButton { Disabled: false })).ToArray();
+        for (int i = 0; i < stops.Length; i++)
+        {
+            var stop = stops[i];
+            var next = stop.GetPathTo(stops[(i + 1) % stops.Length]);
+            var previous = stop.GetPathTo(stops[(i + stops.Length - 1) % stops.Length]);
+            stop.FocusNext = stop.FocusNeighborBottom = stop.FocusNeighborRight = next;
+            stop.FocusPrevious = stop.FocusNeighborTop = stop.FocusNeighborLeft = previous;
+            bool selectPressed = false;
+            stop.FocusExited += () => selectPressed = false;
+            stop.GuiInput += input =>
+            {
+                // Native STS controls use ui_select. Godot buttons normally activate through ui_accept.
+                if (stop is Button { Disabled: false } button && input.IsAction(MegaInput.select) && !input.IsAction("ui_accept"))
+                {
+                    stop.AcceptEvent();
+                    if (input.IsActionPressed(MegaInput.select)) selectPressed = true;
+                    if (input.IsActionReleased(MegaInput.select) && selectPressed)
+                    {
+                        selectPressed = false;
+                        button.EmitSignal(BaseButton.SignalName.Pressed);
+                    }
+                    return;
+                }
+                if (input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }
+                    || cancelActions.Any(action => InputMap.HasAction(action) && input.IsActionPressed(action)))
+                {
+                    stop.AcceptEvent();
+                    CloseOverlayModal();
+                }
+            };
+        }
+        if (stops.Length > 0)
+        {
+            void KeepFocusInDialog(Control owner)
+            {
+                if (_modalOverlay == overlay && !overlay.IsAncestorOf(owner)) stops[0].GrabFocus();
+            }
+            viewport.GuiFocusChanged += KeepFocusInDialog;
+            overlay.TreeExiting += () => viewport.GuiFocusChanged -= KeepFocusInDialog;
+            stops[0].GrabFocus();
+        }
     }
 
     private void CloseOverlayModal()
     {
-        if (_modalOverlay != null && GodotObject.IsInstanceValid(_modalOverlay))
-        {
-            _modalOverlay.QueueFree();
-        }
+        var overlay = _modalOverlay;
+        if (overlay == null || !GodotObject.IsInstanceValid(overlay)) return;
         _modalOverlay = null;
+        var previous = _focusBeforeModal;
+        _focusBeforeModal = null;
+        overlay.GetParent()?.RemoveChild(overlay);
+        overlay.QueueFree();
+        if (previous != null && GodotObject.IsInstanceValid(previous) && previous.IsVisibleInTree()
+            && previous.GetFocusModeWithOverride() != Control.FocusModeEnum.None)
+            previous.GrabFocus();
+        else if (_root.IsVisibleInTree())
+            _presetMenuButton.GrabFocus();
     }
 }

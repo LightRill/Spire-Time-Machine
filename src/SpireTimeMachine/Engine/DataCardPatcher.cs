@@ -38,52 +38,52 @@ public sealed class DataCardPatcher
     {
         _profiles = profiles;
 
-        guard.TryExecute("Engine.Card.CanonicalEnergyCost", () =>
+        guard.TryInstall(harmony, "Engine.Card.CanonicalEnergyCost", scoped =>
         {
             MethodInfo getter = AccessTools.PropertyGetter(typeof(CardModel), "CanonicalEnergyCost")
                 ?? throw new MissingMethodException(nameof(CardModel), "get_CanonicalEnergyCost");
-            harmony.Patch(getter, postfix: new HarmonyMethod(typeof(DataCardPatcher), nameof(AfterGetCanonicalEnergyCost)));
+            scoped.Patch(getter, postfix: new HarmonyMethod(typeof(DataCardPatcher), nameof(AfterGetCanonicalEnergyCost)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Card.CanonicalStarCost", () =>
+        guard.TryInstall(harmony, "Engine.Card.CanonicalStarCost", scoped =>
         {
             MethodInfo getter = AccessTools.PropertyGetter(typeof(CardModel), "CanonicalStarCost")
                 ?? throw new MissingMethodException(nameof(CardModel), "get_CanonicalStarCost");
-            harmony.Patch(getter, postfix: new HarmonyMethod(typeof(DataCardPatcher), nameof(AfterGetCanonicalStarCost)));
+            scoped.Patch(getter, postfix: new HarmonyMethod(typeof(DataCardPatcher), nameof(AfterGetCanonicalStarCost)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Card.Rarity", () =>
+        guard.TryInstall(harmony, "Engine.Card.Rarity", scoped =>
         {
             MethodInfo getter = AccessTools.PropertyGetter(typeof(CardModel), "Rarity")
                 ?? throw new MissingMethodException(nameof(CardModel), "get_Rarity");
-            harmony.Patch(getter, postfix: new HarmonyMethod(typeof(DataCardPatcher), nameof(AfterGetRarity)));
+            scoped.Patch(getter, postfix: new HarmonyMethod(typeof(DataCardPatcher), nameof(AfterGetRarity)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Card.DynamicVars", () =>
+        guard.TryInstall(harmony, "Engine.Card.DynamicVars", scoped =>
         {
             MethodInfo getter = AccessTools.PropertyGetter(typeof(CardModel), "DynamicVars")
                 ?? throw new MissingMethodException(nameof(CardModel), "get_DynamicVars");
-            harmony.Patch(
+            scoped.Patch(
                 getter,
                 prefix: new HarmonyMethod(typeof(DataCardPatcher), nameof(BeforeGetDynamicVars)),
                 postfix: new HarmonyMethod(typeof(DataCardPatcher), nameof(AfterGetDynamicVars)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Card.LocalKeywords", () =>
+        guard.TryInstall(harmony, "Engine.Card.LocalKeywords", scoped =>
         {
             MethodInfo getter = AccessTools.PropertyGetter(typeof(CardModel), "LocalKeywords")
                 ?? throw new MissingMethodException(nameof(CardModel), "get_LocalKeywords");
-            harmony.Patch(
+            scoped.Patch(
                 getter,
                 prefix: new HarmonyMethod(typeof(DataCardPatcher), nameof(BeforeGetLocalKeywords)),
                 postfix: new HarmonyMethod(typeof(DataCardPatcher), nameof(AfterGetLocalKeywords)));
         }, msg => Log.Error(msg));
 
-        guard.TryExecute("Engine.Card.UpgradeInternal", () =>
+        guard.TryInstall(harmony, "Engine.Card.UpgradeInternal", scoped =>
         {
             MethodInfo method = AccessTools.Method(typeof(CardModel), nameof(CardModel.UpgradeInternal), new[] { typeof(bool) })
                 ?? throw new MissingMethodException(nameof(CardModel), nameof(CardModel.UpgradeInternal));
-            harmony.Patch(method, prefix: new HarmonyMethod(typeof(DataCardPatcher), nameof(BeforeUpgradeInternal)));
+            scoped.Patch(method, prefix: new HarmonyMethod(typeof(DataCardPatcher), nameof(BeforeUpgradeInternal)));
         }, msg => Log.Error(msg));
 
         EnsureSubclassPatches(harmony, registry, guard);
@@ -100,7 +100,7 @@ public sealed class DataCardPatcher
                 continue;
             }
 
-            guard.TryExecute(timeline.EntityId, () =>
+            guard.TryInstall(harmony, timeline.EntityId, "*", nameof(DataCardPatcher), scoped =>
             {
                 Type? cardType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Cards.{timeline.ClassName}");
                 if (cardType == null)
@@ -115,15 +115,15 @@ public sealed class DataCardPatcher
 
                     if (ov.StarCost.HasValue)
                     {
-                        PatchSubclassGetterIfOverridden(harmony, cardType, "CanonicalStarCost", nameof(AfterGetCanonicalStarCost));
+                        PatchSubclassGetterIfOverridden(scoped, cardType, "CanonicalStarCost", nameof(AfterGetCanonicalStarCost));
                     }
                     if (ov.EnergyCost.HasValue)
                     {
-                        PatchSubclassGetterIfOverridden(harmony, cardType, "CanonicalEnergyCost", nameof(AfterGetCanonicalEnergyCost));
+                        PatchSubclassGetterIfOverridden(scoped, cardType, "CanonicalEnergyCost", nameof(AfterGetCanonicalEnergyCost));
                     }
                     if (!string.IsNullOrEmpty(ov.Rarity))
                     {
-                        PatchSubclassGetterIfOverridden(harmony, cardType, "Rarity", nameof(AfterGetRarity));
+                        PatchSubclassGetterIfOverridden(scoped, cardType, "Rarity", nameof(AfterGetRarity));
                     }
                 }
             }, msg => Log.Error(msg));

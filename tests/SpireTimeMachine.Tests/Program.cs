@@ -32,36 +32,72 @@ using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.Tests;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _passed;
     private static int _failed;
 
     private static int Main(string[] args)
     {
-        string repoRoot = args.Length > 0 ? args[0] : FindRepoRoot();
+        string repoRoot = Path.GetFullPath(args.Length > 0 ? args[0] : FindRepoRoot());
         string patchesDir = Path.Combine(repoRoot, "src", "SpireTimeMachine", "SpireTimeMachine", "data", "patches");
 
-        RunTest("VersionComparer_OrdersSemverCorrectly", TestVersionComparer);
-        RunTest("RollbackRegistry_MultiVersionTimeline_Axebot", () => TestMultiVersionTimeline(patchesDir));
-        RunTest("RollbackRegistry_SmartPresets_DirectionsAndPinVersion", () => TestSmartPresets(patchesDir));
-        RunTest("RollbackRegistry_Rule2_MultiPatchBuffNerfEdgeCases", TestRule2MultiPatchEdgeCases);
-        RunTest("ProfileShareCode_RoundTripAndTamperRejection", TestShareCode);
-        RunTest("ProfileManager_PersistenceCorruptFallbackAndRunLock", () => TestProfileManager(patchesDir));
-        RunTest("CompatibilityGuard_IsolatesFaults", TestCompatibilityGuard);
-        RunTest("PreviewOverrideScope_IsolatesVanillaAndSnapshotBindings", () => TestPreviewOverrideScope(patchesDir));
-        RunTest("LiveHarmony_RendCalculatedDamageAndMonsterAscensionPreview", () => TestLiveHarmonyFixes(patchesDir));
-        RunTest("M3_LocOverlayPatcher_GlobalAndPreviewIsolation", () => TestLocOverlayPatcher(patchesDir));
-        RunTest("M3_BuiltInHandlers_CompatibilityAndLiveBehavior", () => TestM3BuiltInHandlers(patchesDir));
-        RunTest("PatchData_FullReflectionValidationAgainstRealSts2Dll", () => TestPatchDataAgainstSts2Dll(patchesDir));
-        RunTest("P2_CustomPresetsAndCoopShareCodeDiff", () => TestCustomPresetsAndCoopDiff(patchesDir));
-        RunTest("P2_LocalizationParityAndTerminologyLint", () => TestLocalizationParityAndTerminology(repoRoot, patchesDir));
-        RunTest("P3_VersionRangeMatcherAndFutureGameResilience", TestVersionRangeMatcherAndResilience);
-        RunTest("P3_ClassicRemovedCardsAndPortraitTitleIsolation", () => TestP3ClassicRemovedCardsAndPortraitTitleIsolation(repoRoot, patchesDir));
-        RunTest("V01071_HandlersAndMultiVersionTimelines", () => TestV01071HandlersAndMultiVersionTimelines(patchesDir));
-        RunTest("V01032_HandlersAndMultiVersionTimelines", () => TestV01032HandlersAndMultiVersionTimelines(patchesDir));
-        RunTest("Stage3_DoormakerBossAndLegacyEncounters", () => TestStage3DoormakerAndEncounters(repoRoot, patchesDir));
-        RunTest("ContentAvailability_AddedContentToggles", () => TestContentAvailabilityAddedToggles(patchesDir));
+        var cases = new (string Name, Action Run)[]
+        {
+            ("VersionComparer_OrdersSemverCorrectly", TestVersionComparer),
+            ("RollbackRegistry_MultiVersionTimeline_Axebot", () => TestMultiVersionTimeline(patchesDir)),
+            ("RollbackRegistry_SmartPresets_DirectionsAndPinVersion", () => TestSmartPresets(patchesDir)),
+            ("RollbackRegistry_Rule2_MultiPatchBuffNerfEdgeCases", TestRule2MultiPatchEdgeCases),
+            ("ProfileShareCode_RoundTripAndTamperRejection", TestShareCode),
+            ("ProfileManager_PersistenceCorruptFallbackAndRunLock", () => TestProfileManager(patchesDir)),
+            ("CompatibilityGuard_IsolatesFaults", TestCompatibilityGuard),
+            ("MultiplayerHandshake_EffectiveFingerprintAndManifestDigest", () => TestMultiplayerHandshake(patchesDir)),
+            ("CompatibilityGuard_ScopedKeysAndAtomicRollback", () =>
+            {
+                TestScopedInstallation();
+                TestDoormakerHistoryAndInstall(patchesDir);
+            }),
+            ("CoopCompare_UnknownEntitiesAndShareCodeBudgets", () => TestProfileRemediation(patchesDir)),
+            ("Persistence_AtomicBackupAndRunBindings", () => TestPersistenceAtomicBackupAndRunBindings(patchesDir)),
+            ("Packaging_MandatoryVerifyAndFailFast", () => TestPackagingMandatoryVerifyAndFailFast(repoRoot)),
+            ("PreviewOverrideScope_IsolatesVanillaAndSnapshotBindings", () => TestPreviewOverrideScope(patchesDir)),
+            ("LiveHarmony_RendCalculatedDamageAndMonsterAscensionPreview", () => TestLiveHarmonyFixes(patchesDir)),
+            ("M3_LocOverlayPatcher_GlobalAndPreviewIsolation", () => TestLocOverlayPatcher(patchesDir)),
+            ("M3_BuiltInHandlers_CompatibilityAndLiveBehavior", () => TestM3BuiltInHandlers(patchesDir)),
+            ("PatchData_FullReflectionValidationAgainstRealSts2Dll", () => TestPatchDataAgainstSts2Dll(patchesDir)),
+            ("P2_CustomPresetsAndCoopShareCodeDiff", () => TestCustomPresetsAndCoopDiff(patchesDir)),
+            ("P2_LocalizationParityAndTerminologyLint", () => TestLocalizationParityAndTerminology(repoRoot, patchesDir)),
+            ("P3_VersionRangeMatcherAndFutureGameResilience", TestVersionRangeMatcherAndResilience),
+            ("P3_ClassicRemovedCardsAndPortraitTitleIsolation", () => TestP3ClassicRemovedCardsAndPortraitTitleIsolation(repoRoot, patchesDir)),
+            ("V01071_HandlersAndMultiVersionTimelines", () => TestV01071HandlersAndMultiVersionTimelines(patchesDir)),
+            ("V01032_HandlersAndMultiVersionTimelines", () => TestV01032HandlersAndMultiVersionTimelines(patchesDir)),
+            ("HandlerBugs_GrappleBowlerTuneShotCrabsNightmare", () =>
+            {
+                TestGrappleTuneShotContracts();
+                TestHandlerSafety(patchesDir);
+                TestDoormakerHistoryAndInstall(patchesDir);
+                TestStage3DoormakerAndEncounters(repoRoot, patchesDir);
+            }),
+            ("AddedHistoricalEntries_FullTruthVerification", () =>
+            {
+                TestArchivedHistoricalTruth(repoRoot, patchesDir);
+                TestHistoricalCardRules(patchesDir);
+                TestHistoricalRelicRules(patchesDir);
+                TestHistoricalPowerRules(patchesDir);
+                TestMechanicsAndVisibility(patchesDir);
+            }),
+            ("UiFilters_SameSnapshotForPatchAndDirection", () => TestCombinedFilter(patchesDir)),
+            ("UiResources_SingleDeliveryAndStaleRequests", TestUiResourceDelivery),
+            ("Doormaker_HistoryAndTransactionalInstall", () => TestDoormakerHistoryAndInstall(patchesDir)),
+            ("Stage3_DoormakerBossAndLegacyEncounters", () => TestStage3DoormakerAndEncounters(repoRoot, patchesDir)),
+            ("ContentAvailability_AddedContentToggles", () => TestContentAvailabilityAddedToggles(patchesDir)),
+        };
+        string? filter = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
+        var selected = cases.Where(c => filter == null || string.Equals(c.Name, filter, StringComparison.Ordinal)).ToArray();
+        if (selected.Length == 0) throw new ArgumentException($"Unknown test: {filter}");
+        foreach (var test in selected) RunTest(test.Name, test.Run);
+        if (args.Contains("--roundtrip"))
+            foreach (var test in selected.Reverse()) RunTest(test.Name, test.Run);
 
         Console.WriteLine();
         Console.WriteLine($"TEST SUMMARY: {_passed} passed, {_failed} failed.");
@@ -158,7 +194,7 @@ internal static class Program
         Dictionary<string, string> allNerfs = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf);
         Assert(allNerfs.ContainsKey("CARD.LULLABY"), "PlayerNerf preset must include CARD.LULLABY");
         Assert(allNerfs.ContainsKey("CARD.MOTIF"), "PlayerNerf preset must include CARD.MOTIF (Uncommon -> Rare)");
-        Assert(allNerfs.ContainsKey("CARD.MELODIC_SHOT"), "PlayerNerf preset must include CARD.MELODIC_SHOT");
+        Assert(!allNerfs.ContainsKey("CARD.MELODIC_SHOT"), "Pure nerfs exclude Melodic Shot's improved upgrade.");
         Assert(allNerfs.ContainsKey("RELIC.SIGNET_RING"), "PlayerNerf preset must include RELIC.SIGNET_RING");
         Assert(allNerfs.ContainsKey("RELIC.BRILLIANT_SCARF"), "PlayerNerf preset must include RELIC.BRILLIANT_SCARF");
         Assert(allNerfs.ContainsKey("CARD.BRIGHTEST_FLAME"), "PlayerNerf preset must include CARD.BRIGHTEST_FLAME");
@@ -170,6 +206,7 @@ internal static class Program
         Assert(!allNerfs.ContainsKey("CARD.REND"), "Pure PlayerNerf preset must NOT include MixedLeansBuff CARD.REND");
 
         Dictionary<string, string> nerfsAndMixed = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
+        Assert(nerfsAndMixed.ContainsKey("CARD.MELODIC_SHOT"), "Mixed nerfs must include Melodic Shot.");
         Assert(nerfsAndMixed.ContainsKey("CARD.ARCHERY"), "PlayerNerf | MixedLeansNerf preset must include CARD.ARCHERY");
         Assert(!nerfsAndMixed.ContainsKey("CARD.HEAVY_SHOT"), "PlayerNerf | MixedLeansNerf must NOT include MixedLeansBuff CARD.HEAVY_SHOT");
 
@@ -421,7 +458,7 @@ internal static class Program
         }
         finally
         {
-            harmony.UnpatchAll(harmony.Id);
+            CompatibilityGuard.UninstallOwnerTree(harmony);
         }
     }
 
@@ -449,6 +486,8 @@ internal static class Program
                     "MONSTER" => "MegaCrit.Sts2.Core.Models.Monsters",
                     "RELIC" => "MegaCrit.Sts2.Core.Models.Relics",
                     "EVENT" => "MegaCrit.Sts2.Core.Models.Events",
+                    "POWER" => "MegaCrit.Sts2.Core.Models.Powers",
+                    "POTION" => "MegaCrit.Sts2.Core.Models.Potions",
                     _ => throw new Exception($"Unsupported category in {entry.EntityId}")
                 };
 
@@ -567,7 +606,7 @@ internal static class Program
         }
 
         Console.WriteLine($"       Verified {checkedEntries} patch entries directly against real sts2.dll (v0.114.0)!");
-        Assert(checkedEntries >= 376, $"Expected at least 376 verified entries, got {checkedEntries}");
+        Assert(checkedEntries >= 396, $"Expected at least 396 verified entries, got {checkedEntries}");
     }
 
     private static void TestLocOverlayPatcher(string patchesDir)
@@ -632,7 +671,7 @@ internal static class Program
         }
         finally
         {
-            harmony.UnpatchAll(harmony.Id);
+            CompatibilityGuard.UninstallOwnerTree(harmony);
         }
     }
 
@@ -643,144 +682,7 @@ internal static class Program
         var guard = new CompatibilityGuard();
         var harmony = new Harmony("yu.SpireTimeMachine.Tests.M3Handlers");
 
-        IBalanceRollbackHandler[] handlers =
-        {
-            new MythicFormV01130Handler(),
-            new WahSymphonyV01130Handler(),
-            new KiVerseV01130Handler(),
-            new TheHierophantV01130Handler(),
-            new TheSunV01130Handler(),
-            new ArrowStabV01130Handler(),
-            new TrickShotV01130Handler(),
-            new FlorescenceV01130Handler(),
-            new GrowthV01130Handler(),
-            new RecallV01130Handler(),
-            new TuneV01130Handler(),
-            new WahKiV01130Handler(),
-            new ForgottenRitualV01111Handler(),
-            new ExpertiseV01111Handler(),
-            new ExpectAFightV01111Handler(),
-            new MementoMoriV01111Handler(),
-            new DowsingV01111Handler(),
-            new ByrdpipV01111Handler(),
-            new InfestedPrismV01111Handler(),
-            new DoorsOfLightAndDarkV01111Handler(),
-            new ZenWeaverV01111Handler(),
-            new MeatCleaverV01071Handler(),
-            new HistoryCourseV01071Handler(),
-            new TrackingV01071Handler(),
-            new RocketPunchV01071Handler(),
-            new MechaKnightV01071Handler(),
-            new HyperbeamV01071Handler(),
-            new RegaliteV01071Handler(),
-            new BladeOfInkV01071Handler(),
-            new SacrificeV01071Handler(),
-            new TankV01071Handler(),
-            new GuidingStarV01071Handler(),
-            new EidolonV01071Handler(),
-            new ExpectAFightV01071Handler(),
-            new ExpertiseV01071Handler(),
-            new FuelV01071Handler(),
-            new HazeV01071Handler(),
-            new OutbreakV01071Handler(),
-            new WellLaidPlansV01071Handler(),
-            new SidestepScareV01071Handler(),
-            new BeautifulBraceletV01071Handler(),
-            new DiamondDiademV01071Handler(),
-            new DistinguishedCapeV01071Handler(),
-            new SereTalonV01071Handler(),
-            new ToastyMittensV01071Handler(),
-            // v0.107.1 -> v0.103.2 (Cards)
-            new BladeOfInkV01032Handler(),
-            new HyperbeamV01032Handler(),
-            new HowlFromBeyondV01032Handler(),
-            new PactsEndV01032Handler(),
-            new ConflagrationV01032Handler(),
-            new DrumOfBattleV01032Handler(),
-            new SidestepFollowThroughV01032Handler(),
-            new ParryV01032Handler(),
-            new SwordSageV01032Handler(),
-            new ShatterV01032Handler(),
-            new TeslaCoilV01032Handler(),
-            new EntrenchV01032Handler(),
-            new NeowsFuryV01032Handler(),
-            new NightmareV01032Handler(),
-            new GoldAxeV01032Handler(),
-            new StratagemV01032Handler(),
-            new TagTeamV01032Handler(),
-            // v0.107.1 -> v0.103.2 (Monsters)
-            new AxebotV01032Handler(),
-            new InfestedPrismV01032Handler(),
-            new SkulkingColonyV01032Handler(),
-            new HauntedShipV01032Handler(),
-            new PunchConstructV01032Handler(),
-            new FossilStalkerV01032Handler(),
-            // v0.107.1 -> v0.103.2 (Relics, Ancients & Events)
-            new PumpkinCandleV01032Handler(),
-            new BoomingConchV01032Handler(),
-            new NutritiousSoupV01032Handler(),
-            new ScrollBoxesV01032Handler(),
-            new InfusedCoreV01032Handler(),
-            new TheBootV01032Handler(),
-            new SlipperyBridgeV01032Handler(),
-            new WarHistorianRepyV01032Handler(),
-            // v0.103.2 -> v0.99.1 (Cards)
-            new ArsenalV0991Handler(),
-            new BeaconOfHopeV0991Handler(),
-            new BegoneV0991Handler(),
-            new BladeOfInkV0991Handler(),
-            new BorrowedTimeV0991Handler(),
-            new ChargeV0991Handler(),
-            new CinderV0991Handler(),
-            new DominateV0991Handler(),
-            new ExpectAFightV0991Handler(),
-            new SidestepFollowThroughV0991Handler(),
-            new GlowV0991Handler(),
-            new GraveWardenV0991Handler(),
-            new HiddenGemV0991Handler(),
-            new MementoMoriV0991Handler(),
-            new NeowsFuryV0991Handler(),
-            new NotYetGrappleV0991Handler(),
-            new ParryV0991Handler(),
-            new RocketPunchV0991Handler(),
-            new SeanceV0991Handler(),
-            new SpiteV0991Handler(),
-            new SpoilsOfBattleV0991Handler(),
-            new StokeV0991Handler(),
-            new SwordSageV0991Handler(),
-            // v0.103.2 -> v0.99.1 (Monsters)
-            new CrusherV0991Handler(),
-            new RocketV0991Handler(),
-            new DecimillipedeV0991Handler(),
-            new HauntedShipV0991Handler(),
-            new LivingFogV0991Handler(),
-            new SkulkingColonyV0991Handler(),
-            new TerrorEelV0991Handler(),
-            new TestSubjectV0991Handler(),
-            new TheForgottenV0991Handler(),
-            new AeonglassDoormakerV1032Handler(),
-            new AeonglassDoormakerV0991Handler(),
-            new SeapunkEncounterV0991Handler(),
-            new TunnelerEncounterV0991Handler(),
-            // v0.103.2 -> v0.99.1 (Relics, Ancients & Events)
-            new AmethystAubergineV0991Handler(),
-            new BowlerHatV0991Handler(),
-            new LuckyFyshV0991Handler(),
-            new OldCoinV0991Handler(),
-            new TheCourierV0991Handler(),
-            new PendulumV0991Handler(),
-            new RegaliteV0991Handler(),
-            new StoneCrackerV0991Handler(),
-            new TinyMailboxV0991Handler(),
-            new TriBoomerangV0991Handler(),
-            new VexingPuzzleboxV0991Handler(),
-            new DenseVegetationV0991Handler(),
-            new EndlessConveyorV0991Handler(),
-            new MorphicGroveV0991Handler(),
-            new SpiritGrafterV0991Handler(),
-            new WaterloggedScriptoriumV0991Handler(),
-            new WhisperingHollowV0991Handler()
-        };
+        IBalanceRollbackHandler[] handlers = PatchOrchestrator.CreateBuiltInHandlers().ToArray();
 
         try
         {
@@ -816,7 +718,7 @@ internal static class Program
             }
             finally
             {
-                relicCheckHarmony.UnpatchAll(relicCheckHarmony.Id);
+                CompatibilityGuard.UninstallOwnerTree(relicCheckHarmony);
             }
             foreach (IBalanceRollbackHandler h in handlers)
             {
@@ -1283,7 +1185,7 @@ internal static class Program
         }
         finally
         {
-            harmony.UnpatchAll(harmony.Id);
+            CompatibilityGuard.UninstallOwnerTree(harmony);
         }
     }
 
@@ -1654,7 +1556,7 @@ internal static class Program
         }
         finally
         {
-            harmony.UnpatchAll(harmony.Id);
+            CompatibilityGuard.UninstallOwnerTree(harmony);
         }
     }
 
@@ -2044,7 +1946,7 @@ internal static class Program
         }
         finally
         {
-            harmony.UnpatchAll(harmony.Id);
+            CompatibilityGuard.UninstallOwnerTree(harmony);
         }
     }
 
@@ -2267,7 +2169,9 @@ internal static class Program
             VersionSnapshot mailboxSnap = reg.GetTimeline("RELIC.TINY_MAILBOX")!.FindByTargetVersion("0.99.1")!;
             Assert(mailboxSnap.Entry.RollbackTo.Relic?.Rarity == "Common", "TinyMailbox v0.99.1 manifest must set Common rarity");
             VersionSnapshot bowlerSnap = reg.GetTimeline("RELIC.BOWLER_HAT")!.FindByTargetVersion("0.99.1")!;
-            Assert(bowlerSnap.Entry.RollbackTo.Relic?.CanonicalVars?["GoldIncrease"] == 1.2m, "BowlerHat v0.99.1 manifest must set GoldIncrease=1.2");
+            Assert(bowlerSnap.Entry.RollbackTo.HandlerId == "RELIC.BOWLER_HAT@0.99.1" &&
+                bowlerSnap.Entry.RollbackTo.Relic?.CanonicalVars?.ContainsKey("GoldIncrease") != true,
+                "BowlerHat v0.99.1 must deliver its bonus through the independent gold event");
             VersionSnapshot crackerSnap = reg.GetTimeline("RELIC.STONE_CRACKER")!.FindByTargetVersion("0.99.1")!;
             Assert(crackerSnap.Entry.RollbackTo.Relic?.CanonicalVars?["Cards"] == 3m, "StoneCracker v0.99.1 manifest must set Cards=3");
 
@@ -2286,8 +2190,8 @@ internal static class Program
             // 4. Monsters: Crusher/CrabRage, Decimillipede (all 3 segments!), HauntedShip 3-era, SkulkingColony 3-era, TestSubject, TheForgotten
             pm.SetEntityVersion("MONSTER.CRUSHER", "0.99.1");
             var crabRage = (CrabRagePower)Activator.CreateInstance(typeof(CrabRagePower))!;
-            Assert(crabRage.DynamicVars.Strength.BaseValue == 5m,
-                $"CrabRagePower under Crusher v0.99.1 expected Strength=5, got {crabRage.DynamicVars.Strength.BaseValue}");
+            Assert(crabRage.DynamicVars.Strength.BaseValue == 6m,
+                $"Ownerless CrabRagePower must retain canonical Strength=6, got {crabRage.DynamicVars.Strength.BaseValue}");
             pm.ResetAllToLatest();
 
             pm.SetEntityVersion("MONSTER.DECIMILLIPEDE_SEGMENT_FRONT", "0.99.1");
@@ -2404,7 +2308,7 @@ internal static class Program
         }
         finally
         {
-            harmony.UnpatchAll(harmony.Id);
+            CompatibilityGuard.UninstallOwnerTree(harmony);
         }
     }
 
@@ -2413,6 +2317,7 @@ internal static class Program
         RollbackRegistry reg = LoadRealRegistry(patchesDir);
         var pm = new ProfileManager(reg, () => null, _ => { }, () => false);
         var harmony = new Harmony("yu.SpireTimeMachine.Tests.Stage3");
+        MethodInfo aeonGenMonsters = AccessTools.Method(typeof(AeonglassBoss), "GenerateMonsters", Type.EmptyTypes);
 
         // 1. Verify all 9 official extracted Doormaker & Power PNG assets exist on disk
         string legacyRoot = Path.Combine(repoRoot, "src", "SpireTimeMachine", "SpireTimeMachine", "assets", "legacy");
@@ -2503,6 +2408,11 @@ internal static class Program
             var guard = new CompatibilityGuard();
             new DataMonsterPatcher().Install(harmony, reg, pm, guard);
             Assert(guard.IncompatibleCount == 0, $"Stage3 DataMonsterPatcher encountered {guard.IncompatibleCount} incompatible hook(s)");
+            AssertSharedDoormakerPrefixes(aeonGenMonsters, 0, "Stage3 independent test entry");
+            DoormakerRollbackCoordinator.EnsureInstalled(harmony);
+            AssertSharedDoormakerPrefixes(aeonGenMonsters, 1, "Stage3 first EnsureInstalled");
+            Assert(Harmony.GetPatchInfo(aeonGenMonsters)?.Prefixes.Count == 1,
+                "First installation must add exactly one original-method prefix");
 
             foreach (IBalanceRollbackHandler h in handlers)
             {
@@ -2514,11 +2424,11 @@ internal static class Program
                 });
             }
 
-            // Ensure coordinator isn't skipped by static _installed flag across test invocations if Harmony was unpatched
-            AccessTools.Field(typeof(DoormakerRollbackCoordinator), "_installed")!.SetValue(null, false);
             DoormakerRollbackCoordinator.EnsureInstalled(harmony);
 
-            MethodInfo aeonGenMonsters = typeof(AeonglassBoss).GetMethod("GenerateMonsters", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            AssertSharedDoormakerPrefixes(aeonGenMonsters, 1, "Stage3 repeated and multiple-era installation");
+            Assert(Harmony.GetPatchInfo(aeonGenMonsters)?.Prefixes.Count == 1,
+                "Installing both Doormaker eras and repeating EnsureInstalled must leave one original-method prefix");
             var aeonBoss = (AeonglassBoss)ModelDb.Encounter<AeonglassBoss>().ToMutable();
 
             // 5. Standard runs (Dread = false): Vanilla vs v0.103.2 vs v0.99.1
@@ -2611,11 +2521,12 @@ internal static class Program
             Assert(((MoveState)dm991.MoveStateMachine!.States["WHAT_IS_IT_MOVE"]).FollowUpState?.Id == "BEAM_MOVE" &&
                    ((MoveState)dm991.MoveStateMachine.States["BEAM_MOVE"]).FollowUpState?.Id == "GET_BACK_IN_MOVE",
                 "StmLegacyDoormakerV0991 move cycle must be WHAT_IS_IT -> BEAM -> GET_BACK_IN");
-            // Verify BeforeRemovedFromRoom cleanly resets state machine for cycle #2 breakout
+            // CombatManager.RemoveCreature resets the state machine after the monster's callback.
             dm991.BeforeRemovedFromRoom();
-            Assert(dm991.MoveStateMachine == null, "StmLegacyDoormakerV0991.BeforeRemovedFromRoom must reset MoveStateMachine");
+            dm991.ResetStateMachine();
             dm991.SetUpForCombat();
-            Assert(dm991.MoveStateMachine != null, "StmLegacyDoormakerV0991 cycle #2 SetUpForCombat must succeed");
+            Assert(dm991.MoveStateMachine!.RollMove([], null!, new MegaCrit.Sts2.Core.Random.Rng(17)).Id == "WHAT_IS_IT_MOVE",
+                "Doormaker's second breakout must start with WHAT_IS_IT_MOVE");
 
             var scrutiny = (StmScrutinyPower)ModelDb.Power<StmScrutinyPower>().ToMutable();
             Assert(scrutiny.ShouldDraw(null!, fromHandDraw: true) && !scrutiny.ShouldDraw(null!, fromHandDraw: false),
@@ -2678,7 +2589,8 @@ internal static class Program
         finally
         {
             DoormakerRollbackCoordinator.SetDreadOverrideForTests(null);
-            harmony.UnpatchAll(harmony.Id);
+            CompatibilityGuard.UninstallOwnerTree(harmony);
+            AssertSharedDoormakerPrefixes(aeonGenMonsters, 0, "Stage3 teardown");
         }
     }
 
@@ -2798,7 +2710,7 @@ internal static class Program
         finally
         {
             pm.ResetAllToLatest();
-            harmony.UnpatchAll(harmony.Id);
+            CompatibilityGuard.UninstallOwnerTree(harmony);
         }
     }
 }

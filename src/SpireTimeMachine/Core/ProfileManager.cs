@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using SpireTimeMachine.Core.Models;
 
 namespace SpireTimeMachine.Core;
@@ -18,7 +20,11 @@ public sealed class ProfileDiffEntry
     public string EntityId { get; init; } = string.Empty;
     public string LocalVersion { get; init; } = RollbackRegistry.LatestVersionToken;
     public string RemoteVersion { get; init; } = RollbackRegistry.LatestVersionToken;
+    public bool IsUnknownLocally { get; init; }
+    public bool IsIncompatibleLocally { get; init; }
 }
+
+public sealed record ProfileImportResult(int AppliedCount, IReadOnlyList<string> SkippedUnknown, IReadOnlyList<string> Isolated);
 
 /// <summary>
 /// Manages active rollback selections, persistence, run-lock safety, and fast O(1) lookup snapshots
@@ -31,40 +37,54 @@ public sealed class ProfileManager
         WriteIndented = true
     };
 
-    private static readonly JsonSerializerOptions ReadOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly RollbackRegistry _registry;
     private readonly Func<string?> _readStorage;
     private readonly Action<string> _writeStorage;
     private readonly Func<bool> _isRunInProgress;
+    private readonly Func<string, string, bool> _isSnapshotHealthy;
 
     private UserProfile _profile = new();
-    private Dictionary<string, VersionSnapshot> _activeSnapshots = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, string>? _runOverride;
+    private sealed record EffectiveProfile(FrozenDictionary<string, VersionSnapshot> Snapshots,
+        FrozenDictionary<string, string> Versions, string Fingerprint);
+    private volatile EffectiveProfile _effective = new(FrozenDictionary<string, VersionSnapshot>.Empty,
+        FrozenDictionary<string, string>.Empty, "vanilla");
+    private string? _lastStorageError;
+    public string? LastStorageError => Volatile.Read(ref _lastStorageError);
+    public event Action? StorageErrorChanged;
+
+    public void ReportStorageError(string? message)
+    {
+        if (!string.Equals(Interlocked.Exchange(ref _lastStorageError, message), message, StringComparison.Ordinal))
+            StorageErrorChanged?.Invoke();
+    }
 
     public event Action? ProfileChanged;
     /// <summary>Fired with the single changed entityId on single-item updates, or null on bulk preset/reset changes.</summary>
     public event Action<string?>? ProfileChangedWithScope;
 
     public IReadOnlyDictionary<string, string> SelectedVersions => _profile.SelectedVersionByEntity;
-    public IReadOnlyDictionary<string, VersionSnapshot> ActiveSnapshots => _activeSnapshots;
+    private IReadOnlyDictionary<string, string> CurrentSelection => _runOverride ?? SelectedVersions;
+    public IReadOnlyDictionary<string, VersionSnapshot> ActiveSnapshots => _effective.Snapshots;
+    public IReadOnlyDictionary<string, string> EffectiveSelectedVersions => _effective.Versions;
+    public string EffectiveFingerprint => _effective.Fingerprint;
     public IReadOnlyDictionary<string, Dictionary<string, string>> SavedPresets => _profile.SavedPresets;
-    public int ActiveRollbackCount => _activeSnapshots.Count;
-    public string Fingerprint => ProfileShareCode.ComputeFingerprint(_profile.SelectedVersionByEntity);
-    public bool IsLockedByActiveRun => _isRunInProgress();
+    public int ActiveRollbackCount => _effective.Snapshots.Count;
+    public string Fingerprint => ProfileShareCode.ComputeFingerprint(CurrentSelection);
+    public bool IsLockedByActiveRun => _runOverride != null || _isRunInProgress();
 
     public ProfileManager(
         RollbackRegistry registry,
         Func<string?> readStorage,
         Action<string> writeStorage,
-        Func<bool>? isRunInProgress = null)
+        Func<bool>? isRunInProgress = null,
+        Func<string, string, bool>? isSnapshotHealthy = null)
     {
         _registry = registry;
         _readStorage = readStorage;
         _writeStorage = writeStorage;
         _isRunInProgress = isRunInProgress ?? (() => false);
+        _isSnapshotHealthy = isSnapshotHealthy ?? ((_, _) => true);
     }
 
     public void Load()
@@ -72,23 +92,7 @@ public sealed class ProfileManager
         try
         {
             string? json = _readStorage();
-            if (!string.IsNullOrWhiteSpace(json))
-            {
-                UserProfile? loaded = JsonSerializer.Deserialize<UserProfile>(json, ReadOptions);
-                if (loaded != null)
-                {
-                    _profile = new UserProfile
-                    {
-                        SchemaVersion = loaded.SchemaVersion <= 0 ? 1 : loaded.SchemaVersion,
-                        SelectedVersionByEntity = new Dictionary<string, string>(
-                            loaded.SelectedVersionByEntity ?? new Dictionary<string, string>(),
-                            StringComparer.OrdinalIgnoreCase),
-                        SavedPresets = new Dictionary<string, Dictionary<string, string>>(
-                            loaded.SavedPresets ?? new Dictionary<string, Dictionary<string, string>>(),
-                            StringComparer.OrdinalIgnoreCase)
-                    };
-                }
-            }
+            _profile = string.IsNullOrWhiteSpace(json) ? new UserProfile() : ReadProfile(json);
         }
         catch
         {
@@ -99,14 +103,55 @@ public sealed class ProfileManager
         RebuildActiveSnapshots();
     }
 
+    internal static UserProfile ReadProfile(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var profile = new UserProfile();
+        foreach (JsonProperty field in document.RootElement.EnumerateObject())
+        {
+            if (field.Name.Equals("schemaVersion", StringComparison.OrdinalIgnoreCase))
+            {
+                if (field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out int schema) && schema > 0)
+                    profile.SchemaVersion = schema;
+            }
+            else if (field.Name.Equals("selectedVersionByEntity", StringComparison.OrdinalIgnoreCase))
+            {
+                if (field.Value.ValueKind != JsonValueKind.Null)
+                    profile.SelectedVersionByEntity = ReadSelection(field.Value);
+            }
+            else if (field.Name.Equals("savedPresets", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind != JsonValueKind.Null)
+            {
+                foreach (JsonProperty preset in field.Value.EnumerateObject())
+                {
+                    string name = preset.Name.Trim();
+                    if (name.Length is > 0 and <= 40 && preset.Value.ValueKind == JsonValueKind.Object)
+                        profile.SavedPresets[name] = ReadSelection(preset.Value);
+                }
+            }
+        }
+        return profile;
+    }
+
+    private static Dictionary<string, string> ReadSelection(JsonElement element)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            if (ProfileShareCode.TryReadSelection(property, out string id, out string version) &&
+                !version.Equals(RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
+                result[id] = version;
+        }
+        return result;
+    }
+
     public VersionSnapshot? GetActiveSnapshot(string entityId)
     {
-        return _activeSnapshots.TryGetValue(entityId, out VersionSnapshot? snap) ? snap : null;
+        return _effective.Snapshots.GetValueOrDefault(entityId);
     }
 
     public string GetSelectedVersionOrLatest(string entityId)
     {
-        return _activeSnapshots.TryGetValue(entityId, out VersionSnapshot? snap)
+        return _effective.Snapshots.TryGetValue(entityId, out VersionSnapshot? snap)
             ? snap.TargetVersion
             : RollbackRegistry.LatestVersionToken;
     }
@@ -133,7 +178,7 @@ public sealed class ProfileManager
         {
             string normalizedVersion = VersionComparer.Normalize(targetVersion);
             EntityTimeline? timeline = _registry.GetTimeline(normalizedId);
-            if (timeline == null || timeline.FindByTargetVersion(normalizedVersion) == null)
+            if (timeline?.FindByTargetVersion(normalizedVersion) == null || !_isSnapshotHealthy(normalizedId, normalizedVersion))
             {
                 return ProfileMutationStatus.InvalidInput;
             }
@@ -151,10 +196,9 @@ public sealed class ProfileManager
             return ProfileMutationStatus.BlockedByActiveRun;
         }
 
-        if (!merge)
-        {
-            _profile.SelectedVersionByEntity.Clear();
-        }
+        var next = merge
+            ? new Dictionary<string, string>(_profile.SelectedVersionByEntity, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (KeyValuePair<string, string> kvp in selection)
         {
@@ -163,17 +207,18 @@ public sealed class ProfileManager
 
             if (string.Equals(normalizedVersion, RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
             {
-                _profile.SelectedVersionByEntity.Remove(normalizedId);
+                next.Remove(normalizedId);
                 continue;
             }
 
             EntityTimeline? timeline = _registry.GetTimeline(normalizedId);
             if (timeline != null && timeline.FindByTargetVersion(normalizedVersion) != null)
             {
-                _profile.SelectedVersionByEntity[normalizedId] = normalizedVersion;
+                next[normalizedId] = normalizedVersion;
             }
         }
 
+        _profile.SelectedVersionByEntity = next;
         CommitChange();
         return ProfileMutationStatus.Applied;
     }
@@ -192,11 +237,15 @@ public sealed class ProfileManager
 
     public string ExportShareCode()
     {
-        return ProfileShareCode.Encode(_profile.SelectedVersionByEntity);
+        return ProfileShareCode.Encode(CurrentSelection);
     }
 
     public ProfileMutationStatus ImportShareCode(string shareCode, out string? error)
+        => ImportShareCode(shareCode, out _, out error);
+
+    public ProfileMutationStatus ImportShareCode(string shareCode, out ProfileImportResult result, out string? error)
     {
+        result = new ProfileImportResult(0, Array.Empty<string>(), Array.Empty<string>());
         error = null;
         if (IsLockedByActiveRun)
         {
@@ -209,7 +258,18 @@ public sealed class ProfileManager
             return ProfileMutationStatus.InvalidInput;
         }
 
-        return ApplySelection(decoded, merge: false);
+        var unknown = new List<string>();
+        var isolated = new List<string>();
+        foreach (var (id, version) in decoded.OrderBy(x => x.Key, StringComparer.Ordinal))
+        {
+            if (version.Equals(RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase)) continue;
+            if (_registry.GetTimeline(id)?.FindByTargetVersion(version) == null) unknown.Add($"{id}@{version}");
+            else if (!_isSnapshotHealthy(id, version)) isolated.Add($"{id}@{version}");
+        }
+        ProfileMutationStatus status = ApplySelection(decoded);
+        if (status == ProfileMutationStatus.Applied)
+            result = new ProfileImportResult(ActiveRollbackCount, unknown, isolated);
+        return status;
     }
 
     public ProfileMutationStatus SaveCurrentAsPreset(string presetName, out string? error)
@@ -228,7 +288,7 @@ public sealed class ProfileManager
         }
 
         var snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<string, string> kvp in _profile.SelectedVersionByEntity)
+        foreach (KeyValuePair<string, string> kvp in CurrentSelection)
         {
             string normalizedId = kvp.Key.Trim().ToUpperInvariant();
             string normalizedVer = VersionComparer.Normalize(kvp.Value);
@@ -292,45 +352,27 @@ public sealed class ProfileManager
             return false;
         }
 
-        // Normalize decoded selection against known timelines so unknown/stale IDs don't cause phantom diffs.
-        var normalizedRemote = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<string, string> kvp in decoded)
-        {
-            string normalizedId = kvp.Key.Trim().ToUpperInvariant();
-            string normalizedVer = VersionComparer.Normalize(kvp.Value);
-            if (string.Equals(normalizedVer, RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-            EntityTimeline? tl = _registry.GetTimeline(normalizedId);
-            if (tl != null && tl.FindByTargetVersion(normalizedVer) != null)
-            {
-                normalizedRemote[normalizedId] = normalizedVer;
-            }
-        }
-
-        remoteFingerprint = ProfileShareCode.ComputeFingerprint(normalizedRemote);
-
-        var allKeys = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string k in _activeSnapshots.Keys) allKeys.Add(k);
-        foreach (string k in normalizedRemote.Keys) allKeys.Add(k);
+        remoteFingerprint = ProfileShareCode.ComputeFingerprint(decoded);
+        var allKeys = new SortedSet<string>(CurrentSelection.Keys, StringComparer.OrdinalIgnoreCase);
+        allKeys.UnionWith(decoded.Keys);
 
         foreach (string entityId in allKeys)
         {
-            string localVer = _activeSnapshots.TryGetValue(entityId, out VersionSnapshot? localSnap)
-                ? localSnap.TargetVersion
-                : RollbackRegistry.LatestVersionToken;
-            string remoteVer = normalizedRemote.TryGetValue(entityId, out string? rVer)
-                ? rVer
-                : RollbackRegistry.LatestVersionToken;
+            string localVer = CurrentSelection.GetValueOrDefault(entityId, RollbackRegistry.LatestVersionToken);
+            string remoteVer = decoded.GetValueOrDefault(entityId, RollbackRegistry.LatestVersionToken);
+            bool remoteRequestsRollback = !remoteVer.Equals(RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase);
+            bool unknown = remoteRequestsRollback && _registry.GetTimeline(entityId)?.FindByTargetVersion(remoteVer) == null;
+            bool isolated = remoteRequestsRollback && !unknown && !_isSnapshotHealthy(entityId, remoteVer);
 
-            if (!string.Equals(localVer, remoteVer, StringComparison.OrdinalIgnoreCase))
+            if (unknown || isolated || !string.Equals(localVer, remoteVer, StringComparison.OrdinalIgnoreCase))
             {
                 diffs.Add(new ProfileDiffEntry
                 {
                     EntityId = entityId,
                     LocalVersion = localVer,
-                    RemoteVersion = remoteVer
+                    RemoteVersion = remoteVer,
+                    IsUnknownLocally = unknown,
+                    IsIncompatibleLocally = isolated
                 });
             }
         }
@@ -347,22 +389,60 @@ public sealed class ProfileManager
     }
 
     public void RebuildActiveSnapshots()
+        => _effective = BuildEffectiveProfile(CurrentSelection);
+
+    public string GetEffectiveFingerprint(IReadOnlyDictionary<string, string> selection)
+        => BuildEffectiveProfile(selection).Fingerprint;
+
+    private EffectiveProfile BuildEffectiveProfile(IReadOnlyDictionary<string, string> selection)
     {
         var rebuilt = new Dictionary<string, VersionSnapshot>(StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<string, string> kvp in _profile.SelectedVersionByEntity)
+        foreach (KeyValuePair<string, string> kvp in selection)
         {
-            VersionSnapshot? snap = _registry.ResolveSnapshot(kvp.Key, _profile.SelectedVersionByEntity);
-            if (snap != null)
+            VersionSnapshot? snap = _registry.ResolveSnapshot(kvp.Key, selection);
+            if (snap != null && _isSnapshotHealthy(snap.EntityId, snap.TargetVersion))
             {
                 rebuilt[snap.EntityId] = snap;
             }
         }
-        _activeSnapshots = rebuilt;
+        var versions = rebuilt.ToFrozenDictionary(x => x.Key, x => x.Value.TargetVersion, StringComparer.OrdinalIgnoreCase);
+        return new EffectiveProfile(rebuilt.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase), versions,
+            versions.Count == 0 ? "vanilla" : ProfileShareCode.ComputeFingerprint(versions));
+    }
+
+    public void EnterRunOverride(IReadOnlyDictionary<string, string> selection)
+        => SwapRunOverride(selection);
+
+    public void ExitRunOverride() => SwapRunOverride(null);
+
+    internal IReadOnlyDictionary<string, string>? SwapRunOverride(IReadOnlyDictionary<string, string>? selection)
+    {
+        var previous = _runOverride;
+        var next = selection?.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        if (ReferenceEquals(previous, next)) return previous;
+
+        var before = _effective;
+        var after = BuildEffectiveProfile(next ?? SelectedVersions);
+        _runOverride = next;
+        _effective = after;
+        try
+        {
+            ProfileChanged?.Invoke();
+            ProfileChangedWithScope?.Invoke(null);
+        }
+        catch
+        {
+            _runOverride = previous;
+            _effective = before;
+            throw;
+        }
+        return previous;
     }
 
     private void Save()
     {
         string json = JsonSerializer.Serialize(_profile, WriteOptions);
-        _writeStorage(json);
+        try { _writeStorage(json); }
+        catch (Exception ex) { ReportStorageError(ex.Message); }
     }
 }

@@ -25,11 +25,11 @@ public sealed class DataRelicPatcher
     {
         _profiles = profiles;
 
-        guard.TryExecute("Engine.Relic.DynamicVars", () =>
+        guard.TryInstall(harmony, "Engine.Relic.DynamicVars", scoped =>
         {
             MethodInfo getter = AccessTools.PropertyGetter(typeof(RelicModel), "DynamicVars")
                 ?? throw new MissingMethodException(nameof(RelicModel), "get_DynamicVars");
-            harmony.Patch(
+            scoped.Patch(
                 getter,
                 prefix: new HarmonyMethod(typeof(DataRelicPatcher), nameof(BeforeGetDynamicVars)),
                 postfix: new HarmonyMethod(typeof(DataRelicPatcher), nameof(AfterGetDynamicVars)));
@@ -49,7 +49,7 @@ public sealed class DataRelicPatcher
                 continue;
             }
 
-            guard.TryExecute(timeline.EntityId, () =>
+            guard.TryInstall(harmony, timeline.EntityId, "*", nameof(DataRelicPatcher), scoped =>
             {
                 Type? relicType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Relics.{timeline.ClassName}");
                 if (relicType == null)
@@ -65,7 +65,7 @@ public sealed class DataRelicPatcher
                     MethodInfo? rarityGetter = relicType.GetProperty("Rarity", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)?.GetGetMethod();
                     if (rarityGetter != null && _patchedRarityGetters.Add(rarityGetter))
                     {
-                        harmony.Patch(rarityGetter, postfix: new HarmonyMethod(typeof(DataRelicPatcher), nameof(AfterGetRarity)));
+                        scoped.Patch(rarityGetter, postfix: new HarmonyMethod(typeof(DataRelicPatcher), nameof(AfterGetRarity)));
                     }
                 }
             }, msg => Log.Error(msg));

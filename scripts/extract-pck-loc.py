@@ -9,6 +9,7 @@ import sys
 
 
 def extract_pck_text_assets(pck_path: str, out_dir: str) -> int:
+    root = os.path.realpath(out_dir)
     count = 0
     with open(pck_path, "rb") as f:
         magic = f.read(4)
@@ -18,7 +19,9 @@ def extract_pck_text_assets(pck_path: str, out_dir: str) -> int:
         pack_version, ver_major, ver_minor, ver_patch, flags = struct.unpack("<IIIII", f.read(20))
         files_base = struct.unpack("<Q", f.read(8))[0]
 
-        if pack_version >= 3:
+        if pack_version not in (2, 3):
+            raise ValueError(f"Unsupported PCK version {pack_version}")
+        if pack_version == 3:
             dir_offset = struct.unpack("<Q", f.read(8))[0]
             f.seek(dir_offset)
         else:
@@ -48,7 +51,14 @@ def extract_pck_text_assets(pck_path: str, out_dir: str) -> int:
             if not (is_loc or is_patch_note):
                 continue
 
-            dest = os.path.join(out_dir, norm.replace("/", os.sep))
+            parts = norm.split("/")
+            if any(part in ("", ".", "..") or "\\" in part or ":" in part for part in parts):
+                raise ValueError(f"Invalid resource path: {norm!r}")
+            dest = os.path.realpath(os.path.join(root, *parts))
+            if dest == root or os.path.commonpath([dest, root]) != root:
+                raise ValueError(f"Resource outside output directory: {norm!r}")
+            if files_base + offset + size > os.fstat(f.fileno()).st_size:
+                raise ValueError(f"Truncated PCK resource: {norm!r}")
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             f.seek(files_base + offset)
             data = f.read(size)
@@ -67,6 +77,8 @@ def main() -> int:
     pck_path = sys.argv[1]
     out_dir = sys.argv[2]
     extracted = extract_pck_text_assets(pck_path, out_dir)
+    if not extracted:
+        raise ValueError("No localization or patch notes found in the PCK")
     print(f"Extracted {extracted} localization/patch_note files from {pck_path} -> {out_dir}")
     return 0
 

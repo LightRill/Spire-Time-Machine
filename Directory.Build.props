@@ -1,5 +1,11 @@
 <Project>
+  <Import Project="$(MSBuildThisFileDirectory)Directory.Build.user.props" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.user.props')" />
   <PropertyGroup>
+    <Version>0.14.0</Version>
+    <Deterministic>true</Deterministic>
+    <!-- Release validation precedes the local release commit. Do not advertise the previous HEAD as the bundle revision. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <!-- Default Steam installation path; override locally via Directory.Build.user.props or -p:Sts2GameDir=... -->
     <Sts2GameDir Condition="'$(Sts2GameDir)' == ''">D:\Steam\steamapps\common\Slay the Spire 2</Sts2GameDir>
     <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">$(Sts2GameDir)\data_sts2_windows_x86_64</Sts2DataDir>
@@ -7,5 +13,4 @@
     <PortableGodotExe Condition="'$(PortableGodotExe)' == ''">$(MSBuildThisFileDirectory).tools\godot\Godot_v4.5.1-stable_mono_win64_console.exe</PortableGodotExe>
   </PropertyGroup>
 
-  <Import Project="$(MSBuildThisFileDirectory)Directory.Build.user.props" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.user.props')" />
 </Project>

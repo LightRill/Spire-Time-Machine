@@ -1590,6 +1590,109 @@
       "rollbackTo": {
         "disableEntity": true
       }
+    },
+    {
+      "entityId": "RELIC.REGALITE",
+      "className": "Regalite",
+      "entityKind": "Relic",
+      "group": "Regent",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "生成牌的格挡由按卡牌持有者触发改为按创建者触发。",
+        "eng": "Block now follows the creator of a generated card. Previously it followed the owner of a card entering combat."
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.REGALITE@0.103.2",
+        "relic": {
+          "canonicalVars": {
+            "Block": 2
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "relics/REGALITE.description": "每当你生成一张牌时，获得[blue]{Block}[/blue]点[gold]格挡[/gold]。"
+          },
+          "eng": {
+            "relics/REGALITE.description": "Whenever you create a card, gain [blue]{Block}[/blue] [gold]Block[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.SEAL_OF_GOLD",
+      "className": "SealOfGold",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "黄金印从特兹卡塔拉的第二组选项移至第三组，不能再与南瓜蜡烛同时出现。",
+        "eng": "Seal of Gold moved from Tezcatara’s second option pool to the third, preventing it from appearing alongside Pumpkin Candle."
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.SEAL_OF_GOLD@0.103.2",
+        "relic": {
+          "canonicalVars": {
+            "Gold": 5
+          }
+        }
+      }
+    },
+    {
+      "entityId": "POWER.ARTIFACT_POWER",
+      "className": "ArtifactPower",
+      "entityKind": "Power",
+      "group": "Power",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "多人局中，敌方人工制品从「基础层数 × (2 × 人数 − 1)」改为「基础层数 + 人数 − 1」。",
+        "eng": "Enemy Artifact changed from base stacks × (2 × players − 1) to base stacks + players − 1 in multiplayer."
+      },
+      "rollbackTo": {
+        "handlerId": "POWER.ARTIFACT_POWER@0.103.2"
+      }
+    },
+    {
+      "entityId": "POWER.SLIPPERY_POWER",
+      "className": "SlipperyPower",
+      "entityKind": "Power",
+      "group": "Power",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "多人局中，敌方滑溜从「基础层数 × (2 × 人数 − 1)」改为「基础层数 × 人数」。",
+        "eng": "Enemy Slippery changed from base stacks × (2 × players − 1) to base stacks × players in multiplayer."
+      },
+      "rollbackTo": {
+        "handlerId": "POWER.SLIPPERY_POWER@0.103.2"
+      }
+    },
+    {
+      "entityId": "POWER.SKITTISH_POWER",
+      "className": "SkittishPower",
+      "entityKind": "Power",
+      "group": "Power",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "多人局中，敌方胆小从「基础层数 × 人数 × 章次与遭遇系数」改为「基础层数 × (1 + 0.5 × (人数 − 1))」。",
+        "eng": "Enemy Skittish changed from base stacks × players × the act/encounter factor to base stacks × (1 + 0.5 × (players − 1))."
+      },
+      "rollbackTo": {
+        "handlerId": "POWER.SKITTISH_POWER@0.103.2"
+      }
     }
   ]
 }

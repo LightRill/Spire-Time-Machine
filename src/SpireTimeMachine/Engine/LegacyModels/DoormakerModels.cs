@@ -53,8 +53,6 @@ public static class LegacyDoormakerAssets
         {
             return;
         }
-        _locRegistered = true;
-
         // Monsters: StmLegacyDoor (v0.99.1 Door)
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOOR.name", "门扉", "Door");
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOOR.moves.DRAMATIC_OPEN.title", "戏剧性打开", "Dramatic Open");
@@ -122,6 +120,7 @@ public static class LegacyDoormakerAssets
         LocOverlayPatcher.RegisterCustomEntry("afflictions", "STM_WEIGHTED_AFFLICTION.extraCardText",
             "失去{Amount:energyIcons()}。",
             "Lose {Amount:energyIcons()}.");
+        _locRegistered = true;
     }
 
     /// <summary>
@@ -909,13 +908,6 @@ public sealed class StmLegacyDoormakerV0991 : MonsterModel
             AssertMutable();
             _timesGotBackIn = value;
         }
-    }
-
-    public override void BeforeRemovedFromRoom()
-    {
-        base.BeforeRemovedFromRoom();
-        // Reset state machine so subsequent breakouts cleanly call SetUpForCombat() and restart at WHAT_IS_IT_MOVE.
-        ResetStateMachine();
     }
 
     protected override MonsterMoveStateMachine GenerateMoveStateMachine()

@@ -28,18 +28,18 @@ public sealed class DataMonsterPatcher
     {
         _profiles = profiles;
 
-        guard.TryExecute("Engine.Monster.AscensionPreviewHook", () =>
+        guard.TryInstall(harmony, "Engine.Monster.AscensionPreviewHook", scoped =>
         {
             MethodInfo hasAsc = AccessTools.Method(typeof(AscensionHelper), nameof(AscensionHelper.HasAscension), new[] { typeof(AscensionLevel) })
                 ?? throw new MissingMethodException(nameof(AscensionHelper), nameof(AscensionHelper.HasAscension));
-            harmony.Patch(hasAsc, prefix: new HarmonyMethod(typeof(DataMonsterPatcher), nameof(BeforeHasAscension)));
+            scoped.Patch(hasAsc, prefix: new HarmonyMethod(typeof(DataMonsterPatcher), nameof(BeforeHasAscension)));
 
             MethodInfo getValInt = AccessTools.Method(
                     typeof(AscensionHelper),
                     nameof(AscensionHelper.GetValueIfAscension),
                     new[] { typeof(AscensionLevel), typeof(int), typeof(int) })
                 ?? throw new MissingMethodException(nameof(AscensionHelper), nameof(AscensionHelper.GetValueIfAscension));
-            harmony.Patch(getValInt, prefix: new HarmonyMethod(typeof(DataMonsterPatcher), nameof(BeforeGetValueIfAscensionInt)));
+            scoped.Patch(getValInt, prefix: new HarmonyMethod(typeof(DataMonsterPatcher), nameof(BeforeGetValueIfAscensionInt)));
         }, msg => LogErrorSafe(msg));
 
         Assembly sts2Assembly = typeof(MonsterModel).Assembly;
@@ -52,7 +52,7 @@ public sealed class DataMonsterPatcher
                 continue;
             }
 
-            guard.TryExecute(timeline.EntityId, () =>
+            guard.TryInstall(harmony, timeline.EntityId, "*", nameof(DataMonsterPatcher), scoped =>
             {
                 Type? monsterType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Monsters.{timeline.ClassName}");
                 if (monsterType == null)
@@ -82,17 +82,17 @@ public sealed class DataMonsterPatcher
 
                 if (patchMinHp)
                 {
-                    PatchIntProperty(harmony, postfix, monsterType, timeline.EntityId, "MinInitialHp", isMinHp: true, isMaxHp: false);
+                    PatchIntProperty(scoped, postfix, monsterType, timeline.EntityId, "MinInitialHp", isMinHp: true, isMaxHp: false);
                 }
 
                 if (patchMaxHp)
                 {
-                    PatchIntProperty(harmony, postfix, monsterType, timeline.EntityId, "MaxInitialHp", isMinHp: false, isMaxHp: true);
+                    PatchIntProperty(scoped, postfix, monsterType, timeline.EntityId, "MaxInitialHp", isMinHp: false, isMaxHp: true);
                 }
 
                 foreach (string propName in propsToPatch)
                 {
-                    PatchIntProperty(harmony, postfix, monsterType, timeline.EntityId, propName, isMinHp: false, isMaxHp: false);
+                    PatchIntProperty(scoped, postfix, monsterType, timeline.EntityId, propName, isMinHp: false, isMaxHp: false);
                 }
             }, msg => LogErrorSafe(msg));
         }

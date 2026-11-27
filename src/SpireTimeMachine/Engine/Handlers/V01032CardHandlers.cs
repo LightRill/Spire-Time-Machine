@@ -23,6 +23,7 @@ using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
 using MegaCrit.Sts2.Core.ValueProps;
+using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.Engine.Handlers;
 
@@ -1516,15 +1517,7 @@ public sealed class NeowsFuryV0991Handler : IBalanceRollbackHandler
 /// </summary>
 public sealed class NotYetGrappleV0991Handler : IBalanceRollbackHandler
 {
-    private sealed class GrappleEntry
-    {
-        public ICombatState? CombatState;
-        public Creature Target = null!;
-        public int DamagePerBlock;
-    }
-
     private static Func<bool> _isActive = static () => false;
-    private static readonly ConditionalWeakTable<Creature, List<GrappleEntry>> ActiveGrapplesByApplier = new();
 
     public string HandlerId => "CARD.NOT_YET@0.99.1";
     public string EntityId => "CARD.NOT_YET";
@@ -1537,9 +1530,7 @@ public sealed class NotYetGrappleV0991Handler : IBalanceRollbackHandler
             AccessTools.PropertyGetter(typeof(NotYet), nameof(NotYet.CanBeGeneratedInCombat)) == null ||
             AccessTools.PropertyGetter(typeof(NotYet), "CanonicalVars") == null ||
             AccessTools.Method(typeof(NotYet), "OnUpgrade", Type.EmptyTypes) == null ||
-            AccessTools.Method(typeof(NotYet), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null ||
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterBlockGained), new[] { typeof(ICombatState), typeof(Creature), typeof(decimal), typeof(ValueProp), typeof(CardModel) }) == null ||
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterSideTurnEnd), new[] { typeof(ICombatState), typeof(CombatSide), typeof(IEnumerable<Creature>) }) == null)
+            AccessTools.Method(typeof(NotYet), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null)
         {
             reason = "Missing NotYet / CardModel / Hook members required for v0.99.1 Grapple rollback.";
             return false;
@@ -1570,12 +1561,7 @@ public sealed class NotYetGrappleV0991Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.Method(typeof(NotYet), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) })!,
             prefix: new HarmonyMethod(typeof(NotYetGrappleV0991Handler), nameof(BeforeOnPlay)));
-        harmony.Patch(
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterBlockGained), new[] { typeof(ICombatState), typeof(Creature), typeof(decimal), typeof(ValueProp), typeof(CardModel) })!,
-            postfix: new HarmonyMethod(typeof(NotYetGrappleV0991Handler), nameof(AfterHookBlockGained)));
-        harmony.Patch(
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterSideTurnEnd), new[] { typeof(ICombatState), typeof(CombatSide), typeof(IEnumerable<Creature>) })!,
-            postfix: new HarmonyMethod(typeof(NotYetGrappleV0991Handler), nameof(AfterHookSideTurnEnd)));
+        StmLegacyGrapplePower.InstallPresentation(harmony);
     }
 
     private static bool IsGrappleContext(CardModel instance)
@@ -1649,69 +1635,8 @@ public sealed class NotYetGrappleV0991Handler : IBalanceRollbackHandler
             .WithHitFx("vfx/vfx_attack_slash")
             .Execute(choiceContext);
 
-        List<GrappleEntry> list = ActiveGrapplesByApplier.GetOrCreateValue(card.Owner.Creature);
-        list.RemoveAll(e => !ReferenceEquals(e.CombatState, card.CombatState));
-        list.Add(new GrappleEntry
-        {
-            CombatState = card.CombatState,
-            Target = cardPlay.Target,
-            DamagePerBlock = card.DynamicVars["GrapplePower"].IntValue
-        });
-    }
-
-    private static void AfterHookBlockGained(ICombatState combatState, Creature creature, decimal amount, ref Task __result)
-    {
-        if (!_isActive() || amount <= 0m || creature == null)
-        {
-            return;
-        }
-
-        if (!ActiveGrapplesByApplier.TryGetValue(creature, out List<GrappleEntry>? list))
-        {
-            return;
-        }
-
-        List<GrappleEntry> matching = list.Where(e => ReferenceEquals(e.CombatState, combatState) && e.Target.IsAlive && e.DamagePerBlock > 0).ToList();
-        if (matching.Count == 0)
-        {
-            return;
-        }
-
-        Task original = __result;
-        __result = ApplyGrappleDamageAfter(original, matching);
-    }
-
-    private static async Task ApplyGrappleDamageAfter(Task original, List<GrappleEntry> entries)
-    {
-        await original;
-        foreach (GrappleEntry entry in entries)
-        {
-            if (entry.Target.IsAlive)
-            {
-                await CreatureCmd.Damage(
-                    new ThrowingPlayerChoiceContext(),
-                    entry.Target,
-                    entry.DamagePerBlock,
-                    ValueProp.Unpowered,
-                    entry.Target);
-            }
-        }
-    }
-
-    private static void AfterHookSideTurnEnd(ICombatState combatState, IEnumerable<Creature> participants)
-    {
-        if (!_isActive() || participants == null)
-        {
-            return;
-        }
-
-        foreach (Creature c in participants)
-        {
-            if (c != null && ActiveGrapplesByApplier.TryGetValue(c, out List<GrappleEntry>? list))
-            {
-                list.RemoveAll(e => ReferenceEquals(e.CombatState, combatState));
-            }
-        }
+        await PowerCmd.Apply<StmLegacyGrapplePower>(choiceContext, cardPlay.Target, card.DynamicVars["GrapplePower"].IntValue,
+            card.Owner.Creature, card);
     }
 }
 

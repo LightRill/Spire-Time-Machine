@@ -247,7 +247,8 @@ public sealed partial class TimeMachineScreenController
     {
         void Apply()
         {
-            if (!GodotObject.IsInstanceValid(nCard) || !nCard.IsNodeReady() || nCard.Model == null)
+            if (!GodotObject.IsInstanceValid(nCard) || !nCard.IsInsideTree() || nCard.IsQueuedForDeletion() ||
+                !nCard.IsNodeReady() || nCard.Model != cardModel)
             {
                 return;
             }
@@ -278,24 +279,22 @@ public sealed partial class TimeMachineScreenController
     {
         try
         {
-            // Custom legacy card portraits (e.g. Scare / Rapid Shot) are cached in CardPortraitOverlay.
-            if (!string.IsNullOrEmpty(CardPortraitOverlay.ResolvePortraitResPath(cardModel)))
+            int revision = _stageRevision;
+            bool IsCurrent() => _stageRevision == revision && GodotObject.IsInstanceValid(nCard) &&
+                nCard.IsInsideTree() && !nCard.IsQueuedForDeletion() && nCard.Model == cardModel;
+
+            if (CardPortraitOverlay.ResolvePortraitResPath(cardModel) is { } legacyPath)
             {
-                Texture2D? customBig = cardModel.BigPortrait;
-                if (customBig != null)
-                {
-                    nCard.SetPortraitTexture(customBig);
-                }
+                CardPortraitOverlay.RequestTextureAsync(nCard, legacyPath, IsCurrent, nCard.SetPortraitTexture);
                 return;
             }
 
             string? pngPath = CardPortraitPngPathProp?.GetValue(cardModel) as string;
             if (!string.IsNullOrWhiteSpace(pngPath) && !PreloadManager.Cache.ContainsKey(pngPath))
             {
-                int capturedRev = _stageRevision;
                 _assetLoader.RequestResource<Texture2D>(
                     pngPath,
-                    () => _stageRevision == capturedRev && GodotObject.IsInstanceValid(nCard),
+                    IsCurrent,
                     tex =>
                     {
                         if (tex != null && GodotObject.IsInstanceValid(nCard))

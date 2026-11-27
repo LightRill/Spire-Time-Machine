@@ -10,8 +10,10 @@ using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
+using SpireTimeMachine.Core;
 using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.Engine.Handlers;
@@ -31,18 +33,19 @@ public static class DoormakerRollbackCoordinator
         V0991DoorAndDoormaker
     }
 
-    private static Func<bool> _isV1032Active = static () => false;
-    private static Func<bool> _isV0991Active = static () => false;
+    private const string SharedOwnerId = "SpireTimeMachine.DoormakerCoordinator";
+    private sealed record Registration(string Owner, DoormakerMode Mode, Func<bool> IsActive);
+    private static readonly object InstallGate = new();
+    private static volatile Registration[] _registrations = [];
     private static Func<bool>? _dreadOverrideForTests;
     private static bool _installed;
+    [ThreadStatic] private static DoormakerMode? _historyMode;
 
     private static readonly FieldInfo? BossEncounterField = AccessTools.Field(typeof(NBossMapPoint), "_bossEncounter");
     private static readonly FieldInfo? PlaceholderImageField = AccessTools.Field(typeof(NBossMapPoint), "_placeholderImage");
     private static readonly FieldInfo? PlaceholderOutlineField = AccessTools.Field(typeof(NBossMapPoint), "_placeholderOutline");
     private static readonly string[] V0991Slots = { "doormaker", "door" };
 
-    internal static void SetV1032Provider(Func<bool> isActive) => _isV1032Active = isActive;
-    internal static void SetV0991Provider(Func<bool> isActive) => _isV0991Active = isActive;
     public static void SetDreadOverrideForTests(Func<bool>? provider) => _dreadOverrideForTests = provider;
 
     public static bool IsDreadRun()
@@ -67,15 +70,14 @@ public static class DoormakerRollbackCoordinator
         {
             return DoormakerMode.None;
         }
-        if (_isV0991Active())
+        DoormakerMode mode = DoormakerMode.None;
+        foreach (Registration registration in _registrations)
         {
-            return DoormakerMode.V0991DoorAndDoormaker;
+            if (!registration.IsActive()) continue;
+            if (registration.Mode == DoormakerMode.V0991DoorAndDoormaker) return registration.Mode;
+            if (registration.Mode == DoormakerMode.V1032ThreePhase) mode = registration.Mode;
         }
-        if (_isV1032Active())
-        {
-            return DoormakerMode.V1032ThreePhase;
-        }
-        return DoormakerMode.None;
+        return mode;
     }
 
     public static bool CheckCompatibility(out string? reason)
@@ -91,9 +93,13 @@ public static class DoormakerRollbackCoordinator
             AccessTools.PropertyGetter(typeof(PowerModel), nameof(PowerModel.BigIcon)) == null ||
             AccessTools.PropertyGetter(typeof(AfflictionModel), nameof(AfflictionModel.HasOverlay)) == null ||
             AccessTools.Method(typeof(AfflictionModel), nameof(AfflictionModel.CreateOverlay), Type.EmptyTypes) == null ||
-            AccessTools.Method(typeof(NBossMapPoint), nameof(NBossMapPoint._Ready), Type.EmptyTypes) == null)
+            AccessTools.Method(typeof(NBossMapPoint), nameof(NBossMapPoint._Ready), Type.EmptyTypes) == null ||
+            BossEncounterField?.FieldType != typeof(EncounterModel) || PlaceholderImageField?.FieldType != typeof(TextureRect) ||
+            PlaceholderOutlineField?.FieldType != typeof(TextureRect) ||
+            AccessTools.Method(typeof(NRunHistory), nameof(NRunHistory.GetDeathQuote), [typeof(RunHistory), typeof(ModelId), typeof(GameOverType)]) == null ||
+            AccessTools.Method(typeof(NRunHistory), "LoadDeathQuote", [typeof(RunHistory), typeof(ModelId)]) == null)
         {
-            reason = "Missing AeonglassBoss, EncounterModel, MonsterModel, PowerModel, AfflictionModel, or NBossMapPoint members.";
+            reason = "Missing Doormaker encounter, visual, map icon or run history members.";
             return false;
         }
         reason = null;
@@ -101,16 +107,52 @@ public static class DoormakerRollbackCoordinator
     }
 
     public static void EnsureInstalled(Harmony harmony)
+        => InstallForOwner(harmony, DoormakerMode.None, static () => false);
+
+    internal static void InstallForOwner(Harmony owner, DoormakerMode mode, Func<bool> isActive, Action<Harmony>? installHooks = null)
     {
-        if (_installed)
+        lock (InstallGate)
         {
-            return;
+            if (!_installed)
+            {
+                if (!CheckCompatibility(out string? reason)) throw new MissingMemberException(reason);
+                var shared = new Harmony(SharedOwnerId);
+                try
+                {
+                    (installHooks ?? InstallHooks)(shared);
+                    LegacyDoormakerAssets.EnsureLocalizationRegistered();
+                    LocOverlayPatcher.RegisterDynamicProvider(ResolveDynamicEncounterLoc);
+                    CompatibilityGuard.OwnerTreeUninstalled += ReleaseOwner;
+                    _installed = true;
+                }
+                catch
+                {
+                    shared.UnpatchAll(shared.Id);
+                    LocOverlayPatcher.UnregisterDynamicProvider(ResolveDynamicEncounterLoc);
+                    throw;
+                }
+            }
+            _registrations = [.. _registrations.Where(r => r.Owner != owner.Id || r.Mode != mode),
+                new Registration(owner.Id, mode, isActive)];
         }
-        _installed = true;
+    }
 
-        LegacyDoormakerAssets.EnsureLocalizationRegistered();
-        LocOverlayPatcher.RegisterDynamicProvider(ResolveDynamicEncounterLoc);
+    private static void ReleaseOwner(Harmony owner)
+    {
+        lock (InstallGate)
+        {
+            string prefix = owner.Id + "/stm/";
+            _registrations = _registrations.Where(r => r.Owner != owner.Id && !r.Owner.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+            if (_registrations.Length != 0) return;
+            new Harmony(SharedOwnerId).UnpatchAll(SharedOwnerId);
+            LocOverlayPatcher.UnregisterDynamicProvider(ResolveDynamicEncounterLoc);
+            CompatibilityGuard.OwnerTreeUninstalled -= ReleaseOwner;
+            _installed = false;
+        }
+    }
 
+    private static void InstallHooks(Harmony harmony)
+    {
         harmony.Patch(
             AccessTools.Method(typeof(AeonglassBoss), "GenerateMonsters", Type.EmptyTypes)!,
             prefix: new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(BeforeAeonglassGenerateMonsters)));
@@ -147,11 +189,34 @@ public static class DoormakerRollbackCoordinator
         harmony.Patch(
             AccessTools.Method(typeof(NBossMapPoint), nameof(NBossMapPoint._Ready), Type.EmptyTypes)!,
             postfix: new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(AfterBossMapPointReady)));
+        var prefix = new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(BeforeHistoryText));
+        var finalizer = new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(AfterHistoryText));
+        harmony.Patch(AccessTools.Method(typeof(NRunHistory), nameof(NRunHistory.GetDeathQuote), [typeof(RunHistory), typeof(ModelId), typeof(GameOverType)]),
+            prefix: prefix, finalizer: finalizer);
+        harmony.Patch(AccessTools.Method(typeof(NRunHistory), "LoadDeathQuote", [typeof(RunHistory), typeof(ModelId)]),
+            prefix: prefix, finalizer: finalizer);
     }
+
+    internal static void BeforeHistoryText(RunHistory history, out DoormakerMode? __state)
+    {
+        __state = _historyMode;
+        _historyMode = DoormakerMode.None;
+        if (history.GameMode == GameMode.Dread || history.KilledByEncounter != ModelDb.GetId<AeonglassBoss>()) return;
+        var room = history.MapPointHistory.SelectMany(act => act).SelectMany(point => point.Rooms)
+            .LastOrDefault(r => r.ModelId == history.KilledByEncounter);
+        if (room == null) return;
+        if (room.MonsterIds.Any(id => id == ModelDb.GetId<StmLegacyDoor>() || id == ModelDb.GetId<StmLegacyDoormakerV0991>()))
+            _historyMode = DoormakerMode.V0991DoorAndDoormaker;
+        else if (room.MonsterIds.Contains(ModelDb.GetId<StmLegacyDoormakerV1032>()))
+            _historyMode = DoormakerMode.V1032ThreePhase;
+    }
+
+    internal static void AfterHistoryText(DoormakerMode? __state) => _historyMode = __state;
 
     private static string? ResolveDynamicEncounterLoc(string table, string key, string lang)
     {
-        if (!string.Equals(table, "encounters", StringComparison.OrdinalIgnoreCase) || GetActiveMode() == DoormakerMode.None)
+        if (!string.Equals(table, "encounters", StringComparison.OrdinalIgnoreCase) ||
+            (_historyMode ?? GetActiveMode()) == DoormakerMode.None)
         {
             return null;
         }
@@ -355,8 +420,7 @@ public sealed class AeonglassDoormakerV1032Handler : IBalanceRollbackHandler
 
     public void Install(Harmony harmony, Func<bool> isActive)
     {
-        DoormakerRollbackCoordinator.SetV1032Provider(isActive);
-        DoormakerRollbackCoordinator.EnsureInstalled(harmony);
+        DoormakerRollbackCoordinator.InstallForOwner(harmony, DoormakerRollbackCoordinator.DoormakerMode.V1032ThreePhase, isActive);
     }
 }
 
@@ -373,8 +437,7 @@ public sealed class AeonglassDoormakerV0991Handler : IBalanceRollbackHandler
 
     public void Install(Harmony harmony, Func<bool> isActive)
     {
-        DoormakerRollbackCoordinator.SetV0991Provider(isActive);
-        DoormakerRollbackCoordinator.EnsureInstalled(harmony);
+        DoormakerRollbackCoordinator.InstallForOwner(harmony, DoormakerRollbackCoordinator.DoormakerMode.V0991DoorAndDoormaker, isActive);
     }
 }
 

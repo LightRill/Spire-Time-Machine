@@ -12,7 +12,8 @@ public enum EntityKind
     Relic,
     Ancient,
     Event,
-    Power
+    Power,
+    Potion
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -43,6 +44,9 @@ public enum ChangeDirection
 
 public sealed class PatchFile
 {
+    [JsonPropertyName("supportedGameVersions")]
+    public string SupportedGameVersions { get; set; } = "*";
+
     [JsonPropertyName("patchVersion")]
     public string PatchVersion { get; set; } = string.Empty;
 
@@ -78,6 +82,9 @@ public sealed class PatchFile
 
 public sealed class PatchEntry
 {
+    [JsonPropertyName("supportedGameVersions")]
+    public string SupportedGameVersions { get; set; } = "*";
+
     /// <summary>Canonical StS2 ModelId string, e.g. "CARD.CHO_READY", "MONSTER.AXEBOT", "RELIC.SIGNET_RING".</summary>
     [JsonPropertyName("entityId")]
     public string EntityId { get; set; } = string.Empty;

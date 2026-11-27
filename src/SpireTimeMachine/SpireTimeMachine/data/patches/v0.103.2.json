@@ -146,7 +146,7 @@
       "className": "ForgottenRitual",
       "entityKind": "Card",
       "group": "Ironclad",
-      "tier": "DataOnly",
+      "tier": "BehaviorPatch",
       "directions": [
         "PlayerNerf"
       ],
@@ -159,6 +159,15 @@
           "removeKeywords": [
             "Exhaust"
           ]
+        },
+        "handlerId": "CARD.FORGOTTEN_RITUAL@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/FORGOTTEN_RITUAL.description": "如果你在本回合[gold]消耗过[/gold]卡牌，则获得{Energy:energyIcons()}。"
+          },
+          "eng": {
+            "cards/FORGOTTEN_RITUAL.description": "If you [gold]Exhausted[/gold] a card this turn, gain {Energy:energyIcons()}."
+          }
         }
       }
     },
@@ -1878,16 +1887,11 @@
         "MixedLeansBuff"
       ],
       "summary": {
-        "zhs": "额外金币加成 +20%→+25%，但不再在商店出现",
-        "eng": "Bonus Gold +20%→+25%, but can no longer appear in Shops"
+        "zhs": "原先单独获得向下取整的 20% 额外金币，现改为一次增加 25%，且不再在商店出现",
+        "eng": "The separate, rounded-down 20% Gold bonus became a single 25% increase. Bowler Hat no longer appears in Shops."
       },
       "rollbackTo": {
         "handlerId": "RELIC.BOWLER_HAT@0.99.1",
-        "relic": {
-          "canonicalVars": {
-            "GoldIncrease": 1.2
-          }
-        },
         "locOverrides": {
           "zhs": {
             "relics/BOWLER_HAT.description": "额外获得[blue]20%[/blue]的[gold]金币[/gold]。"
@@ -2541,7 +2545,7 @@
             "SliceBlock": {
               "base": 5,
               "ascension": 5,
-              "ascensionLevel": "ToughEnemies"
+              "ascensionLevel": "DeadlyEnemies"
             },
             "SliceDamage": {
               "base": 6,
@@ -2817,10 +2821,12 @@
         "handlerId": "MONSTER.TEST_SUBJECT@0.99.1",
         "locOverrides": {
           "zhs": {
-            "monsters/TEST_SUBJECT.moves.POUNCE_MOVE.title": "扑击"
+            "monsters/TEST_SUBJECT.moves.POUNCE_MOVE.title": "扑击",
+            "monsters/TEST_SUBJECT.moves.POUNCE.title": "扑击"
           },
           "eng": {
-            "monsters/TEST_SUBJECT.moves.POUNCE_MOVE.title": "Pounce"
+            "monsters/TEST_SUBJECT.moves.POUNCE_MOVE.title": "Pounce",
+            "monsters/TEST_SUBJECT.moves.POUNCE.title": "Pounce"
           }
         }
       }
@@ -3140,6 +3146,117 @@
       },
       "rollbackTo": {
         "disableEntity": true
+      }
+    },
+    {
+      "entityId": "CARD.DISCOVERY",
+      "className": "Discovery",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生成的牌从仅免能量费改为同时免除星费。",
+        "eng": "The chosen card now costs neither Energy nor Stars this turn. Previously only its Energy cost was waived."
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.DISCOVERY@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/DISCOVERY.description": "从3张随机牌中选择1张加入你的[gold]手牌[/gold]。这张牌在本回合的耗能为0{energyPrefix:energyIcons(1)}。"
+          },
+          "eng": {
+            "cards/DISCOVERY.description": "Choose 1 of 3 random cards to add into your [gold]Hand[/gold]. It costs 0 {energyPrefix:energyIcons(1)} this turn."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.CROSSBOW",
+      "className": "Crossbow",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生成的攻击牌现同时免除本回合的能量费和星费，原先仅免能量费。",
+        "eng": "Generated Attacks now cost neither Energy nor Stars this turn. Previously only Energy was waived."
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.CROSSBOW@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "relics/CROSSBOW.description": "在你的回合开始时，将一张随机[gold]攻击牌[/gold]加入你的[gold]手牌[/gold]。这张牌在本回合耗能为[blue]0[/blue]{energyPrefix:energyIcons(1)}。"
+          },
+          "eng": {
+            "relics/CROSSBOW.description": "At the start of your turn, add a random [gold]Attack[/gold] into your [gold]Hand[/gold]. It costs [blue]0[/blue]{energyPrefix:energyIcons(1)} this turn."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "POTION.LIQUID_MEMORIES",
+      "className": "LiquidMemories",
+      "entityKind": "Potion",
+      "group": "Potion",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "从弃牌堆取回的牌现同时免除本回合的能量费和星费，原先仅免能量费。",
+        "eng": "The recovered card now costs neither Energy nor Stars this turn. Previously only Energy was waived."
+      },
+      "rollbackTo": {
+        "handlerId": "POTION.LIQUID_MEMORIES@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "potions/LIQUID_MEMORIES.description": "将你[gold]弃牌堆[/gold]中的一张牌放入你的[gold]手牌[/gold]。这张牌在本回合的{energyPrefix:energyIcons(1)}费用为[blue]0[/blue]。"
+          },
+          "eng": {
+            "potions/LIQUID_MEMORIES.description": "Put a card from your [gold]Discard Pile[/gold] into your [gold]Hand[/gold]. It costs [blue]0[/blue] {energyPrefix:energyIcons(1)} this turn."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.ROUND_TEA_PARTY",
+      "className": "RoundTeaParty",
+      "entityKind": "Event",
+      "group": "Event",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "新增入池门槛，所有玩家都必须至少有 12 点生命。",
+        "eng": "The event now requires every player to have at least 12 HP."
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.ROUND_TEA_PARTY@0.99.1"
+      }
+    },
+    {
+      "entityId": "CARD.RIP_AND_TEAR",
+      "className": "RipAndTear",
+      "entityKind": "Card",
+      "group": "Event",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "稀有度由罕见改为事件，两个版本均属于事件牌池。",
+        "eng": "Rarity changed from Uncommon to Event. The card belongs to the event pool in both versions."
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Uncommon"
+        }
       }
     }
   ]

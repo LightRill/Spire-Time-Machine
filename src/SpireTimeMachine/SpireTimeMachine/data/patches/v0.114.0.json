@@ -322,7 +322,7 @@
       "entityKind": "Card",
       "group": "Fool",
       "tier": "DataOnly",
-      "directions": ["PlayerNerf"],
+      "directions": ["MixedLeansNerf"],
       "summary": {
         "zhs": "升级不再减费（改为伤害 12(13)→12(14)）",
         "eng": "Upgrade no longer reduces cost (damage 12(13)→12(14))"
@@ -1043,6 +1043,62 @@
         "eng": "Added in v0.114.0 (switching to v0.113.0 removes this card from pools)"
       },
       "rollbackTo": { "disableEntity": true }
+    },
+    {
+      "entityId": "CARD.QUIETUS",
+      "className": "Quietus",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "享受加成的射击不再销毁本玩家卡牌发射的箭。",
+        "eng": "Arrows from the owner’s cards now survive the boosted Shot. Previously those Arrows were destroyed after impaling."
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.QUIETUS@0.113.0",
+        "locOverrides": {
+          "zhs": {
+            "cards/QUIETUS.description": "本回合，你的下一次[gold]射击[/gold]造成{IfUpgraded:show:三倍|两倍}伤害，但[gold]箭矢[/gold]会被摧毁。",
+            "powers/QUIETUS_POWER.description": "本回合，你的下一张[gold]射击[/gold]将造成[blue]2[/blue]倍伤害，但[gold]箭矢[/gold]会被摧毁。",
+            "powers/QUIETUS_POWER.smartDescription": "本回合，你的下一张[gold]射击[/gold]将造成[blue]{Amount}[/blue]倍伤害，但[gold]箭矢[/gold]会被摧毁。"
+          },
+          "eng": {
+            "cards/QUIETUS.description": "This turn, your next [gold]Shot[/gold] deals {IfUpgraded:show:triple|double} damage but the [gold]Arrow[/gold] is destroyed.",
+            "powers/QUIETUS_POWER.description": "Your next [gold]Shot[/gold] this turn deals [blue]2[/blue] times more damage but the [gold]Arrow[/gold] is destroyed.",
+            "powers/QUIETUS_POWER.smartDescription": "Your next [gold]Shot[/gold] this turn deals [blue]{Amount}[/blue] times more damage but the [gold]Arrow[/gold] is destroyed."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.EXOSKELETON",
+      "className": "Exoskeleton",
+      "entityKind": "Monster",
+      "group": "Act2",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害上限 9 从格挡前移至格挡后，旧版格挡可继续抵消已封顶的伤害。",
+        "eng": "The cap of 9 moved from before Block to after Block. Previously Block could reduce the capped damage further."
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.EXOSKELETON@0.113.0",
+        "locOverrides": {
+          "zhs": {
+            "powers/HARD_TO_KILL_POWER.description": "[gold]外骨骼虫[/gold]受到的所有伤害和生命减少效果不会超过[blue]9[/blue]点。",
+            "powers/HARD_TO_KILL_POWER.smartDescription": "[gold]{OwnerName}[/gold]受到的所有伤害和生命减少效果不会超过[blue]{Amount}[/blue]点。"
+          },
+          "eng": {
+            "powers/HARD_TO_KILL_POWER.description": "Reduce all damage taken and HP lost by [gold]Exoskeleton[/gold] to [blue]9[/blue].",
+            "powers/HARD_TO_KILL_POWER.smartDescription": "Reduce all damage taken and HP lost by [gold]{OwnerName}[/gold] to [blue]{Amount}[/blue]."
+          }
+        }
+      }
     }
   ]
 }

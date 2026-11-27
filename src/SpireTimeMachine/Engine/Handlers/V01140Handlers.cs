@@ -23,6 +23,7 @@ using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
+using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.Engine.Handlers;
 
@@ -563,7 +564,7 @@ public sealed class TrickShotV01130Handler : IBalanceRollbackHandler
 public sealed class FlorescenceV01130Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
-    private static readonly ConditionalWeakTable<TheShot, StrongBox<decimal>> ExhaustedCounts = new();
+    internal const string ExhaustedCountVar = "CardsExhaustedByFlorescence";
 
     public string HandlerId => "CARD.FLORESCENCE@0.113.0";
     public string EntityId => "CARD.FLORESCENCE";
@@ -670,8 +671,7 @@ public sealed class FlorescenceV01130Handler : IBalanceRollbackHandler
             CardCmd.Upgrade(theShot);
         }
 
-        StrongBox<decimal> box = ExhaustedCounts.GetOrCreateValue(theShot);
-        box.Value += count;
+        theShot.DynamicVars[ExhaustedCountVar].BaseValue += count;
         await CardPileCmd.AddGeneratedCardToCombat(theShot, PileType.Hand, card.Owner);
     }
 
@@ -703,8 +703,9 @@ public sealed class FlorescenceV01130Handler : IBalanceRollbackHandler
         {
             new CalculationBaseVar(0m),
             new ExtraDamageVar(10m),
+            new DynamicVar(ExhaustedCountVar, 0m),
             new CalculatedDamageVar(ValueProp.Move | ValueProp.FromArrow).WithMultiplier(
-                (CardModel c, Creature? _) => c is TheShot shot && ExhaustedCounts.TryGetValue(shot, out StrongBox<decimal>? box) ? box.Value : 0m)
+                (CardModel card, Creature? _) => card.DynamicVars[ExhaustedCountVar].BaseValue)
         };
     }
 
@@ -967,7 +968,6 @@ public sealed class RecallV01130Handler : IBalanceRollbackHandler
 public sealed class TuneV01130Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
-    private static readonly ConditionalWeakTable<Creature, StrongBox<int>> FreeCardCharges = new();
     private static readonly MethodInfo? PowerFlashMethod = AccessTools.Method(typeof(PowerModel), "Flash", Type.EmptyTypes);
 
     public string HandlerId => "CARD.TUNE@0.113.0";
@@ -981,8 +981,7 @@ public sealed class TuneV01130Handler : IBalanceRollbackHandler
             AccessTools.Method(typeof(Tune), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null ||
             AccessTools.Method(typeof(TunePower), nameof(TunePower.AfterCardPlayed), new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null ||
             AccessTools.Method(typeof(AbstractModel), nameof(AbstractModel.AfterSideTurnEnd), new[] { typeof(PlayerChoiceContext), typeof(CombatSide), typeof(IEnumerable<Creature>) }) == null ||
-            AccessTools.Method(typeof(AbstractModel), nameof(AbstractModel.TryModifyEnergyCostInCombatLate), new[] { typeof(CardModel), typeof(decimal), typeof(decimal).MakeByRefType() }) == null ||
-            AccessTools.Method(typeof(AbstractModel), nameof(AbstractModel.BeforeCardPlayed), new[] { typeof(CardPlay) }) == null)
+            PowerFlashMethod == null)
         {
             reason = "Missing Tune / TunePower / AbstractModel hooks required for v0.113.0 rollback.";
             return false;
@@ -1011,12 +1010,7 @@ public sealed class TuneV01130Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.Method(typeof(AbstractModel), nameof(AbstractModel.AfterSideTurnEnd), new[] { typeof(PlayerChoiceContext), typeof(CombatSide), typeof(IEnumerable<Creature>) })!,
             prefix: new HarmonyMethod(typeof(TuneV01130Handler), nameof(BeforeAfterSideTurnEnd)));
-        harmony.Patch(
-            AccessTools.Method(typeof(AbstractModel), nameof(AbstractModel.TryModifyEnergyCostInCombatLate), new[] { typeof(CardModel), typeof(decimal), typeof(decimal).MakeByRefType() })!,
-            prefix: new HarmonyMethod(typeof(TuneV01130Handler), nameof(BeforeTryModifyEnergyCostInCombatLate)));
-        harmony.Patch(
-            AccessTools.Method(typeof(AbstractModel), nameof(AbstractModel.BeforeCardPlayed), new[] { typeof(CardPlay) })!,
-            prefix: new HarmonyMethod(typeof(TuneV01130Handler), nameof(BeforeAbstractBeforeCardPlayed)));
+        StmLegacyFreeCardPower.InstallPresentation(harmony);
     }
 
     private static void AfterGetCanonicalVars(Tune __instance, ref IEnumerable<DynamicVar> __result)
@@ -1070,67 +1064,16 @@ public sealed class TuneV01130Handler : IBalanceRollbackHandler
         return false;
     }
 
-    private static bool BeforeAfterSideTurnEnd(AbstractModel __instance, CombatSide side, ref Task __result)
+    private static bool BeforeAfterSideTurnEnd(AbstractModel __instance, PlayerChoiceContext choiceContext, CombatSide side, ref Task __result)
     {
-        if (__instance is not TunePower tp || !_isActive())
+        if (__instance is not TunePower tune || !_isActive()) return true;
+        if (side == CombatSide.Enemy || tune.Owner.Player == null || !MelodyCmd.PlayedKiThisTurn(tune.Owner.Player))
         {
-            return true;
-        }
-
-        if (side != CombatSide.Enemy && tp.Owner.Player != null && MelodyCmd.PlayedKiThisTurn(tp.Owner.Player))
-        {
-            PowerFlashMethod?.Invoke(tp, null);
-            StrongBox<int> box = FreeCardCharges.GetOrCreateValue(tp.Owner);
-            box.Value += tp.Amount;
-        }
-
-        __result = Task.CompletedTask;
-        return false;
-    }
-
-    private static bool BeforeTryModifyEnergyCostInCombatLate(
-        AbstractModel __instance,
-        CardModel card,
-        decimal originalCost,
-        ref decimal modifiedCost,
-        ref bool __result)
-    {
-        if (__instance is not TunePower tp || !_isActive())
-        {
-            return true;
-        }
-
-        if (card.Owner.Creature == tp.Owner &&
-            card.Pile?.Type is PileType.Hand or PileType.Play &&
-            FreeCardCharges.TryGetValue(tp.Owner, out StrongBox<int>? box) &&
-            box.Value > 0)
-        {
-            modifiedCost = 0m;
-            __result = true;
+            __result = Task.CompletedTask;
             return false;
         }
-
-        modifiedCost = originalCost;
-        __result = false;
-        return false;
-    }
-
-    private static bool BeforeAbstractBeforeCardPlayed(AbstractModel __instance, CardPlay cardPlay, ref Task __result)
-    {
-        if (__instance is not TunePower tp || !_isActive())
-        {
-            return true;
-        }
-
-        if (cardPlay.Card.Owner.Creature == tp.Owner &&
-            cardPlay.Card.Pile?.Type is PileType.Hand or PileType.Play &&
-            FreeCardCharges.TryGetValue(tp.Owner, out StrongBox<int>? box) &&
-            box.Value > 0)
-        {
-            box.Value--;
-        }
-
-        __result = Task.CompletedTask;
+        PowerFlashMethod!.Invoke(tune, null);
+        __result = PowerCmd.Apply<StmLegacyFreeCardPower>(choiceContext, tune.Owner, tune.Amount, tune.Owner, null);
         return false;
     }
 }
