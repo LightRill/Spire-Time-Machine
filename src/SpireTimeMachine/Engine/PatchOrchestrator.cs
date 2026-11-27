@@ -184,6 +184,9 @@ public sealed class PatchOrchestrator
             new ExpertiseV01111Handler(),
             new ExpectAFightV01111Handler(),
             new MementoMoriV01111Handler(),
+            new DowsingV01111Handler(),
+            new ByrdpipV01111Handler(),
+            new InfestedPrismV01111Handler(),
             // v0.111.1 -> v0.107.1
             new MeatCleaverV01071Handler(),
             new HistoryCourseV01071Handler(),

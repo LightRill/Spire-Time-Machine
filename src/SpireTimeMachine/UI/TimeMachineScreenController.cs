@@ -85,7 +85,9 @@ public sealed class TimeMachineScreenController
         ["TackleDamage"] = ("冲撞伤害", "Tackle Damage"),
         ["StrongTackleDamage"] = ("强力冲撞伤害", "Strong Tackle Damage"),
         ["EbbDamage"] = ("消退伤害", "Ebb Damage"),
-        ["FlamethrowerDamage"] = ("喷火器伤害", "Flamethrower Damage")
+        ["FlamethrowerDamage"] = ("喷火器伤害", "Flamethrower Damage"),
+        ["InfestedPrismTurn2Move"] = ("第 2 回合招式", "Turn 2 Move"),
+        ["InfestedPrismTurn4Move"] = ("第 4 回合招式", "Turn 4 Move")
     };
 
     private sealed class RowHandle
@@ -1327,6 +1329,12 @@ public sealed class TimeMachineScreenController
             }
         }
 
+        if (string.Equals(timeline.ClassName, "InfestedPrism", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("InfestedPrismTurn2Move");
+            allTrackedProps.Add("InfestedPrismTurn4Move");
+        }
+
         MonsterStatBundle activeStats = EvaluateMonsterStats(timeline.ClassName, activeSnapshot, allTrackedProps, lang);
         MonsterStatBundle previewStats = EvaluateMonsterStats(timeline.ClassName, previewSnapshot, allTrackedProps, lang);
 
@@ -1508,6 +1516,10 @@ public sealed class TimeMachineScreenController
                     {
                         valColor = PickMonsterDiffColor(cur.AscVal, prev.AscVal, lowerIsBetterForPlayer: true);
                     }
+                    else if (!string.Equals(cur.CustomText, prev.CustomText, StringComparison.Ordinal))
+                    {
+                        valColor = WarnGold;
+                    }
                 }
 
                 col.AddChild(CreateDossierStatLine(label, valueText, valColor, highlight: true));
@@ -1603,6 +1615,24 @@ public sealed class TimeMachineScreenController
                     bundle.Props[propName] = zeroed
                         ? (0, 0, lang == "eng" ? "0 (Disabled)" : "0（复活不加血）")
                         : (10, 10, lang == "eng" ? "+10 / Respawn" : "每次复活 +10");
+                    continue;
+                }
+
+                if (string.Equals(propName, "InfestedPrismTurn2Move", StringComparison.Ordinal))
+                {
+                    bool isHistorical111 = string.Equals(snapshot?.TargetVersion, "0.111.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = isHistorical111
+                        ? (null, null, lang == "eng" ? "Radiate 11(A9:13) + 11(13) Blk" : "辐射 11(A9:13)伤 + 11(13)格挡")
+                        : (null, null, lang == "eng" ? "Jab 15(A9:17) dmg" : "刺击 15(A9:17)伤");
+                    continue;
+                }
+
+                if (string.Equals(propName, "InfestedPrismTurn4Move", StringComparison.Ordinal))
+                {
+                    bool isHistorical111 = string.Equals(snapshot?.TargetVersion, "0.111.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = isHistorical111
+                        ? (null, null, lang == "eng" ? "Pulsate 8(10) + 20(22) Blk" : "脉动 8(10)伤 + 20(A8:22)格挡")
+                        : (null, null, lang == "eng" ? "Pulsate 8(10) + 1 Vuln" : "脉动 8(10)伤 + 1 易伤");
                     continue;
                 }
 

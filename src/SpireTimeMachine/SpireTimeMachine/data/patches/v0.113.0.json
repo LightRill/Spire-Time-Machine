@@ -251,6 +251,67 @@
           }
         }
       }
+    },
+    {
+      "entityId": "CARD.DOWSING",
+      "className": "Dowsing",
+      "entityKind": "Card",
+      "group": "Event",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "所需 ? 房间数 5→4，且进入 3 间后后续 ? 房间不再遭遇战斗",
+        "eng": "Required '?' rooms reduced 5→4, and prevents combat in '?' rooms after 3 entered"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.DOWSING@0.111.1"
+      }
+    },
+    {
+      "entityId": "RELIC.BYRDPIP",
+      "className": "Byrdpip",
+      "entityKind": "Relic",
+      "group": "Event",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "新增进化机制：累计打出 6 次「异鸟扑击」后可在休息处进化",
+        "eng": "Added evolution mechanic: play Byrd Swoop 6 times to evolve at a Rest Site"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.BYRDPIP@0.111.1",
+        "locOverrides": {
+          "zhs": {
+            "relics/BYRDPIP.description": "拾起时，获得一张[gold]异鸟扑击[/gold]。一只[gold]幼年异鸟[/gold]会在战斗中陪伴你。"
+          },
+          "eng": {
+            "relics/BYRDPIP.description": "Upon pickup, gain the card [gold]Byrd Swoop[/gold]. A [gold]Byrdpip[/gold] will accompany you in battles."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.INFESTED_PRISM",
+      "className": "InfestedPrism",
+      "entityKind": "Monster",
+      "group": "Act2",
+      "tier": "FullRework",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "招式重做：回合2「辐射」11(A9:13)伤+11(13)格挡→「刺击」15(A9:17)伤；回合4「脉动」移除 20(A8:22)格挡改为施加 1 层易伤",
+        "eng": "Move rework: Turn 2 Radiate 11(A9:13) dmg + 11(13) Block → Jab 15(A9:17) dmg; Turn 4 Pulsate 20(A8:22) Block → 1 Vulnerable"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.INFESTED_PRISM@0.111.1",
+        "locOverrides": {
+          "zhs": {
+            "monsters/INFESTED_PRISM.moves.RADIATE.title": "辐射"
+          },
+          "eng": {
+            "monsters/INFESTED_PRISM.moves.RADIATE.title": "Radiate"
+          }
+        }
+      }
     }
   ]
 }

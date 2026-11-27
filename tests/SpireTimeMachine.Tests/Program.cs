@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.Entities.Relics;
+using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
@@ -19,6 +20,7 @@ using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.ValueProps;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
@@ -626,6 +628,9 @@ internal static class Program
             new ExpertiseV01111Handler(),
             new ExpectAFightV01111Handler(),
             new MementoMoriV01111Handler(),
+            new DowsingV01111Handler(),
+            new ByrdpipV01111Handler(),
+            new InfestedPrismV01111Handler(),
             new MeatCleaverV01071Handler(),
             new HistoryCourseV01071Handler(),
             new TrackingV01071Handler(),
@@ -973,6 +978,112 @@ internal static class Program
                 Assert(!enchTable.GetRawText("INKY.description").Contains("额外造成"),
                     "LocTable INKY.description under BladeOfInk v0.114.0 preview context must resolve vanilla text");
             }
+
+            // 13. Live behavior (v0.6.2 P0): Vakuu linkage, Dowsing, Byrdpip, InfestedPrism
+            pm.ResetAllToLatest();
+
+            // 13a. Vakuu.Pool2 linkage for DistinguishedCape & SereTalon (independent toggle of WillKillPlayer)
+            MethodInfo capePool2Hook = typeof(DistinguishedCapeV01071Handler).GetMethod("AfterGetVakuuPool2", BindingFlags.Static | BindingFlags.NonPublic)!;
+            MethodInfo talonPool2Hook = typeof(SereTalonV01071Handler).GetMethod("AfterGetVakuuPool2", BindingFlags.Static | BindingFlags.NonPublic)!;
+            PropertyInfo optionRelicProp = typeof(EventOption).GetProperty(nameof(EventOption.Relic), BindingFlags.Instance | BindingFlags.Public)!;
+            EventOption MakeFakeRelicOption(RelicModel relic, bool withMaxHpLoss)
+            {
+                var opt = (EventOption)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(EventOption));
+                optionRelicProp.SetValue(opt, relic);
+                if (withMaxHpLoss)
+                {
+                    opt.ThatDecreasesMaxHp(9m);
+                }
+                return opt;
+            }
+
+            var vakuuPoolVanilla = new List<EventOption>
+            {
+                MakeFakeRelicOption(talon107, withMaxHpLoss: true),
+                MakeFakeRelicOption(cape107, withMaxHpLoss: false)
+            };
+            // Only DistinguishedCape rolled back -> BOTH carry WillKillPlayer (SereTalon stays vanilla, Cape gets -9 Max HP)
+            pm.SetEntityVersion("RELIC.DISTINGUISHED_CAPE", "0.107.1");
+            object[] poolArgs = { vakuuPoolVanilla };
+            capePool2Hook.Invoke(null, poolArgs);
+            talonPool2Hook.Invoke(null, poolArgs);
+            Assert(vakuuPoolVanilla[0].WillKillPlayer != null && vakuuPoolVanilla[1].WillKillPlayer != null,
+                "When only DistinguishedCape is v0.107.1, DistinguishedCape option must gain WillKillPlayer while SereTalon keeps it");
+
+            // Now ALSO roll back SereTalon -> SereTalon clears WillKillPlayer while DistinguishedCape keeps it
+            pm.SetEntityVersion("RELIC.SERE_TALON", "0.107.1");
+            talonPool2Hook.Invoke(null, poolArgs);
+            Assert(vakuuPoolVanilla[0].WillKillPlayer == null && vakuuPoolVanilla[1].WillKillPlayer != null,
+                "When both are v0.107.1, SereTalon must clear WillKillPlayer and DistinguishedCape must keep it");
+            pm.ResetAllToLatest();
+
+            // 13b. Dowsing v0.111.1: Rooms=5, RoomsEntered=3 -> Rooms=2, ModifyUnknownMapPointRoomTypes keeps Monster & Elite
+            var dowsingHist = (Dowsing)Activator.CreateInstance(typeof(Dowsing))!;
+            isMutableProp.SetValue(dowsingHist, true);
+            PreviewOverrideScope.BindSnapshot(dowsingHist, reg.GetTimeline("CARD.DOWSING")!.FindByTargetVersion("0.111.1")!);
+            Assert(dowsingHist.DynamicVars["Rooms"].BaseValue == 5m,
+                $"Dowsing v0.111.1 must start at Rooms=5, got {dowsingHist.DynamicVars["Rooms"].BaseValue}");
+            dowsingHist.RoomsEntered = 3;
+            Assert(dowsingHist.DynamicVars["Rooms"].BaseValue == 2m,
+                $"Dowsing v0.111.1 with RoomsEntered=3 must display Rooms=2, got {dowsingHist.DynamicVars["Rooms"].BaseValue}");
+
+            var allRoomTypes = new HashSet<RoomType> { RoomType.Event, RoomType.Monster, RoomType.Elite, RoomType.Shop };
+            pm.SetEntityVersion("CARD.DOWSING", "0.111.1");
+            IReadOnlySet<RoomType> histRooms = dowsingHist.ModifyUnknownMapPointRoomTypes(allRoomTypes);
+            Assert(histRooms.Contains(RoomType.Monster) && histRooms.Contains(RoomType.Elite),
+                "Dowsing v0.111.1 must NOT remove Monster/Elite from '?' room pool at RoomsEntered=3");
+            pm.ResetAllToLatest();
+            IReadOnlySet<RoomType> vanillaRooms = dowsingHist.ModifyUnknownMapPointRoomTypes(allRoomTypes);
+            Assert(!vanillaRooms.Contains(RoomType.Monster) && !vanillaRooms.Contains(RoomType.Elite),
+                "Vanilla Dowsing must remove Monster/Elite from '?' room pool at RoomsEntered=3");
+
+            // 13c. Byrdpip v0.111.1: disables ShowCounter, clears CanonicalVars, suppresses RestSite Evolve, resolves v0.111.1 loc
+            var byrdpipHist = (MegaCrit.Sts2.Core.Models.Relics.Byrdpip)Activator.CreateInstance(typeof(MegaCrit.Sts2.Core.Models.Relics.Byrdpip))!;
+            var byrdpipVan = (MegaCrit.Sts2.Core.Models.Relics.Byrdpip)Activator.CreateInstance(typeof(MegaCrit.Sts2.Core.Models.Relics.Byrdpip))!;
+            PreviewOverrideScope.BindSnapshot(byrdpipHist, reg.GetTimeline("RELIC.BYRDPIP")!.FindByTargetVersion("0.111.1")!);
+            PreviewOverrideScope.BindVanilla(byrdpipVan);
+            Assert(!byrdpipHist.ShowCounter && byrdpipVan.ShowCounter,
+                "Byrdpip v0.111.1 must disable ShowCounter while vanilla enables it");
+            Assert(!byrdpipHist.DynamicVars.ContainsKey("Repeat") && byrdpipVan.DynamicVars.ContainsKey("Repeat"),
+                "Byrdpip v0.111.1 must remove Repeat DynamicVar while vanilla preserves it");
+            pm.SetEntityVersion("RELIC.BYRDPIP", "0.111.1");
+            var relicsTable = new LocTable("relics", new Dictionary<string, string>
+            {
+                ["BYRDPIP.description"] = "拾起时，获得一张[gold]异鸟扑击[/gold]。一只[gold]异鸟宝宝[/gold]会在战斗中陪伴你。当你打出[gold]异鸟扑击[/gold][blue]{Repeat}[/blue]次后，你可以在[gold]休息处[/gold]进化[gold]异鸟宝宝[/gold]。"
+            });
+            string byrdpipLoc = relicsTable.GetRawText("BYRDPIP.description");
+            Assert(byrdpipLoc.Contains("幼年异鸟") && !byrdpipLoc.Contains("进化"),
+                $"Byrdpip v0.111.1 loc must omit evolution clause, got: {byrdpipLoc}");
+            pm.ResetAllToLatest();
+
+            // 13d. InfestedPrism v0.111.1: restores RADIATE_MOVE (Attack+Defend) & PULSATE_MOVE (Attack+Buff+Defend, no Debuff) + deleted loc key
+            var prism = (InfestedPrism)Activator.CreateInstance(typeof(InfestedPrism))!;
+            MethodInfo prismGenSm = typeof(InfestedPrism).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            var prismVanSm = (MonsterMoveStateMachine)prismGenSm.Invoke(prism, null)!;
+            Assert(prismVanSm.States.ContainsKey("JAB_MOVE_2") && !prismVanSm.States.ContainsKey("RADIATE_MOVE"),
+                "Vanilla InfestedPrism must use JAB_MOVE_2 (no RADIATE_MOVE)");
+            var prismVanPulsate = (MoveState)prismVanSm.States["PULSATE_MOVE"];
+            Assert(prismVanPulsate.Intents.OfType<DebuffIntent>().Any() && !prismVanPulsate.Intents.OfType<DefendIntent>().Any(),
+                "Vanilla InfestedPrism PULSATE_MOVE must have DebuffIntent and no DefendIntent");
+
+            pm.SetEntityVersion("MONSTER.INFESTED_PRISM", "0.111.1");
+            var prismHistSm = (MonsterMoveStateMachine)prismGenSm.Invoke(prism, null)!;
+            Assert(prismHistSm.States.ContainsKey("RADIATE_MOVE") && !prismHistSm.States.ContainsKey("JAB_MOVE_2"),
+                "Historical v0.111.1 InfestedPrism must restore RADIATE_MOVE instead of JAB_MOVE_2");
+            var prismHistRadiate = (MoveState)prismHistSm.States["RADIATE_MOVE"];
+            Assert(prismHistRadiate.Intents.OfType<SingleAttackIntent>().Any() && prismHistRadiate.Intents.OfType<DefendIntent>().Any(),
+                "Historical v0.111.1 InfestedPrism RADIATE_MOVE must have SingleAttackIntent + DefendIntent");
+            var prismHistPulsate = (MoveState)prismHistSm.States["PULSATE_MOVE"];
+            Assert(prismHistPulsate.Intents.OfType<SingleAttackIntent>().Any() &&
+                   prismHistPulsate.Intents.OfType<BuffIntent>().Any() &&
+                   prismHistPulsate.Intents.OfType<DefendIntent>().Any() &&
+                   !prismHistPulsate.Intents.OfType<DebuffIntent>().Any(),
+                "Historical v0.111.1 InfestedPrism PULSATE_MOVE must have Attack + Buff + Defend (no Debuff)");
+
+            var emptyMonstersTable = new LocTable("monsters", new Dictionary<string, string>());
+            Assert(emptyMonstersTable.GetRawText("INFESTED_PRISM.moves.RADIATE.title") == "辐射",
+                "Prefix LocOverlayPatcher must resolve deleted INFESTED_PRISM.moves.RADIATE.title cleanly");
 
             pm.ResetAllToLatest();
         }

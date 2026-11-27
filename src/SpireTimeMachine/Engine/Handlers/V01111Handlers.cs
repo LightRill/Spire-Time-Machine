@@ -16,6 +16,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Entities.RestSite;
+using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Hooks;
@@ -26,6 +27,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Enchantments;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
@@ -1845,9 +1847,10 @@ public sealed class DistinguishedCapeV01071Handler : IBalanceRollbackHandler
     public bool CheckCompatibility(out string? reason)
     {
         if (AccessTools.PropertyGetter(typeof(DistinguishedCape), "CanonicalVars") == null ||
-            AccessTools.Method(typeof(DistinguishedCape), nameof(DistinguishedCape.AfterObtained), Type.EmptyTypes) == null)
+            AccessTools.Method(typeof(DistinguishedCape), nameof(DistinguishedCape.AfterObtained), Type.EmptyTypes) == null ||
+            AccessTools.PropertyGetter(typeof(Vakuu), "Pool2") == null)
         {
-            reason = "Missing DistinguishedCape members for v0.107.1 rollback.";
+            reason = "Missing DistinguishedCape / Vakuu.Pool2 members for v0.107.1 rollback.";
             return false;
         }
         reason = null;
@@ -1864,6 +1867,25 @@ public sealed class DistinguishedCapeV01071Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.Method(typeof(DistinguishedCape), nameof(DistinguishedCape.AfterObtained), Type.EmptyTypes)!,
             prefix: new HarmonyMethod(typeof(DistinguishedCapeV01071Handler), nameof(BeforeAfterObtained)));
+        harmony.Patch(
+            AccessTools.PropertyGetter(typeof(Vakuu), "Pool2")!,
+            postfix: new HarmonyMethod(typeof(DistinguishedCapeV01071Handler), nameof(AfterGetVakuuPool2)));
+    }
+
+    private static void AfterGetVakuuPool2(ref List<EventOption> __result)
+    {
+        if (!_isActive() || __result == null)
+        {
+            return;
+        }
+
+        foreach (EventOption opt in __result)
+        {
+            if (opt.Relic is DistinguishedCape)
+            {
+                opt.ThatDecreasesMaxHp(9m);
+            }
+        }
     }
 
     private static void AfterGetCanonicalVars(DistinguishedCape __instance, ref IEnumerable<DynamicVar> __result)
@@ -1909,6 +1931,8 @@ public sealed class DistinguishedCapeV01071Handler : IBalanceRollbackHandler
 public sealed class SereTalonV01071Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
+    private static readonly MethodInfo? EventOptionWillKillPlayerSetter =
+        AccessTools.PropertySetter(typeof(EventOption), nameof(EventOption.WillKillPlayer));
 
     public string HandlerId => "RELIC.SERE_TALON@0.107.1";
     public string EntityId => "RELIC.SERE_TALON";
@@ -1917,9 +1941,11 @@ public sealed class SereTalonV01071Handler : IBalanceRollbackHandler
     public bool CheckCompatibility(out string? reason)
     {
         if (AccessTools.PropertyGetter(typeof(SereTalon), "CanonicalVars") == null ||
-            AccessTools.Method(typeof(SereTalon), nameof(SereTalon.AfterObtained), Type.EmptyTypes) == null)
+            AccessTools.Method(typeof(SereTalon), nameof(SereTalon.AfterObtained), Type.EmptyTypes) == null ||
+            AccessTools.PropertyGetter(typeof(Vakuu), "Pool2") == null ||
+            EventOptionWillKillPlayerSetter == null)
         {
-            reason = "Missing SereTalon members for v0.107.1 rollback.";
+            reason = "Missing SereTalon / Vakuu.Pool2 / EventOption.WillKillPlayer members for v0.107.1 rollback.";
             return false;
         }
         reason = null;
@@ -1936,6 +1962,25 @@ public sealed class SereTalonV01071Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.Method(typeof(SereTalon), nameof(SereTalon.AfterObtained), Type.EmptyTypes)!,
             prefix: new HarmonyMethod(typeof(SereTalonV01071Handler), nameof(BeforeAfterObtained)));
+        harmony.Patch(
+            AccessTools.PropertyGetter(typeof(Vakuu), "Pool2")!,
+            postfix: new HarmonyMethod(typeof(SereTalonV01071Handler), nameof(AfterGetVakuuPool2)));
+    }
+
+    private static void AfterGetVakuuPool2(ref List<EventOption> __result)
+    {
+        if (!_isActive() || __result == null)
+        {
+            return;
+        }
+
+        foreach (EventOption opt in __result)
+        {
+            if (opt.Relic is SereTalon)
+            {
+                EventOptionWillKillPlayerSetter?.Invoke(opt, new object?[] { null });
+            }
+        }
     }
 
     private static void AfterGetCanonicalVars(SereTalon __instance, ref IEnumerable<DynamicVar> __result)
