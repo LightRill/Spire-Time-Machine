@@ -108,9 +108,14 @@ public sealed class PatchOrchestrator
         {
             AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars")?.SetValue(ModelDb.Enchantment<Inky>(), null);
             AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars")?.SetValue(ModelDb.Enchantment<TezcatarasEmber>(), null);
+            AccessTools.Field(typeof(EnchantmentModel), "_dynamicVars")?.SetValue(ModelDb.Enchantment<Instinct>(), null);
             AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<TankPower>(), null);
             AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<WellLaidPlansPower>(), null);
             AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<VitalSparkPower>(), null);
+            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<ArsenalPower>(), null);
+            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<BeaconOfHopePower>(), null);
+            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<CrabRagePower>(), null);
+            AccessTools.Field(typeof(PowerModel), "_dynamicVars")?.SetValue(ModelDb.Power<SwordSagePower>(), null);
         }
         catch (Exception ex)
         {
@@ -238,7 +243,59 @@ public sealed class PatchOrchestrator
             new InfusedCoreV01032Handler(),
             new TheBootV01032Handler(),
             new SlipperyBridgeV01032Handler(),
-            new WarHistorianRepyV01032Handler()
+            new WarHistorianRepyV01032Handler(),
+            // v0.103.2 -> v0.99.1 (Cards)
+            new ArsenalV0991Handler(),
+            new BeaconOfHopeV0991Handler(),
+            new BegoneV0991Handler(),
+            new BladeOfInkV0991Handler(),
+            new BorrowedTimeV0991Handler(),
+            new ChargeV0991Handler(),
+            new CinderV0991Handler(),
+            new DominateV0991Handler(),
+            new ExpectAFightV0991Handler(),
+            new SidestepFollowThroughV0991Handler(),
+            new GlowV0991Handler(),
+            new GraveWardenV0991Handler(),
+            new HiddenGemV0991Handler(),
+            new MementoMoriV0991Handler(),
+            new NeowsFuryV0991Handler(),
+            new NotYetGrappleV0991Handler(),
+            new ParryV0991Handler(),
+            new RocketPunchV0991Handler(),
+            new SeanceV0991Handler(),
+            new SpiteV0991Handler(),
+            new SpoilsOfBattleV0991Handler(),
+            new StokeV0991Handler(),
+            new SwordSageV0991Handler(),
+            // v0.103.2 -> v0.99.1 (Monsters)
+            new CrusherV0991Handler(),
+            new RocketV0991Handler(),
+            new DecimillipedeV0991Handler(),
+            new HauntedShipV0991Handler(),
+            new LivingFogV0991Handler(),
+            new SkulkingColonyV0991Handler(),
+            new TerrorEelV0991Handler(),
+            new TestSubjectV0991Handler(),
+            new TheForgottenV0991Handler(),
+            // v0.103.2 -> v0.99.1 (Relics, Ancients & Events)
+            new AmethystAubergineV0991Handler(),
+            new BowlerHatV0991Handler(),
+            new LuckyFyshV0991Handler(),
+            new OldCoinV0991Handler(),
+            new TheCourierV0991Handler(),
+            new PendulumV0991Handler(),
+            new RegaliteV0991Handler(),
+            new StoneCrackerV0991Handler(),
+            new TinyMailboxV0991Handler(),
+            new TriBoomerangV0991Handler(),
+            new VexingPuzzleboxV0991Handler(),
+            new DenseVegetationV0991Handler(),
+            new EndlessConveyorV0991Handler(),
+            new MorphicGroveV0991Handler(),
+            new SpiritGrafterV0991Handler(),
+            new WaterloggedScriptoriumV0991Handler(),
+            new WhisperingHollowV0991Handler()
         };
 
         foreach (IBalanceRollbackHandler handler in builtIns)

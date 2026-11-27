@@ -99,15 +99,30 @@ public sealed partial class TimeMachineScreenController
         ["InertiaStrengthGain"] = ("惯性获得力量", "Inertia Strength"),
         ["JabDamage"] = ("刺击伤害", "Jab Damage"),
         ["WhirlwindDamage"] = ("旋风单段伤害", "Whirlwind Hit Damage"),
+        ["AdaptStrengthGain"] = ("适应获得力量", "Adapt Strength"),
+        ["ChargeUpStrengthGain"] = ("蓄力获得力量", "Charge Up Strength"),
+        ["CrashDamage"] = ("猛撞伤害", "Crash Damage"),
+        ["HissStrengthGain"] = ("嘶鸣获得力量", "Hiss Strength"),
+        ["SeaKickDamage"] = ("海踢伤害", "Sea Kick Damage"),
+        ["SlashDamage"] = ("斩击伤害", "Slash Damage"),
+        ["SliceBlock"] = ("切击格挡", "Slice Block"),
+        ["SliceDamage"] = ("切击伤害", "Slice Damage"),
+        ["SwoopDamage"] = ("俯冲伤害", "Swoop Damage"),
         ["AxebotEncounterMode"] = ("遭遇形态与 AI", "Encounter & AI"),
         ["InfestedPrismVitalSpark"] = ("活力火花机制", "Vital Spark"),
         ["InfestedPrismTurn2Move"] = ("第 2 回合招式", "Turn 2 Move"),
         ["InfestedPrismTurn4Move"] = ("第 4 回合招式", "Turn 4 Move"),
         ["SkulkingColonyHardenedShell"] = ("硬化外壳上限", "Hardened Shell Cap"),
-        ["SkulkingColonyMoves"] = ("开局招式与格挡", "Opening Moves & Block"),
+        ["SkulkingColonyMoves"] = ("招式循环", "Move Cycle"),
         ["HauntedShipMoves"] = ("招式模式", "Move Pattern"),
         ["PunchConstructMoves"] = ("出招顺序与负面", "Cycle & Debuff"),
-        ["FossilStalkerSuck"] = ("多人吮吸力量", "Multiplayer Suck")
+        ["FossilStalkerSuck"] = ("多人吮吸力量", "Multiplayer Suck"),
+        ["CrabRageStrength"] = ("蟹怒力量增益", "Crab Rage Strength"),
+        ["DecimillipedeSegmentHp"] = ("全 3 节生命同步", "All 3 Segments HP"),
+        ["LivingFogBloat"] = ("膨胀召唤数量", "Bloat Gas Bombs"),
+        ["TerrorEelVigor"] = ("痛打活力层数", "Thrash Vigor"),
+        ["TestSubjectPhase2"] = ("二阶段招式循环", "Phase 2 Cycle"),
+        ["TheForgottenDread"] = ("恐惧伤害公式", "Dread Formula")
     };
 
     private sealed class RowHandle

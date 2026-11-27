@@ -20,7 +20,8 @@ func _init() -> void:
 		"res://SpireTimeMachine/data/patches/v0.114.0.json",
 		"res://SpireTimeMachine/data/patches/v0.113.0.json",
 		"res://SpireTimeMachine/data/patches/v0.111.1.json",
-		"res://SpireTimeMachine/data/patches/v0.107.1.json"
+		"res://SpireTimeMachine/data/patches/v0.107.1.json",
+		"res://SpireTimeMachine/data/patches/v0.103.2.json"
 	]
 
 	for p in text_paths:
@@ -40,7 +41,8 @@ func _init() -> void:
 	var image_paths := [
 		"res://SpireTimeMachine/assets/legacy/cards/scare.png",
 		"res://SpireTimeMachine/assets/legacy/cards/follow_through.png",
-		"res://SpireTimeMachine/assets/legacy/cards/rapid_shot.png"
+		"res://SpireTimeMachine/assets/legacy/cards/rapid_shot.png",
+		"res://SpireTimeMachine/assets/legacy/cards/grapple.png"
 	]
 
 	for img_path in image_paths:

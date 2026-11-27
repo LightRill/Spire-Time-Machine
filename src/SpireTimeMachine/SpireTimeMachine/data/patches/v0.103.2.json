@@ -1,0 +1,3036 @@
+{
+  "patchVersion": "0.103.2",
+  "previousVersion": "0.99.1",
+  "releaseDate": "2026-04-16",
+  "patchNotesUrl": "https://store.steampowered.com/news/app/2868840",
+  "entries": [
+    {
+      "entityId": "CARD.CINDER",
+      "className": "Cinder",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "伤害 17(22)→18(24)，消耗目标由「抽牌堆顶部 1 张牌」改为「随机 1 张手牌」",
+        "eng": "Damage 17(22)→18(24); Exhausts 1 random card in Hand instead of top card of Draw Pile"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.CINDER@0.99.1",
+        "card": {
+          "canonicalVars": {
+            "Damage": 17
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 5
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/CINDER.description": "造成{Damage:diff()}点伤害。\n[gold]消耗[/gold]你的[gold]抽牌堆[/gold]顶部的牌。"
+          },
+          "eng": {
+            "cards/CINDER.description": "Deal {Damage:diff()} damage.\n[gold]Exhaust[/gold] the top card of your [gold]Draw Pile[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.COLOSSUS",
+      "className": "Colossus",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "稀有度 稀有→罕见（格挡维持 5(8)）",
+        "eng": "Rarity Rare→Uncommon (Block 5(8))"
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Rare",
+          "canonicalVars": {
+            "Block": 5
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.DOMINATE",
+      "className": "Dominate",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "FullRework",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "新增先施加 1(2) 层易伤再按易伤层数获力量，但升级由「移除消耗」改为「易伤层数 +1」",
+        "eng": "Now applies 1(2) Vulnerable before gaining Strength; upgrade gives +1 Vulnerable instead of removing Exhaust"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.DOMINATE@0.99.1",
+        "card": {
+          "rarity": "Uncommon",
+          "replaceUpgrade": true,
+          "upgradeRemoveKeywords": [
+            "Exhaust"
+          ]
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/DOMINATE.description": "敌人身上每有一层[gold]易伤[/gold]，就获得{StrengthPerVulnerable:diff()}点[gold]力量[/gold]。"
+          },
+          "eng": {
+            "cards/DOMINATE.description": "Gain {StrengthPerVulnerable:diff()} [gold]Strength[/gold] for each [gold]Vulnerable[/gold] on the enemy."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.EXPECT_A_FIGHT",
+      "className": "ExpectAFight",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "FullRework",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "新增「本回合无法再获得额外能量」限制（仍为 2(1) 费，按手牌攻击牌数产费）",
+        "eng": "Added restriction preventing gaining additional Energy for the rest of the turn"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.EXPECT_A_FIGHT@0.99.1",
+        "card": {
+          "energyCost": 2
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/EXPECT_A_FIGHT.description": "你的[gold]手牌[/gold]中每有一张攻击牌，就会获得{energyPrefix:energyIcons(1)}。{InCombat:\n（获得{CalculatedEnergy:energyIcons()}。）|}"
+          },
+          "eng": {
+            "cards/EXPECT_A_FIGHT.description": "Gain {energyPrefix:energyIcons(1)} for each Attack in your [gold]Hand[/gold].{InCombat:\n(Gain {CalculatedEnergy:energyIcons()}.)|}"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.FIGHT_ME",
+      "className": "FightMe",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "自身获得力量 2(3)→3(4)",
+        "eng": "Self Strength gained 2(3)→3(4)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "StrengthPower": 2
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.FORGOTTEN_RITUAL",
+      "className": "ForgottenRitual",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "新增「消耗」关键词",
+        "eng": "Added Exhaust keyword"
+      },
+      "rollbackTo": {
+        "card": {
+          "removeKeywords": [
+            "Exhaust"
+          ]
+        }
+      }
+    },
+    {
+      "entityId": "CARD.HEMOKINESIS",
+      "className": "Hemokinesis",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 14(19)→15(20)",
+        "eng": "Damage 14(19)→15(20)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 14
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.NOT_YET",
+      "className": "NotYet",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "LegacyRemoved",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "移除并替换（擒拿 → 时候未到）：原 1 费罕见攻击「造成 7(9) 伤，本回合每获得格挡对目标造成 5(7) 伤」被移除，替换为 2 费稀有回血技能",
+        "eng": "Removed & replaced (Grapple → Not Yet): 1-cost Uncommon Attack dealing 7(9) + 5(7) per Block gained this turn replaced by 2-cost Rare heal Skill"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.NOT_YET@0.99.1",
+        "card": {
+          "energyCost": 1,
+          "rarity": "Uncommon",
+          "removeKeywords": [
+            "Exhaust"
+          ],
+          "portraitResPath": "res://SpireTimeMachine/assets/legacy/cards/grapple.png"
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/NOT_YET.title": "擒拿",
+            "cards/NOT_YET.description": "造成{Damage:diff()}点伤害。\n当你在本回合获得[gold]格挡[/gold]时，对该敌人造成{GrapplePower:diff()}点伤害。"
+          },
+          "eng": {
+            "cards/NOT_YET.title": "Grapple",
+            "cards/NOT_YET.description": "Deal {Damage:diff()} damage.\nWhenever you gain [gold]Block[/gold] this turn, deal {GrapplePower:diff()} damage to the enemy."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SPITE",
+      "className": "Spite",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "FullRework",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "重做：0 费 6(9) 伤且本回合掉血过则抽 1 张牌 → 0 费 5 伤且本回合掉血过则攻击 2(3) 次",
+        "eng": "Rework: 0-cost 6(9) dmg + draw 1 if lost HP this turn → 0-cost 5 dmg hitting 2(3) times if lost HP this turn"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.SPITE@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/SPITE.description": "造成{Damage:diff()}点伤害。\n如果你在本回合失去过生命值，则抽{Cards:diff()}张牌。"
+          },
+          "eng": {
+            "cards/SPITE.description": "Deal {Damage:diff()} damage.\nIf you lost HP this turn, draw {Cards:diff()} {Cards:plural:card|cards}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.STOKE",
+      "className": "Stoke",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "FullRework",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "重做：1(0) 费消耗，消耗全部手牌并等量抽牌 → 1 费无消耗，消耗全部手牌并等量生成随机（升级后为升级版）职业牌",
+        "eng": "Rework: 1(0)-cost Exhaust hand & draw equal cards → 1-cost non-Exhaust generating random (Upgraded) cards equal to Exhausted hand"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.STOKE@0.99.1",
+        "card": {
+          "addKeywords": [
+            "Exhaust"
+          ],
+          "replaceUpgrade": true,
+          "upgradeEnergyCostBy": -1
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/STOKE.description": "[gold]消耗[/gold]所有[gold]手牌[/gold]。\n然后抽相同数量张牌。"
+          },
+          "eng": {
+            "cards/STOKE.description": "[gold]Exhaust[/gold] your [gold]Hand[/gold].\nDraw a card for each card [gold]Exhausted[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.TREMBLE",
+      "className": "Tremble",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "易伤层数 2(3)→3(4)，但新增「消耗」关键词",
+        "eng": "Vulnerable 2(3)→3(4), but added Exhaust keyword"
+      },
+      "rollbackTo": {
+        "card": {
+          "removeKeywords": [
+            "Exhaust"
+          ],
+          "canonicalVars": {
+            "VulnerablePower": 2
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ACROBATICS",
+      "className": "Acrobatics",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "稀有度 普通→罕见",
+        "eng": "Rarity Common→Uncommon"
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Common"
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ANTICIPATE",
+      "className": "Anticipate",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "本回合敏捷 3(5)→2(3)",
+        "eng": "Temporary Dexterity 3(5)→2(3)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "DexterityPower": 3
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BLADE_OF_INK",
+      "className": "BladeOfInk",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "FullRework",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "重做：1 费技能「本回合每打出一张攻击牌获 2(3) 临时力量」 → 「将 2(3) 张墨渍 (+2 伤+1 虚弱) 小刀加入手牌」",
+        "eng": "Rework: 1-cost Skill granting 2(3) temporary Strength per Attack played this turn → adds 2(3) Inky (+2 dmg, 1 Weak) Shivs to Hand"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.BLADE_OF_INK@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/BLADE_OF_INK.description": "每当你在本回合打出一张攻击牌时，本回合获得{StrengthPower:diff()}点[gold]力量[/gold]。"
+          },
+          "eng": {
+            "cards/BLADE_OF_INK.description": "This turn, whenever you play an Attack, gain {StrengthPower:diff()} [gold]Strength[/gold] this turn."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.CORROSIVE_WAVE",
+      "className": "CorrosiveWave",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "本回合每抽 1 张牌施加中毒 3(4)→2(3)",
+        "eng": "Poison per card drawn this turn 3(4)→2(3)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "CorrosiveWave": 3
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.FLICK_FLACK",
+      "className": "FlickFlack",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "群伤 7(9)→6(8)",
+        "eng": "AOE damage 7(9)→6(8)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 7
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.GRAND_FINALE",
+      "className": "GrandFinale",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "群伤 50(60)→60(75)",
+        "eng": "AOE damage 50(60)→60(75)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 50
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 10
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.LEADING_STRIKE",
+      "className": "LeadingStrike",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "基础伤害 7(10)→3(6)，但生成小刀 1→2 张",
+        "eng": "Base damage 7(10)→3(6), Shivs added to Hand 1→2"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Shivs": 1,
+            "Damage": 7
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MEMENTO_MORI",
+      "className": "MementoMori",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "FullRework",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "弃牌成长基础伤害 8(10)→9(11)（每弃 1 张牌 +4(5) 伤）",
+        "eng": "Discard-scaling base damage 8(10)→9(11) (+4(5) per card discarded this turn)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.MEMENTO_MORI@0.99.1",
+        "card": {
+          "energyCost": 1,
+          "removeKeywords": [
+            "Sly"
+          ]
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/MEMENTO_MORI.description": "造成{CalculatedDamage:diff()}点伤害。\n本回合每丢弃过一张牌，则增加{ExtraDamage:diff()}点额外伤害。"
+          },
+          "eng": {
+            "cards/MEMENTO_MORI.description": "Deal {CalculatedDamage:diff()} damage.\nDeals {ExtraDamage:diff()} additional damage for each card discarded this turn."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.PINPOINT",
+      "className": "Pinpoint",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "伤害 17(22)→15(19)",
+        "eng": "Damage 17(22)→15(19)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 17
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 5
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SERPENT_FORM",
+      "className": "SerpentForm",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "升级加成 +1→+2，层数 4(5)→4(6)",
+        "eng": "Upgrade bonus +1→+2 (4(5)→4(6))"
+      },
+      "rollbackTo": {
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "SerpentFormPower": 1
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SIDESTEP",
+      "className": "Sidestep",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "LegacyRemoved",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "跟进重做：1 费罕见群攻 6(8)（上张打技能则全体 1(2) 虚弱） → 1 费普通单攻 7(9)（另有 ≥5 手牌则连击 2 次）",
+        "eng": "Follow Through rework: 1-cost Uncommon AOE 6(8) (+1(2) AOE Weak after Skill) → 1-cost Common single-target 7(9) (hits twice with 5+ other cards)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.SIDESTEP@0.99.1",
+        "card": {
+          "energyCost": 1,
+          "rarity": "Uncommon",
+          "portraitResPath": "res://SpireTimeMachine/assets/legacy/cards/follow_through.png"
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/SIDESTEP.title": "跟进",
+            "cards/SIDESTEP.description": "对所有敌人造成{Damage:diff()}点伤害。\n如果在本回合，你打出的上一张牌是技能牌，则给予所有敌人{WeakPower:diff()}层[gold]虚弱[/gold]。"
+          },
+          "eng": {
+            "cards/SIDESTEP.title": "Follow Through",
+            "cards/SIDESTEP.description": "Deal {Damage:diff()} damage to ALL enemies.\nIf the last card you played this turn was a Skill, apply {WeakPower:diff()} [gold]Weak[/gold] to ALL enemies."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SKEWER",
+      "className": "Skewer",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "每段伤害 7(10)→8(11)",
+        "eng": "Damage per hit 7(10)→8(11)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 7
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SPEEDSTER",
+      "className": "Speedster",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "升级效果由「抽牌伤害 +1（2→3）」改为「获得固有（保持 2 伤）」",
+        "eng": "Upgrade changed from +1 draw damage (2→3) to gaining Innate (stays 2)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "SpeedsterPower": 2
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "SpeedsterPower": 1
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.UNTOUCHABLE",
+      "className": "Untouchable",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "格挡 9(12)→6(8)",
+        "eng": "Block 9(12)→6(8)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Block": 9
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Block": 3
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ALIGNMENT",
+      "className": "Alignment",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "辉星消耗 2→3",
+        "eng": "Star cost 2→3"
+      },
+      "rollbackTo": {
+        "card": {
+          "starCost": 2
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ARSENAL",
+      "className": "Arsenal",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "触发条件由「打出无色牌」改为「生成任意牌」，但升级由「力量层数 +1」改为「获得固有」",
+        "eng": "Trigger changed from playing Colorless cards to creating any card; upgrade changed from +1 Strength to Innate"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.ARSENAL@0.99.1",
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "ArsenalPower": 1
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/ARSENAL.description": "你每打出一张无色牌，都获得{ArsenalPower:diff()}点[gold]力量[/gold]。",
+            "powers/ARSENAL_POWER.description": "你每打出一张无色牌，都获得[blue]1[/blue]点[gold]力量[/gold]。",
+            "powers/ARSENAL_POWER.smartDescription": "你每打出一张无色牌，都获得[blue]{Amount}[/blue]点[gold]力量[/gold]。"
+          },
+          "eng": {
+            "cards/ARSENAL.description": "Whenever you play a Colorless card, gain {ArsenalPower:diff()} [gold]Strength[/gold].",
+            "powers/ARSENAL_POWER.description": "Whenever you play a Colorless card, gain [blue]1[/blue] [gold]Strength[/gold].",
+            "powers/ARSENAL_POWER.smartDescription": "Whenever you play a Colorless card, gain [blue]{Amount}[/blue] [gold]Strength[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BEGONE",
+      "className": "Begone",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "FullRework",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "移除 1 费 4(5) 攻击伤害改为技能牌，手牌变化目标由「仆从俯冲」改为「仆从打击」",
+        "eng": "Changed from 1-cost Attack (4(5) dmg, Transform into Minion Dive Bomb) to Skill transforming into Minion Strike"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.BEGONE@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/BEGONE.description": "造成{Damage:diff()}点伤害。\n选择你[gold]手牌[/gold]中的一张牌，将其[gold]变化[/gold]为[gold]{IfUpgraded:show:仆从俯冲+|仆从俯冲}[/gold]。"
+          },
+          "eng": {
+            "cards/BEGONE.description": "Deal {Damage:diff()} damage.\nChoose a card in your [gold]Hand[/gold] to [gold]Transform[/gold] into [gold]{IfUpgraded:show:Minion Dive Bomb+|Minion Dive Bomb}[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BUNDLE_OF_JOY",
+      "className": "BundleOfJoy",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "费用 2→1",
+        "eng": "Energy cost 2→1"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 2
+        }
+      }
+    },
+    {
+      "entityId": "CARD.CELESTIAL_MIGHT",
+      "className": "CelestialMight",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "升级效果由「单段伤害 +2（8×3）」改为「攻击次数 +1（6×4）」",
+        "eng": "Upgrade changed from +2 damage per hit (8x3) to +1 hit (6x4)"
+      },
+      "rollbackTo": {
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 2
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.CHARGE",
+      "className": "Charge",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "抽牌堆变化 2 张牌的目标由「仆从打击」改为「仆从俯冲」",
+        "eng": "Transform target in Draw Pile changed from Minion Strike to Minion Dive Bomb"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.CHARGE@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/CHARGE.description": "选择你[gold]抽牌堆[/gold]中的{Cards:diff()}张 牌，将其[gold]变化[/gold]为\n[gold]{IfUpgraded:show:仆从打击+|仆从打击}[/gold]。"
+          },
+          "eng": {
+            "cards/CHARGE.description": "Choose {Cards:diff()} {Cards:plural:card|cards} in your [gold]Draw Pile[/gold] to [gold]Transform[/gold] into\n[gold]{Cards:plural:{IfUpgraded:show:Minion Strike+|Minion Strike}[/gold]|{IfUpgraded:show:Minion Strikes+|Minion Strikes}[/gold]}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.COLLISION_COURSE",
+      "className": "CollisionCourse",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 9(12)→11(15)",
+        "eng": "Damage 9(12)→11(15)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 9
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 3
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.FALLING_STAR",
+      "className": "FallingStar",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 7(11)→8(12)",
+        "eng": "Damage 7(11)→8(12)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 7
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.GATHER_LIGHT",
+      "className": "GatherLight",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "格挡 7(10)→8(11)",
+        "eng": "Block 7(10)→8(11)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Block": 7
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.GLITTERSTREAM",
+      "className": "Glitterstream",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "下回合格挡 4(6)→5(7)",
+        "eng": "Next-turn Block 4(6)→5(7)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "BlockNextTurn": 4
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.GLOW",
+      "className": "Glow",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "抽牌由「立刻抽 2 张」削弱为「立刻抽 1 张 + 下回合抽 1 张」",
+        "eng": "Draw delayed from 2 cards immediately to 1 card now + 1 card next turn"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.GLOW@0.99.1",
+        "card": {
+          "canonicalVars": {
+            "Cards": 2
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/GLOW.description": "获得{Stars:starIcons()}。\n抽{Cards:diff()}张牌。"
+          },
+          "eng": {
+            "cards/GLOW.description": "Gain {Stars:starIcons()}.\nDraw {Cards:diff()} {Cards:plural:card|cards}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.GUIDING_STAR",
+      "className": "GuidingStar",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "抽 2(3) 张牌由「下回合抽」加强为「本回合立刻抽」（辉星耗费维持 2）",
+        "eng": "Draw 2(3) cards changed from next turn to immediately (Star cost 2)"
+      },
+      "rollbackTo": {
+        "card": {
+          "starCost": 2
+        }
+      }
+    },
+    {
+      "entityId": "CARD.HEIRLOOM_HAMMER",
+      "className": "HeirloomHammer",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 17(22)→20(25)",
+        "eng": "Damage 17(22)→20(25)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 17
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.I_AM_INVINCIBLE",
+      "className": "IAmInvincible",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "格挡 9(12)→10(13)",
+        "eng": "Block 9(12)→10(13)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Block": 9
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.KINGLY_KICK",
+      "className": "KinglyKick",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 24(30)→27(35)",
+        "eng": "Damage 24(30)→27(35)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 24
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 6
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.KINGLY_PUNCH",
+      "className": "KinglyPunch",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "抽到时伤害成长 +3(+5)→+4(+6)，且升级新增 +2 基础伤害（8(8)→8(10)）",
+        "eng": "Damage scaling per draw +3(+5)→+4(+6); upgrade also adds +2 base damage (8(8)→8(10))"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Increase": 3
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Increase": 2
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MINION_DIVE_BOMB",
+      "className": "MinionDiveBomb",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "衍生牌费用 1→0（伤害 13(16)）",
+        "eng": "Token Energy cost 1→0 (Damage 13(16))"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 1,
+          "canonicalVars": {
+            "Damage": 13
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 3
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MINION_STRIKE",
+      "className": "MinionStrike",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "衍生牌伤害 7(10)→6(9)",
+        "eng": "Token damage 7(10)→6(9)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 7
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.PARRY",
+      "className": "Parry",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "FullRework",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "打出君王之剑获得格挡 6(9)→10(14)",
+        "eng": "Block gained when playing Sovereign Blade 6(9)→10(14)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.PARRY@0.99.1",
+        "card": {
+          "canonicalVars": {
+            "ParryPower": 6
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "ParryPower": 3
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/PARRY.description": "每当你打出[gold]君王之剑[/gold]时，获得{ParryPower:diff()}点[gold]格挡[/gold]。",
+            "powers/PARRY_POWER.description": "每当你打出[gold]君王之剑[/gold]时，获得[blue]8[/blue]点[gold]格挡[/gold]。",
+            "powers/PARRY_POWER.smartDescription": "每当你打出[gold]君王之剑[/gold]时，获得[blue]{Amount}[/blue]点[gold]格挡[/gold]。"
+          },
+          "eng": {
+            "cards/PARRY.description": "Whenever you play [gold]Sovereign Blade[/gold], gain {ParryPower:diff()} [gold]Block[/gold].",
+            "powers/PARRY_POWER.description": "Whenever you play [gold]Sovereign Blade[/gold], gain [blue]8[/blue] [gold]Block[/gold].",
+            "powers/PARRY_POWER.smartDescription": "Whenever you play [gold]Sovereign Blade[/gold], gain [blue]{Amount}[/blue] [gold]Block[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.PATTER",
+      "className": "Patter",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "格挡 8(10)→9(11)",
+        "eng": "Block 8(10)→9(11)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Block": 8
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.REFINE_BLADE",
+      "className": "RefineBlade",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "铸造 6(10)→9(13)",
+        "eng": "Forge 6(10)→9(13)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Forge": 6
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SEEKER_STRIKE",
+      "className": "SeekerStrike",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 6(9)→9(12)",
+        "eng": "Damage 6(9)→9(12)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 6
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SOLAR_STRIKE",
+      "className": "SolarStrike",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 8(9)→9(10)",
+        "eng": "Damage 8(9)→9(10)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 8
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SPOILS_OF_BATTLE",
+      "className": "SpoilsOfBattle",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "FullRework",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "重做：1 费铸造 10(15) → 1 费铸造 5(8) 并抽 2 张牌",
+        "eng": "Rework: 1-cost Forge 10(15) → 1-cost Forge 5(8) and draw 2 cards"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.SPOILS_OF_BATTLE@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/SPOILS_OF_BATTLE.description": "[gold]铸造[/gold]{Forge:diff()}。"
+          },
+          "eng": {
+            "cards/SPOILS_OF_BATTLE.description": "[gold]Forge[/gold] {Forge:diff()}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SWORD_SAGE",
+      "className": "SwordSage",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "移除「君王之剑耗能 +1」的负面效果（仍为额外命中 1 次）",
+        "eng": "Removed +1 Energy cost penalty on Sovereign Blade (still adds +1 extra hit)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.SWORD_SAGE@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/SWORD_SAGE.description": "[gold]君王之剑[/gold]的耗能加1。[gold]君王之剑[/gold]现在会额外命中一次。",
+            "powers/SWORD_SAGE_POWER.description": "[gold]君王之剑[/gold]的耗能增加[blue]1[/blue]。[gold]君王之剑[/gold]现在额外命中[blue]1[/blue]次。",
+            "powers/SWORD_SAGE_POWER.smartDescription": "[gold]君王之剑[/gold]的耗能增加[blue]{Amount}[/blue]。[gold]君王之剑[/gold]现在额外命中[blue]{Amount}[/blue]次。"
+          },
+          "eng": {
+            "cards/SWORD_SAGE.description": "Increase the cost of [gold]Sovereign Blade[/gold] by 1. [gold]Sovereign Blade[/gold] now hits an additional time.",
+            "powers/SWORD_SAGE_POWER.description": "Increase the cost of [gold]Sovereign Blade[/gold] by [blue]1[/blue]. [gold]Sovereign Blade[/gold] now hits [blue]1[/blue] additional time.",
+            "powers/SWORD_SAGE_POWER.smartDescription": "Increase the cost of [gold]Sovereign Blade[/gold] by [blue]{Amount}[/blue]. [gold]Sovereign Blade[/gold] now hits [blue]{Amount}[/blue] additional {Amount:plural:time|times}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.WROUGHT_IN_WAR",
+      "className": "WroughtInWar",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "铸造 5(7)→7(9)",
+        "eng": "Forge 5(7)→7(9)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Forge": 5
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BANSHEES_CRY",
+      "className": "BansheesCry",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "基础费用 6→9，升级效果由「伤害 +6 (33→39)」改为「费用 -2 (9→7)」",
+        "eng": "Base cost 6→9; upgrade changed from +6 damage (33→39) to -2 cost (9→7)"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 6,
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 6
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BORROWED_TIME",
+      "className": "BorrowedTime",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "FullRework",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "重做：0 费给自己 3 层灾厄、获得 1(2) 能量 → 1 费获得 4(6) 能量，本回合所有牌耗能 +1",
+        "eng": "Rework: 0-cost applying 3 Doom to self for 1(2) Energy → 1-cost gaining 4(6) Energy, cards cost +1 this turn"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.BORROWED_TIME@0.99.1",
+        "card": {
+          "energyCost": 0
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/BORROWED_TIME.description": "给予自身{DoomPower:diff()}层[gold]灾厄[/gold]。\n获得{Energy:energyIcons()}。"
+          },
+          "eng": {
+            "cards/BORROWED_TIME.description": "Apply {DoomPower:diff()} [gold]Doom[/gold] to yourself.\nGain {Energy:energyIcons()}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.DANSE_MACABRE",
+      "className": "DanseMacabre",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "格挡层数 3(4)→4(6)",
+        "eng": "Block per 2+ cost card played 3(4)→4(6)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "DanseMacabrePower": 3
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "DanseMacabrePower": 1
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.DEBILITATE",
+      "className": "Debilitate",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 7(9)→10(12)（持续 3(4) 回合）",
+        "eng": "Damage 7(9)→10(12) (3(4) turns duration)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 7,
+            "DebilitatePower": 3
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.DEFY",
+      "className": "Defy",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "升级效果由「格挡 +1、虚弱 +1（7 挡 2 虚弱）」改为「格挡 +3（9 挡 1 虚弱）」",
+        "eng": "Upgrade changed from +1 Block +1 Weak (7/2) to +3 Block (9/1)"
+      },
+      "rollbackTo": {
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Block": 1,
+            "WeakPower": 1
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.DIRGE",
+      "className": "Dirge",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "新增「消耗」关键词",
+        "eng": "Added Exhaust keyword"
+      },
+      "rollbackTo": {
+        "card": {
+          "removeKeywords": [
+            "Exhaust"
+          ]
+        }
+      }
+    },
+    {
+      "entityId": "CARD.GRAVE_WARDEN",
+      "className": "GraveWarden",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "升级不再生成「灵魂+」（改为普通灵魂），格挡升级加成 +2→+3（10→11 挡）",
+        "eng": "Upgraded version no longer adds Soul+ (adds normal Soul); Block upgrade +2→+3 (10→11)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.GRAVE_WARDEN@0.99.1",
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Block": 2
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/GRAVE_WARDEN.description": "获得{Block:diff()}点[gold]格挡[/gold]。\n将一张[gold]{IfUpgraded:show:灵魂+|灵魂}[/gold]放入你的[gold]抽牌堆[/gold]中。"
+          },
+          "eng": {
+            "cards/GRAVE_WARDEN.description": "Gain {Block:diff()} [gold]Block[/gold].\nAdd a [gold]{IfUpgraded:show:Soul+|Soul}[/gold] into your [gold]Draw Pile[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SCULPTING_STRIKE",
+      "className": "SculptingStrike",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "伤害 8(11)→9(12)",
+        "eng": "Damage 8(11)→9(12)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Damage": 8
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SEANCE",
+      "className": "Seance",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "费用 0→1(0)，且升级不再将目标变化为「灵魂+」（改为减费）",
+        "eng": "Cost 0→1(0); upgrade reduces cost instead of transforming into Soul+"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.SEANCE@0.99.1",
+        "card": {
+          "energyCost": 0,
+          "replaceUpgrade": true
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/SEANCE.description": "将你[gold]抽牌堆[/gold]中的一张牌变化为[gold]{IfUpgraded:show:灵魂+|灵魂}[/gold]。"
+          },
+          "eng": {
+            "cards/SEANCE.description": "Transform a card in your [gold]Draw Pile[/gold] into [gold]{IfUpgraded:show:Soul+|Soul}[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.HOTFIX",
+      "className": "Hotfix",
+      "entityKind": "Card",
+      "group": "Defect",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "新增「消耗」关键词，升级由「集中 +1 (2→3)」改为「移除消耗」",
+        "eng": "Added Exhaust; upgrade changed from +1 Focus (2→3) to removing Exhaust"
+      },
+      "rollbackTo": {
+        "card": {
+          "removeKeywords": [
+            "Exhaust"
+          ],
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "FocusPower": 1
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ROCKET_PUNCH",
+      "className": "RocketPunch",
+      "entityKind": "Card",
+      "group": "Defect",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "降 0 费持续时间由「本回合或打出前」加强为「直到打出」，但触发范围收窄为仅限玩家生成状态牌",
+        "eng": "0-cost duration buffed from this turn to until played, but only triggers on player-created Status cards"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.ROCKET_PUNCH@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/ROCKET_PUNCH.description": "造成{Damage:diff()}点伤害。\n抽{Cards:diff()}张牌。\n当有一张状态被生成时，将此牌的耗能在本回合降为0{energyPrefix:energyIcons(1)}。"
+          },
+          "eng": {
+            "cards/ROCKET_PUNCH.description": "Deal {Damage:diff()} damage.\nDraw {Cards:diff()} {Cards:plural:card|cards}.\nWhen a Status card is created, reduce this card's cost to 0 {energyPrefix:energyIcons(1)} this turn."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.VOID_FORM",
+      "className": "VoidForm",
+      "entityKind": "Card",
+      "group": "Defect",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "新增「虚无」关键词，升级由「免费牌数 +1 (2→3)」改为「移除虚无」",
+        "eng": "Added Ethereal; upgrade changed from +1 free card/turn (2→3) to removing Ethereal"
+      },
+      "rollbackTo": {
+        "card": {
+          "removeKeywords": [
+            "Ethereal"
+          ],
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "VoidFormPower": 1
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.VOLTAIC",
+      "className": "Voltaic",
+      "entityKind": "Card",
+      "group": "Defect",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "费用 2→3",
+        "eng": "Energy cost 2→3"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 2
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BEACON_OF_HOPE",
+      "className": "BeaconOfHope",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "能力由可叠加改为不可叠加（打出多张不再倍增队友格挡，费用维持 1）",
+        "eng": "Power changed from stackable Counter to Single (multiple copies no longer multiply teammate Block; 1-cost)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.BEACON_OF_HOPE@0.99.1",
+        "card": {
+          "energyCost": 1
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/BEACON_OF_HOPE_POWER.smartDescription": "每当你在你的回合获得[gold]格挡[/gold]时，其他玩家获得相应一半的[gold]格挡[/gold][blue]{Amount}[/blue]次。"
+          },
+          "eng": {
+            "powers/BEACON_OF_HOPE_POWER.smartDescription": "Whenever you gain [gold]Block[/gold] on your turn, other players gain half that much [gold]Block[/gold] {Amount:plural:|[blue]{}[/blue] times}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BELIEVE_IN_YOU",
+      "className": "BelieveInYou",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "为队友提供能量 3(4)→2(3)",
+        "eng": "Energy given to ally 3(4)→2(3)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "Energy": 3
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BREAK",
+      "className": "Break",
+      "entityKind": "Card",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "费用 2→1，升级伤害加成 +5→+10（20(25)→20(30)）",
+        "eng": "Cost 2→1; upgrade damage +5→+10 (20(25)→20(30))"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 2,
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 5,
+            "VulnerablePower": 2
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ETERNAL_ARMOR",
+      "className": "EternalArmor",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "镀层 7(9)→9(12)",
+        "eng": "Plating 7(9)→9(12)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": {
+            "PlatingPower": 7
+          },
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "PlatingPower": 2
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.FOLLY",
+      "className": "Folly",
+      "entityKind": "Card",
+      "group": "Curse",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "诅咒牌新增「虚无」（第一回合末自动消耗，不再残留牌库循环）",
+        "eng": "Curse gained Ethereal (auto-exhausts on Turn 1 instead of cycling through Deck)"
+      },
+      "rollbackTo": {
+        "card": {
+          "removeKeywords": [
+            "Ethereal"
+          ]
+        }
+      }
+    },
+    {
+      "entityId": "CARD.HIDDEN_GEM",
+      "className": "HiddenGem",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "禁止战斗中随机生成，且不能再给已有「重放」的牌重复叠加重放",
+        "eng": "Can no longer be generated in combat or stack Replay onto cards that already have Replay"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.HIDDEN_GEM@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/HIDDEN_GEM.description": "你[gold]抽牌堆[/gold]中的一张随机牌获得{Replay:diff()}层[gold]重放[/gold]。"
+          },
+          "eng": {
+            "cards/HIDDEN_GEM.description": "A random card in your [gold]Draw Pile[/gold] gains [gold]Replay[/gold] {Replay:diff()}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.HUDDLE_UP",
+      "className": "HuddleUp",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "新增「消耗」关键词",
+        "eng": "Added Exhaust keyword"
+      },
+      "rollbackTo": {
+        "card": {
+          "removeKeywords": [
+            "Exhaust"
+          ]
+        }
+      }
+    },
+    {
+      "entityId": "CARD.NEOWS_FURY",
+      "className": "NeowsFury",
+      "entityKind": "Card",
+      "group": "Ancient",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "升级新增从弃牌堆随机取回牌数 +1（2(2)→2(3)）",
+        "eng": "Upgrade now also increases random Discard Pile cards retrieved by +1 (2(2)→2(3))"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.NEOWS_FURY@0.99.1",
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": {
+            "Damage": 4
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/NEOWS_FURY.description": "造成{Damage:diff()}点伤害。\n将你[gold]弃牌堆[/gold]中的{Cards:diff()}张随机牌放入你的[gold]手牌[/gold]。"
+          },
+          "eng": {
+            "cards/NEOWS_FURY.description": "Deal {Damage:diff()} damage.\nPut {Cards:plural:a random card|{:diff()} random cards} from your [gold]Discard Pile[/gold] into your [gold]Hand[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.PRODUCTION",
+      "className": "Production",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "升级效果由「移除消耗（0 费回 2 费可复用）」改为「能量 +1（0 费回 3 费 消耗）」",
+        "eng": "Upgrade changed from removing Exhaust (reusable +2 Energy) to +1 Energy (+3 Energy, keeps Exhaust)"
+      },
+      "rollbackTo": {
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeRemoveKeywords": [
+            "Exhaust"
+          ]
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.AMETHYST_AUBERGINE",
+      "className": "AmethystAubergine",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "战斗奖励额外金币 10→15，但不再在商店出现",
+        "eng": "Bonus combat Gold 10→15, but can no longer appear in Shops"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.AMETHYST_AUBERGINE@0.99.1",
+        "relic": {
+          "canonicalVars": {
+            "Gold": 10
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.BAG_OF_MARBLES",
+      "className": "BagOfMarbles",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "稀有度 罕见→普通",
+        "eng": "Rarity Uncommon→Common"
+      },
+      "rollbackTo": {
+        "relic": {
+          "rarity": "Uncommon"
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.BELLOWS",
+      "className": "Bellows",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "稀有度 罕见→稀有",
+        "eng": "Rarity Uncommon→Rare"
+      },
+      "rollbackTo": {
+        "relic": {
+          "rarity": "Uncommon"
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.BOOK_OF_FIVE_RINGS",
+      "className": "BookOfFiveRings",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "每获得 5 张牌回复生命 15→20",
+        "eng": "Heal every 5 cards added 15→20"
+      },
+      "rollbackTo": {
+        "relic": {
+          "canonicalVars": {
+            "Heal": 15
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.BOWLER_HAT",
+      "className": "BowlerHat",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "额外金币加成 +20%→+25%，但不再在商店出现",
+        "eng": "Bonus Gold +20%→+25%, but can no longer appear in Shops"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.BOWLER_HAT@0.99.1",
+        "relic": {
+          "canonicalVars": {
+            "GoldIncrease": 1.2
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "relics/BOWLER_HAT.description": "额外获得[blue]20%[/blue]的[gold]金币[/gold]。"
+          },
+          "eng": {
+            "relics/BOWLER_HAT.description": "Gain [blue]20%[/blue] additional [gold]Gold[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.FRAGRANT_MUSHROOM",
+      "className": "FragrantMushroom",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "拾取时随机升级牌数 3→2（仍失去 15 点生命）",
+        "eng": "Random cards Upgraded on pickup 3→2 (still loses 15 HP)"
+      },
+      "rollbackTo": {
+        "relic": {
+          "canonicalVars": {
+            "Cards": 3
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "relics/FRAGRANT_MUSHROOM.description": "拾起时，失去[red]{HpLoss}[/red]点生命，然后随机[gold]升级[/gold][blue]{Cards}[/blue]张牌。",
+            "relics/FRAGRANT_MUSHROOM.eventDescription": "失去[red]{HpLoss}[/red]点生命，然后随机[gold]升级[/gold][blue]3[/blue]张牌。"
+          },
+          "eng": {
+            "relics/FRAGRANT_MUSHROOM.description": "Upon pickup, lose [red]{HpLoss}[/red] HP and [gold]Upgrade[/gold] [blue]{Cards}[/blue] random {Cards:plural:card|cards}.",
+            "relics/FRAGRANT_MUSHROOM.eventDescription": "Lose [red]{HpLoss}[/red] HP. [gold]Upgrade[/gold] [blue]3[/blue] random cards."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.LASTING_CANDY",
+      "className": "LastingCandy",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "稀有度 稀有→罕见",
+        "eng": "Rarity Rare→Uncommon"
+      },
+      "rollbackTo": {
+        "relic": {
+          "rarity": "Rare"
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.LEAFY_POULTICE",
+      "className": "LeafyPoultice",
+      "entityKind": "Relic",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "拾取时失去最大生命 10→12",
+        "eng": "Max HP lost on pickup 10→12"
+      },
+      "rollbackTo": {
+        "relic": {
+          "canonicalVars": {
+            "MaxHp": 10
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.LUCKY_FYSH",
+      "className": "LuckyFysh",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "不再在商店出现",
+        "eng": "Can no longer appear in Shops"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.LUCKY_FYSH@0.99.1"
+      }
+    },
+    {
+      "entityId": "RELIC.OLD_COIN",
+      "className": "OldCoin",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "不再在商店出现",
+        "eng": "Can no longer appear in Shops"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.OLD_COIN@0.99.1"
+      }
+    },
+    {
+      "entityId": "RELIC.PENDULUM",
+      "className": "Pendulum",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "FullRework",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "重做：每次洗牌时抽 1 张牌 → 每 3 回合抽 1 张牌",
+        "eng": "Rework: Draw 1 card on every Draw Pile shuffle → Draw 1 card every 3 turns"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.PENDULUM@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "relics/PENDULUM.description": "每当你将[gold]抽牌堆[/gold]洗牌时，抽1张牌。"
+          },
+          "eng": {
+            "relics/PENDULUM.description": "Whenever you shuffle your [gold]Draw Pile[/gold], draw a card."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.PERMAFROST",
+      "className": "Permafrost",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "每战首张能力牌格挡 6→7，但稀有度 普通→罕见",
+        "eng": "Block on first Power each combat 6→7, but Rarity Common→Uncommon"
+      },
+      "rollbackTo": {
+        "relic": {
+          "rarity": "Common",
+          "canonicalVars": {
+            "Block": 6
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.PLANISPHERE",
+      "className": "Planisphere",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "进入「？」房间回复生命 4→5",
+        "eng": "Heal when entering '?' rooms 4→5"
+      },
+      "rollbackTo": {
+        "relic": {
+          "canonicalVars": {
+            "Heal": 4
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.PRECARIOUS_SHEARS",
+      "className": "PrecariousShears",
+      "entityKind": "Relic",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "拾取时失去生命 13→16",
+        "eng": "HP lost on pickup 13→16"
+      },
+      "rollbackTo": {
+        "relic": {
+          "canonicalVars": {
+            "Damage": 13
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "relics/PRECARIOUS_SHEARS.description": "拾起时，从你的[gold]牌组[/gold]中移除[blue]{Cards}[/blue]张牌，并受到[red]{Damage}[/red]点伤害。",
+            "relics/PRECARIOUS_SHEARS.eventDescription": "从你的[gold]牌组[/gold]中移除[blue]{Cards}[/blue]张牌，然后受到[red]{Damage}[/red]点伤害。"
+          },
+          "eng": {
+            "relics/PRECARIOUS_SHEARS.description": "Upon pickup, remove [blue]{Cards}[/blue] {Cards:plural:card|cards} from your [gold]Deck[/gold] and take [red]{Damage}[/red] damage.",
+            "relics/PRECARIOUS_SHEARS.eventDescription": "Remove [blue]{Cards}[/blue] {Cards:plural:card|cards} from your [gold]Deck[/gold]. Take [red]{Damage}[/red] damage."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.PRESERVED_FOG",
+      "className": "PreservedFog",
+      "entityKind": "Relic",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "拾取时从牌组移除牌数 5→3",
+        "eng": "Cards removed from Deck on pickup 5→3"
+      },
+      "rollbackTo": {
+        "relic": {
+          "canonicalVars": {
+            "Cards": 5
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.RED_MASK",
+      "className": "RedMask",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "稀有度 罕见→普通",
+        "eng": "Rarity Uncommon→Common"
+      },
+      "rollbackTo": {
+        "relic": {
+          "rarity": "Uncommon"
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.REGALITE",
+      "className": "Regalite",
+      "entityKind": "Relic",
+      "group": "Regent",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "触发条件由「每生成一张无色牌获 2 格挡」拓宽为「每生成任意牌获 2 格挡」",
+        "eng": "Expanded from gaining 2 Block per Colorless card created to any card created"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.REGALITE@0.99.1",
+        "relic": {
+          "canonicalVars": {
+            "Block": 2
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "relics/REGALITE.description": "每当你生成一张无色牌时，获得[blue]{Block}[/blue]点[gold]格挡[/gold]。"
+          },
+          "eng": {
+            "relics/REGALITE.description": "Whenever you create a Colorless card, gain [blue]{Block}[/blue] [gold]Block[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.STONE_CRACKER",
+      "className": "StoneCracker",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "触发范围由「仅 Boss 战开局升级 3 张」改为「每场战斗开局升级 2 张」",
+        "eng": "Trigger expanded from Boss combats only (3 cards) to every combat (2 cards)"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.STONE_CRACKER@0.99.1",
+        "relic": {
+          "canonicalVars": {
+            "Cards": 3
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "relics/STONE_CRACKER.description": "在[gold]Boss[/gold]战开始时，在本场战斗中随机[gold]升级[/gold]你[gold]抽牌堆[/gold]中的[blue]{Cards}[/blue]张牌。"
+          },
+          "eng": {
+            "relics/STONE_CRACKER.description": "At the start of [gold]Boss[/gold] combats, [gold]Upgrade[/gold] [blue]{Cards}[/blue] random {Cards:plural:card|cards} in your [gold]Draw Pile[/gold] for the rest of combat."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.THE_COURIER",
+      "className": "TheCourier",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "不再在商店出现",
+        "eng": "Can no longer appear in Shops"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.THE_COURIER@0.99.1"
+      }
+    },
+    {
+      "entityId": "RELIC.TINY_MAILBOX",
+      "className": "TinyMailbox",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "休息获得随机药水 1→2 瓶，但稀有度 普通→罕见",
+        "eng": "Potions procured on Rest 1→2, but Rarity Common→Uncommon"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.TINY_MAILBOX@0.99.1",
+        "relic": {
+          "rarity": "Common"
+        },
+        "locOverrides": {
+          "zhs": {
+            "relics/TINY_MAILBOX.description": "每当你[gold]休息[/gold]时，获得一瓶随机药水。",
+            "relics/TINY_MAILBOX.additionalRestSiteHealText": "从小邮箱获得一瓶随机药水"
+          },
+          "eng": {
+            "relics/TINY_MAILBOX.description": "Whenever you [gold]Rest[/gold], procure a random potion.",
+            "relics/TINY_MAILBOX.additionalRestSiteHealText": "Procure a random potion from Tiny Mailbox."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.TRI_BOOMERANG",
+      "className": "TriBoomerang",
+      "entityKind": "Relic",
+      "group": "Ancient",
+      "tier": "FullRework",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "附魔「本能 (Instinct)」重做：卡牌耗能 -1 → 攻击伤害翻倍",
+        "eng": "Instinct enchantment rework: -1 Energy cost → double attack damage"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.TRI_BOOMERANG@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "enchantments/INSTINCT.description": "这张牌的费用减少[blue]1[/blue]。"
+          },
+          "eng": {
+            "enchantments/INSTINCT.description": "Decrease the cost of this card by [blue]1[/blue]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "RELIC.VEXING_PUZZLEBOX",
+      "className": "VexingPuzzlebox",
+      "entityKind": "Relic",
+      "group": "Relic",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "开局生成的随机牌由「本场战斗 0 费」削弱为「本回合免费」",
+        "eng": "Generated card cost reduction nerfed from 0 for entire combat to free this turn only"
+      },
+      "rollbackTo": {
+        "handlerId": "RELIC.VEXING_PUZZLEBOX@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "relics/VEXING_PUZZLEBOX.description": "在每场战斗开始时，将一张随机卡牌加入你的[gold]手牌[/gold]。这张牌的耗能变为[blue]0[/blue]{energyPrefix:energyIcons(1)}。"
+          },
+          "eng": {
+            "relics/VEXING_PUZZLEBOX.description": "At the start of each combat, add a random card into your [gold]Hand[/gold]. It costs [blue]0[/blue]{energyPrefix:energyIcons(1)}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.BYGONE_EFFIGY",
+      "className": "BygoneEffigy",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "挥砍伤害 15(A9:17)→13(A9:15)",
+        "eng": "Slash damage 15(A9:17)→13(A9:15)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "intProperties": {
+            "SlashDamage": {
+              "base": 15,
+              "ascension": 17,
+              "ascensionLevel": "DeadlyEnemies"
+            }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.BYRDONIS",
+      "className": "Byrdonis",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "生命 91-94(A8:99)→81-84(A8:90)，俯冲伤害 16(A9:18)→17(A9:19)",
+        "eng": "HP 91-94(A8:99)→81-84(A8:90); Swoop damage 16(A9:18)→17(A9:19)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": {
+            "base": 91,
+            "ascension": 99,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 94,
+            "ascension": 99,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "intProperties": {
+            "SwoopDamage": {
+              "base": 16,
+              "ascension": 18,
+              "ascensionLevel": "DeadlyEnemies"
+            }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.CRUSHER",
+      "className": "Crusher",
+      "entityKind": "Monster",
+      "group": "Act2",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "生命 199(A8:209)→209(A8:219)，A9 适应力量 +2→+3，暴怒力量 +5→+6",
+        "eng": "HP 199(A8:209)→209(A8:219); A9 Adapt Strength +2→+3; Crab Rage Strength +5→+6"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.CRUSHER@0.99.1",
+        "monster": {
+          "minInitialHp": {
+            "base": 199,
+            "ascension": 209,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 199,
+            "ascension": 209,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "intProperties": {
+            "AdaptStrengthGain": {
+              "base": 2,
+              "ascension": 2,
+              "ascensionLevel": "DeadlyEnemies"
+            }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.DECIMILLIPEDE_SEGMENT_FRONT",
+      "className": "DecimillipedeSegmentFront",
+      "entityKind": "Monster",
+      "group": "Act2",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "残杀千足虫三节生命均由 42-48(A8:48-56)→40-46(A8:46-52)",
+        "eng": "All 3 Decimillipede segments HP 42-48(A8:48-56)→40-46(A8:46-52)"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.DECIMILLIPEDE_SEGMENT_FRONT@0.99.1",
+        "monster": {
+          "minInitialHp": {
+            "base": 42,
+            "ascension": 48,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 48,
+            "ascension": 56,
+            "ascensionLevel": "ToughEnemies"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.GAS_BOMB",
+      "className": "GasBomb",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生命 10(A8:12)→7(A8:8)",
+        "eng": "HP 10(A8:12)→7(A8:8)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": {
+            "base": 10,
+            "ascension": 12,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 10,
+            "ascension": 12,
+            "ascensionLevel": "ToughEnemies"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.GUARDBOT",
+      "className": "Guardbot",
+      "entityKind": "Monster",
+      "group": "Act3",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生命 21-25(A8:22-26)→16-20(A8:17-21)",
+        "eng": "HP 21-25(A8:22-26)→16-20(A8:17-21)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": {
+            "base": 21,
+            "ascension": 22,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 25,
+            "ascension": 26,
+            "ascensionLevel": "ToughEnemies"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.HAUNTED_SHIP",
+      "className": "HauntedShip",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "FullRework",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "重做：原首回合冲撞(10/11 伤+2 伤口)、偶数回合祟魅(2 虚弱+2 脆弱+2 易伤) → 首回合祟魅(5 晕眩)、冲撞改为 10/11 伤+1 虚弱",
+        "eng": "Rework: Opened with Ramming Speed (10/11 + 2 Wounds) & even-turn Haunt (2 Weak/Frail/Vuln) → opens with Haunt (5 Dazed) & Ramming Speed adds 1 Weak"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.HAUNTED_SHIP@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "monsters/HAUNTED_SHIP.moves.RAMMING_SPEED.title": "撞击速度"
+          },
+          "eng": {
+            "monsters/HAUNTED_SHIP.moves.RAMMING_SPEED.title": "Ramming Speed"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.LIVING_FOG",
+      "className": "LivingFog",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "膨胀召唤气态炸弹不再随释放次数递增（原 1→2→3→4→5，改为固定 1 个）",
+        "eng": "Bloat no longer escalates Gas Bombs summoned per use (was 1→2→3→4→5, now fixed at 1)"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.LIVING_FOG@0.99.1"
+      }
+    },
+    {
+      "entityId": "MONSTER.NIBBIT",
+      "className": "Nibbit",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "A8 挥砍格挡 5→6，A9 挥砍伤害 6→7，A9 嘶鸣力量 +2→+3",
+        "eng": "A8 Slice Block 5→6; A9 Slice Damage 6→7; A9 Hiss Strength +2→+3"
+      },
+      "rollbackTo": {
+        "monster": {
+          "intProperties": {
+            "SliceBlock": {
+              "base": 5,
+              "ascension": 5,
+              "ascensionLevel": "ToughEnemies"
+            },
+            "SliceDamage": {
+              "base": 6,
+              "ascension": 6,
+              "ascensionLevel": "DeadlyEnemies"
+            },
+            "HissStrengthGain": {
+              "base": 2,
+              "ascension": 2,
+              "ascensionLevel": "DeadlyEnemies"
+            }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.NOISEBOT",
+      "className": "Noisebot",
+      "entityKind": "Monster",
+      "group": "Act3",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生命 23-28(A8:24-29)→18-23(A8:19-24)",
+        "eng": "HP 23-28(A8:24-29)→18-23(A8:19-24)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": {
+            "base": 23,
+            "ascension": 24,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 28,
+            "ascension": 29,
+            "ascensionLevel": "ToughEnemies"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.PHANTASMAL_GARDENER",
+      "className": "PhantasmalGardener",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生命 28-32(A8:29-33)→26-31(A8:27-32)",
+        "eng": "HP 28-32(A8:29-33)→26-31(A8:27-32)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": {
+            "base": 28,
+            "ascension": 29,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 32,
+            "ascension": 33,
+            "ascensionLevel": "ToughEnemies"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.ROCKET",
+      "className": "Rocket",
+      "entityKind": "Monster",
+      "group": "Act2",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "生命 189(A8:199)→199(A8:209)，A9 充能力量 +2→+3，暴怒力量 +5→+6",
+        "eng": "HP 189(A8:199)→199(A8:209); A9 Charge Up Strength +2→+3; Crab Rage Strength +5→+6"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.ROCKET@0.99.1",
+        "monster": {
+          "minInitialHp": {
+            "base": 189,
+            "ascension": 199,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 189,
+            "ascension": 199,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "intProperties": {
+            "ChargeUpStrengthGain": {
+              "base": 2,
+              "ascension": 2,
+              "ascensionLevel": "DeadlyEnemies"
+            }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.SEAPUNK",
+      "className": "Seapunk",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "A9 海洋飞踢伤害 12→13",
+        "eng": "A9 Sea Kick damage 12→13"
+      },
+      "rollbackTo": {
+        "monster": {
+          "intProperties": {
+            "SeaKickDamage": {
+              "base": 11,
+              "ascension": 12,
+              "ascensionLevel": "DeadlyEnemies"
+            }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.SKULKING_COLONY",
+      "className": "SkulkingColony",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "FullRework",
+      "directions": [
+        "MixedLeansBuff"
+      ],
+      "summary": {
+        "zhs": "重做：生命 79(84)→70(75)、硬化外壳 20→15；原重击(9/11+4 晕眩)→疾驰(16/17)→惯性(10/13 挡+3 力量)→超级蟹(6/7×2)",
+        "eng": "Rework: HP 79(84)→70(75), Hardened Shell 20→15; old cycle Smash(9/11+4 Dazed)→Zoom(16/17)→Inertia(10/13 Block+3 Str)→Super Crab(6/7x2)"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.SKULKING_COLONY@0.99.1",
+        "monster": {
+          "minInitialHp": {
+            "base": 79,
+            "ascension": 84,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 79,
+            "ascension": 84,
+            "ascensionLevel": "ToughEnemies"
+          }
+        },
+        "locOverrides": {
+          "zhs": {
+            "monsters/SKULKING_COLONY.moves.SUPER_CRAB.title": "超级蟹"
+          },
+          "eng": {
+            "monsters/SKULKING_COLONY.moves.SUPER_CRAB.title": "Super Crab"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.STABBOT",
+      "className": "Stabbot",
+      "entityKind": "Monster",
+      "group": "Act3",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生命 23-28(A8:24-29)→18-23(A8:19-24)",
+        "eng": "HP 23-28(A8:24-29)→18-23(A8:19-24)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": {
+            "base": 23,
+            "ascension": 24,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 28,
+            "ascension": 29,
+            "ascensionLevel": "ToughEnemies"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.TERROR_EEL",
+      "className": "TerrorEel",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "撞击伤害 17(A9:19)→16(A9:18)，痛击获得活力 7→6",
+        "eng": "Crash damage 17(A9:19)→16(A9:18); Thrash Vigor gain 7→6"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.TERROR_EEL@0.99.1",
+        "monster": {
+          "intProperties": {
+            "CrashDamage": {
+              "base": 17,
+              "ascension": 19,
+              "ascensionLevel": "DeadlyEnemies"
+            }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.TEST_SUBJECT",
+      "className": "TestSubject",
+      "entityKind": "Monster",
+      "group": "Act3",
+      "tier": "FullRework",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "二阶段移除 30(A9:32) 单段「扑击」，改为每回合连续使用递增多段「多爪攻击」",
+        "eng": "Phase 2 removed 30(A9:32) single-hit Pounce, now loops escalating Multi-Claw every turn"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.TEST_SUBJECT@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "monsters/TEST_SUBJECT.moves.POUNCE_MOVE.title": "扑击"
+          },
+          "eng": {
+            "monsters/TEST_SUBJECT.moves.POUNCE_MOVE.title": "Pounce"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.THE_FORGOTTEN",
+      "className": "TheForgotten",
+      "entityKind": "Monster",
+      "group": "Act3",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "恐惧伤害由固定 15(A9:17) 改为 13(A9:15) + 自身敏捷层数（随偷取敏捷持续递增）",
+        "eng": "Dread damage changed from flat 15(A9:17) to 13(A9:15) + own Dexterity (scales up each cycle)"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.THE_FORGOTTEN@0.99.1"
+      }
+    },
+    {
+      "entityId": "MONSTER.WATERFALL_GIANT",
+      "className": "WaterfallGiant",
+      "entityKind": "Monster",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生命 250(A8:260)→240(A8:250)（虹吸回血维持 15）",
+        "eng": "HP 250(A8:260)→240(A8:250) (Siphon heal 15)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": {
+            "base": 250,
+            "ascension": 260,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 250,
+            "ascension": 260,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "intProperties": {
+            "SiphonHeal": {
+              "base": 15,
+              "ascension": 15,
+              "ascensionLevel": "ToughEnemies"
+            }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.ZAPBOT",
+      "className": "Zapbot",
+      "entityKind": "Monster",
+      "group": "Act3",
+      "tier": "DataOnly",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "生命 23-28(A8:24-29)→18-23(A8:19-24)",
+        "eng": "HP 23-28(A8:24-29)→18-23(A8:19-24)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": {
+            "base": 23,
+            "ascension": 24,
+            "ascensionLevel": "ToughEnemies"
+          },
+          "maxInitialHp": {
+            "base": 28,
+            "ascension": 29,
+            "ascensionLevel": "ToughEnemies"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.DENSE_VEGETATION",
+      "className": "DenseVegetation",
+      "entityKind": "Event",
+      "group": "Event",
+      "tier": "FullRework",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "「艰难跋涉」由「失去 11 血并从牌组移除 1 张牌」改为「失去 8 血并获得 61~99 金币」",
+        "eng": "Trudge On changed from Lose 11 HP & remove 1 card → Lose 8 HP & gain 61–99 Gold"
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.DENSE_VEGETATION@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "events/DENSE_VEGETATION.pages.INITIAL.options.TRUDGE_ON.description": "从你的[gold]牌组[/gold]中移除一张牌。失去[red]{HpLoss}[/red]点生命。",
+            "events/DENSE_VEGETATION.pages.TRUDGE_ON.description": "你一路劈砍，在丛林中硬生生砍出一条路来，但它似乎永无止境…\n\n你靠着[green]怪异的果实[/green]和[orange]嘎嘣脆的虫子[/orange]勉强维生，喝着[aqua]发光植物[/aqua]的花蜜，你开始觉得你自己有点[jitter][red]疑神疑鬼的…[/red][/jitter]\n\n不过，随后你发现了一片空地、一条小径，还有地上画着的一些地图。\n麻烦解决了。"
+          },
+          "eng": {
+            "events/DENSE_VEGETATION.pages.INITIAL.options.TRUDGE_ON.description": "Remove a card from your [gold]Deck[/gold]. Lose [red]{HpLoss}[/red] HP.",
+            "events/DENSE_VEGETATION.pages.TRUDGE_ON.description": "You hack and slash your way through the jungle but it goes on and on...\n\nYou sustain yourself on [green]strange fruits[/green], [orange]crunchy bugs[/orange], and drink the nectar of [aqua]glowing plants[/aqua] but you start feeling [jitter][red]paranoid...[/red][/jitter]\n\nBut then you find a clearing, a trail, and some drawings of maps on the ground.\nProblem solved."
+          }
+        },
+        "event": {
+          "canonicalVars": {
+            "HpLoss": 11
+          }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.ENDLESS_CONVEYOR",
+      "className": "EndlessConveyor",
+      "entityKind": "Event",
+      "group": "Event",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "每次抓菜价格 35→40 金币，事件出现门槛 105→120 金币",
+        "eng": "Dish cost 35→40 Gold; spawn Gold requirement 105→120"
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.ENDLESS_CONVEYOR@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "events/ENDLESS_CONVEYOR.pages.INITIAL.description": "你走进一间挂着歪斜招牌的小木屋，招牌亮得发晃，上面写着：\n[aqua][b]“无尽盛宴—按饿付费！”[/b][/aqua]\n\n屋里，一位[orange]身形修长的多臂大厨[/orange]正熟练地准备着[green]一份份小食[/green]，并将它们摆在一条[sine]蜿蜒的几丁质传送带[/sine]上。\n\n大厨其中的一只手臂指向一块牌子：\n每份[blue]35[/blue][gold]金币[/gold]"
+          },
+          "eng": {
+            "events/ENDLESS_CONVEYOR.pages.INITIAL.description": "You lumber into a shack with a bright but crooked sign that reads:\n[aqua]“ENDLESS FEAST - PAY WHAT YOU HUNGER!”[/aqua]\n\nInside, a [orange]willowy multi-armed chef[/orange] is deftly preparing [green]bites of food[/green] and placing them onto a [sine]winding chitinous belt[/sine].\n\nOne of the chef's arms point to a sign:\n[blue]35[/blue] [gold]Gold[/gold] each"
+          }
+        },
+        "event": {
+          "canonicalVars": {
+            "Gold": 35
+          }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.MORPHIC_GROVE",
+      "className": "MorphicGrove",
+      "entityKind": "Event",
+      "group": "Event",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerNerf"
+      ],
+      "summary": {
+        "zhs": "「群体」变化 2 张牌费用由固定 100 金币改为失去全部金币",
+        "eng": "Group option (Transform 2 cards) cost increased from 100 Gold to ALL Gold"
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.MORPHIC_GROVE@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "events/MORPHIC_GROVE.pages.INITIAL.options.GROUP.description": "失去[red]{Gold}[/red][gold]金币[/gold]。[gold]变化[/gold][blue]2[/blue]张牌。"
+          },
+          "eng": {
+            "events/MORPHIC_GROVE.pages.INITIAL.options.GROUP.description": "Lose [red]{Gold}[/red] [gold]Gold[/gold]. [gold]Transform[/gold] [blue]2[/blue] cards."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.SPIRIT_GRAFTER",
+      "className": "SpiritGrafter",
+      "entityKind": "Event",
+      "group": "Event",
+      "tier": "FullRework",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "「拒绝」由「失去 9 血并移除 1 张牌」改为「失去 10 血并升级 1 张牌」",
+        "eng": "Rejection changed from Lose 9 HP & remove 1 card → Lose 10 HP & upgrade 1 card"
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.SPIRIT_GRAFTER@0.99.1",
+        "locOverrides": {
+          "zhs": {
+            "events/SPIRIT_GRAFTER.pages.INITIAL.options.REJECTION.description": "失去[red]{RejectionHpLoss}[/red]点生命。从你的[gold]牌组[/gold]中移除一张牌。"
+          },
+          "eng": {
+            "events/SPIRIT_GRAFTER.pages.INITIAL.options.REJECTION.description": "Lose [red]{RejectionHpLoss}[/red] HP. Remove a card from your [gold]Deck[/gold]."
+          }
+        },
+        "event": {
+          "canonicalVars": {
+            "RejectionHpLoss": 9
+          }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.WATERLOGGED_SCRIPTORIUM",
+      "className": "WaterloggedScriptorium",
+      "entityKind": "Event",
+      "group": "Event",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "事件门槛与血墨费用 65→55 金币，「扎手海绵」费用 155→99 金币",
+        "eng": "Spawn requirement & Bloody Ink cost 65→55 Gold; Prickly Sponge cost 155→99 Gold"
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.WATERLOGGED_SCRIPTORIUM@0.99.1",
+        "event": {
+          "canonicalVars": {
+            "Gold": 65,
+            "PricklySpongeGold": 155
+          }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.WHISPERING_HOLLOW",
+      "className": "WhisperingHollow",
+      "entityKind": "Event",
+      "group": "Event",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "PlayerBuff"
+      ],
+      "summary": {
+        "zhs": "换取药水费用由固定 50 金币降为随机 26~44（35±9）金币，门槛 50→44 金币",
+        "eng": "Gold option cost lowered from flat 50 Gold to random 26–44 (35±9); spawn threshold 50→44"
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.WHISPERING_HOLLOW@0.99.1",
+        "event": {
+          "canonicalVars": {
+            "Gold": 50
+          }
+        }
+      }
+    }
+  ]
+}

@@ -87,6 +87,31 @@ public sealed partial class TimeMachineScreenController
         {
             allTrackedProps.Add("FossilStalkerSuck");
         }
+        else if (string.Equals(timeline.ClassName, "Crusher", StringComparison.Ordinal) ||
+                 string.Equals(timeline.ClassName, "Rocket", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("CrabRageStrength");
+        }
+        else if (string.Equals(timeline.ClassName, "DecimillipedeSegmentFront", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("DecimillipedeSegmentHp");
+        }
+        else if (string.Equals(timeline.ClassName, "LivingFog", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("LivingFogBloat");
+        }
+        else if (string.Equals(timeline.ClassName, "TerrorEel", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("TerrorEelVigor");
+        }
+        else if (string.Equals(timeline.ClassName, "TestSubject", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("TestSubjectPhase2");
+        }
+        else if (string.Equals(timeline.ClassName, "TheForgotten", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("TheForgottenDread");
+        }
 
         MonsterStatBundle activeStats = EvaluateMonsterStats(timeline.ClassName, activeSnapshot, allTrackedProps, lang);
         MonsterStatBundle previewStats = EvaluateMonsterStats(timeline.ClassName, previewSnapshot, allTrackedProps, lang);
@@ -384,19 +409,49 @@ public sealed partial class TimeMachineScreenController
 
                 if (string.Equals(propName, "SkulkingColonyMoves", StringComparison.Ordinal))
                 {
-                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
-                    bundle.Props[propName] = is103
-                        ? (null, null, lang == "eng" ? "T1 Smash 12(13) → T2 Zoom + 10(13) Blk" : "T1 重击 12(13) → T2 猛冲 + 10(13)格挡")
-                        : (null, null, lang == "eng" ? "T1/T2 Zoom 14(16) (no Block)" : "T1/T2 连续猛冲 14(16)（无格挡）");
+                    string? ver = snapshot?.TargetVersion;
+                    if (string.Equals(ver, "0.99.1", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "Smash 9(11)+4 Dazed → Zoom 16(17) → Inertia 10(13) Blk+3 Str → Super Crab 6(7)×2"
+                            : "重击 9(11)+4晕眩 → 猛冲 16(17) → 惯性 10(13)挡+3力 → 超级蟹 6(7)×2");
+                    }
+                    else if (string.Equals(ver, "0.103.2", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "T1 Smash 12(13) → T2 Zoom + 10(13) Blk → Inertia → Stabs"
+                            : "T1 重击 12(13) → T2 猛冲 + 10(13)格挡 → 惯性 → 刺击");
+                    }
+                    else
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "T1/T2 Zoom 14(16) (no Block) → Inertia → Stabs"
+                            : "T1/T2 连续猛冲 14(16)（无格挡）→ 惯性 → 刺击");
+                    }
                     continue;
                 }
 
                 if (string.Equals(propName, "HauntedShipMoves", StringComparison.Ordinal))
                 {
-                    bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
-                    bundle.Props[propName] = is103
-                        ? (null, null, lang == "eng" ? "T1 5 Dazed → Random (Ram 10/11+1 Wk, Swipe, Stomp)" : "T1 5晕眩 → 随机（撞击速度10/11+1弱、扫击、践踏）")
-                        : (null, null, lang == "eng" ? "T1 3 Weak + 5 Dazed → Swipe / Stomp loop" : "T1 3虚弱 + 5晕眩 → 严格交替扫击/践踏");
+                    string? ver = snapshot?.TargetVersion;
+                    if (string.Equals(ver, "0.99.1", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "T1 Ram 10(11)+2 Wound → Even Haunt (2 Wk/Fr/Vuln) · Odd Random"
+                            : "T1 撞击速度 10(11)+2伤口 → 偶数回合闹鬼(2弱/脆/易) · 奇数随机");
+                    }
+                    else if (string.Equals(ver, "0.103.2", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "T1 5 Dazed → Random (Ram 10/11+1 Wk, Swipe, Stomp)"
+                            : "T1 5晕眩 → 随机（撞击速度10/11+1弱、扫击、践踏）");
+                    }
+                    else
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "T1 3 Weak + 5 Dazed → Swipe / Stomp loop"
+                            : "T1 3虚弱 + 5晕眩 → 严格交替扫击/践踏");
+                    }
                     continue;
                 }
 
@@ -415,6 +470,60 @@ public sealed partial class TimeMachineScreenController
                     bundle.Props[propName] = is103
                         ? (null, null, lang == "eng" ? "+3 Str per player hit" : "每命中 1 名玩家获得 +3 力量")
                         : (null, null, lang == "eng" ? "Flat +3 Str per hit wave" : "每次攻击最多获得 +3 力量");
+                    continue;
+                }
+
+                if (string.Equals(propName, "CrabRageStrength", StringComparison.Ordinal))
+                {
+                    bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is991
+                        ? (5, 5, lang == "eng" ? "+5 Str + 99 Block" : "+5 力量 + 99 格挡")
+                        : (6, 6, lang == "eng" ? "+6 Str + 99 Block" : "+6 力量 + 99 格挡");
+                    continue;
+                }
+
+                if (string.Equals(propName, "DecimillipedeSegmentHp", StringComparison.Ordinal))
+                {
+                    bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is991
+                        ? (48, 56, lang == "eng" ? "Front/Mid/Back: 42-48 (A8: 48-56)" : "前/中/后三节同步：42-48 (A8: 48-56)")
+                        : (46, 52, lang == "eng" ? "Front/Mid/Back: 40-46 (A8: 46-52)" : "前/中/后三节同步：40-46 (A8: 46-52)");
+                    continue;
+                }
+
+                if (string.Equals(propName, "LivingFogBloat", StringComparison.Ordinal))
+                {
+                    bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is991
+                        ? (5, 5, lang == "eng" ? "Escalates 1 → 2 → 3 → 4 → 5 Gas Bombs" : "递增召唤 1 → 2 → 3 → 4 → 5 只瓦斯弹")
+                        : (1, 1, lang == "eng" ? "Always 1 Gas Bomb" : "固定召唤 1 只瓦斯弹");
+                    continue;
+                }
+
+                if (string.Equals(propName, "TerrorEelVigor", StringComparison.Ordinal))
+                {
+                    bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is991
+                        ? (7, 7, lang == "eng" ? "7 Vigor" : "7 层活力")
+                        : (6, 6, lang == "eng" ? "6 Vigor" : "6 层活力");
+                    continue;
+                }
+
+                if (string.Equals(propName, "TestSubjectPhase2", StringComparison.Ordinal))
+                {
+                    bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is991
+                        ? (null, null, lang == "eng" ? "Alternates Multi-Claw ↔ Pounce 30(A9:32)" : "多爪与猛扑 30(A9:32) 交替")
+                        : (null, null, lang == "eng" ? "Loops escalating Multi-Claw every turn" : "每回合连续释放递增多爪");
+                    continue;
+                }
+
+                if (string.Equals(propName, "TheForgottenDread", StringComparison.Ordinal))
+                {
+                    bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is991
+                        ? (15, 17, lang == "eng" ? "Flat 15 (A9: 17)" : "固定 15 (A9: 17)")
+                        : (13, 15, lang == "eng" ? "13 (A9: 15) + own Dexterity" : "13 (A9: 15) + 自身敏捷");
                     continue;
                 }
 

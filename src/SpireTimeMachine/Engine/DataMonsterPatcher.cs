@@ -40,7 +40,7 @@ public sealed class DataMonsterPatcher
                     new[] { typeof(AscensionLevel), typeof(int), typeof(int) })
                 ?? throw new MissingMethodException(nameof(AscensionHelper), nameof(AscensionHelper.GetValueIfAscension));
             harmony.Patch(getValInt, prefix: new HarmonyMethod(typeof(DataMonsterPatcher), nameof(BeforeGetValueIfAscensionInt)));
-        }, msg => Log.Error(msg));
+        }, msg => LogErrorSafe(msg));
 
         Assembly sts2Assembly = typeof(MonsterModel).Assembly;
         MethodInfo postfix = AccessTools.Method(typeof(DataMonsterPatcher), nameof(AfterMonsterIntPropertyGet));
@@ -94,7 +94,7 @@ public sealed class DataMonsterPatcher
                 {
                     PatchIntProperty(harmony, postfix, monsterType, timeline.EntityId, propName, isMinHp: false, isMaxHp: false);
                 }
-            }, msg => Log.Error(msg));
+            }, msg => LogErrorSafe(msg));
         }
     }
 
@@ -107,10 +107,12 @@ public sealed class DataMonsterPatcher
         bool isMinHp,
         bool isMaxHp)
     {
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        PropertyInfo? prop = monsterType.GetProperty(propertyName, flags);
-        MethodInfo? getter = prop?.GetGetMethod(nonPublic: true);
-        if (getter == null || prop!.PropertyType != typeof(int))
+        MethodInfo? getter = AccessTools.PropertyGetter(monsterType, propertyName);
+        if (getter != null && getter.DeclaringType != null && getter.DeclaringType != getter.ReflectedType)
+        {
+            getter = AccessTools.DeclaredPropertyGetter(getter.DeclaringType, propertyName) ?? getter;
+        }
+        if (getter == null || getter.ReturnType != typeof(int))
         {
             throw new MissingMemberException(monsterType.FullName, propertyName);
         }
@@ -212,5 +214,17 @@ public sealed class DataMonsterPatcher
         }
 
         __result = value;
+    }
+
+    private static void LogErrorSafe(string msg)
+    {
+        if (ModEntry.IsLiveGodotRuntime)
+        {
+            Log.Error(msg);
+        }
+        else
+        {
+            Console.Error.WriteLine(msg);
+        }
     }
 }

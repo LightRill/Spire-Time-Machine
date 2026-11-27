@@ -58,6 +58,7 @@ internal static class Program
         RunTest("P3_VersionRangeMatcherAndFutureGameResilience", TestVersionRangeMatcherAndResilience);
         RunTest("P3_ClassicRemovedCardsAndPortraitTitleIsolation", () => TestP3ClassicRemovedCardsAndPortraitTitleIsolation(repoRoot, patchesDir));
         RunTest("V01071_HandlersAndMultiVersionTimelines", () => TestV01071HandlersAndMultiVersionTimelines(patchesDir));
+        RunTest("V01032_HandlersAndMultiVersionTimelines", () => TestV01032HandlersAndMultiVersionTimelines(patchesDir));
 
         Console.WriteLine();
         Console.WriteLine($"TEST SUMMARY: {_passed} passed, {_failed} failed.");
@@ -107,7 +108,7 @@ internal static class Program
     {
         Assert(Directory.Exists(patchesDir), $"Patches directory not found: {patchesDir}");
         string[] files = Directory.GetFiles(patchesDir, "*.json");
-        Assert(files.Length >= 4, $"Expected at least 4 patch files, found {files.Length}");
+        Assert(files.Length >= 5, $"Expected at least 5 patch files, found {files.Length}");
 
         var registry = new RollbackRegistry();
         registry.LoadFromJsonStrings(files.Select(File.ReadAllText));
@@ -563,7 +564,7 @@ internal static class Program
         }
 
         Console.WriteLine($"       Verified {checkedEntries} patch entries directly against real sts2.dll (v0.114.0)!");
-        Assert(checkedEntries >= 219, $"Expected at least 219 verified entries, got {checkedEntries}");
+        Assert(checkedEntries >= 340, $"Expected at least 340 verified entries, got {checkedEntries}");
     }
 
     private static void TestLocOverlayPatcher(string patchesDir)
@@ -719,7 +720,59 @@ internal static class Program
             new InfusedCoreV01032Handler(),
             new TheBootV01032Handler(),
             new SlipperyBridgeV01032Handler(),
-            new WarHistorianRepyV01032Handler()
+            new WarHistorianRepyV01032Handler(),
+            // v0.103.2 -> v0.99.1 (Cards)
+            new ArsenalV0991Handler(),
+            new BeaconOfHopeV0991Handler(),
+            new BegoneV0991Handler(),
+            new BladeOfInkV0991Handler(),
+            new BorrowedTimeV0991Handler(),
+            new ChargeV0991Handler(),
+            new CinderV0991Handler(),
+            new DominateV0991Handler(),
+            new ExpectAFightV0991Handler(),
+            new SidestepFollowThroughV0991Handler(),
+            new GlowV0991Handler(),
+            new GraveWardenV0991Handler(),
+            new HiddenGemV0991Handler(),
+            new MementoMoriV0991Handler(),
+            new NeowsFuryV0991Handler(),
+            new NotYetGrappleV0991Handler(),
+            new ParryV0991Handler(),
+            new RocketPunchV0991Handler(),
+            new SeanceV0991Handler(),
+            new SpiteV0991Handler(),
+            new SpoilsOfBattleV0991Handler(),
+            new StokeV0991Handler(),
+            new SwordSageV0991Handler(),
+            // v0.103.2 -> v0.99.1 (Monsters)
+            new CrusherV0991Handler(),
+            new RocketV0991Handler(),
+            new DecimillipedeV0991Handler(),
+            new HauntedShipV0991Handler(),
+            new LivingFogV0991Handler(),
+            new SkulkingColonyV0991Handler(),
+            new TerrorEelV0991Handler(),
+            new TestSubjectV0991Handler(),
+            new TheForgottenV0991Handler(),
+            // v0.103.2 -> v0.99.1 (Relics, Ancients & Events)
+            new AmethystAubergineV0991Handler(),
+            new BowlerHatV0991Handler(),
+            new LuckyFyshV0991Handler(),
+            new OldCoinV0991Handler(),
+            new TheCourierV0991Handler(),
+            new PendulumV0991Handler(),
+            new RegaliteV0991Handler(),
+            new StoneCrackerV0991Handler(),
+            new TinyMailboxV0991Handler(),
+            new TriBoomerangV0991Handler(),
+            new VexingPuzzleboxV0991Handler(),
+            new DenseVegetationV0991Handler(),
+            new EndlessConveyorV0991Handler(),
+            new MorphicGroveV0991Handler(),
+            new SpiritGrafterV0991Handler(),
+            new WaterloggedScriptoriumV0991Handler(),
+            new WhisperingHollowV0991Handler()
         };
 
         try
@@ -1387,10 +1440,11 @@ internal static class Program
         const string followThroughPortrait = "res://SpireTimeMachine/assets/legacy/cards/follow_through.png";
         const string scarePortrait = "res://SpireTimeMachine/assets/legacy/cards/scare.png";
         const string rapidShotPortrait = "res://SpireTimeMachine/assets/legacy/cards/rapid_shot.png";
+        const string grapplePortrait = "res://SpireTimeMachine/assets/legacy/cards/grapple.png";
 
         // 1. Verify packed historical portraits exist on disk and have valid PNG magic headers
         string legacyCardsDir = Path.Combine(repoRoot, "src", "SpireTimeMachine", "SpireTimeMachine", "assets", "legacy", "cards");
-        foreach (string pngName in new[] { "follow_through.png", "scare.png", "rapid_shot.png" })
+        foreach (string pngName in new[] { "follow_through.png", "scare.png", "rapid_shot.png", "grapple.png" })
         {
             string full = Path.Combine(legacyCardsDir, pngName);
             Assert(File.Exists(full), $"Missing extracted official portrait: {full}");
@@ -1431,15 +1485,34 @@ internal static class Program
                 return active != null && string.Equals(active.TargetVersion, followHandler.TargetVersion, StringComparison.OrdinalIgnoreCase);
             });
 
+            var follow991Handler = new SidestepFollowThroughV0991Handler();
+            Assert(follow991Handler.CheckCompatibility(out string? follow991CompatErr), $"SidestepFollowThroughV0991Handler compat failed: {follow991CompatErr}");
+            follow991Handler.Install(harmony, () =>
+            {
+                VersionSnapshot? active = pm.GetActiveSnapshot(follow991Handler.EntityId);
+                return active != null && string.Equals(active.TargetVersion, follow991Handler.TargetVersion, StringComparison.OrdinalIgnoreCase);
+            });
+
+            var grappleHandler = new NotYetGrappleV0991Handler();
+            Assert(grappleHandler.CheckCompatibility(out string? grappleCompatErr), $"NotYetGrappleV0991Handler compat failed: {grappleCompatErr}");
+            grappleHandler.Install(harmony, () =>
+            {
+                VersionSnapshot? active = pm.GetActiveSnapshot(grappleHandler.EntityId);
+                return active != null && string.Equals(active.TargetVersion, grappleHandler.TargetVersion, StringComparison.OrdinalIgnoreCase);
+            });
+
             EntityTimeline? sidestepTl = reg.GetTimeline("CARD.SIDESTEP");
-            Assert(sidestepTl != null && sidestepTl.Snapshots.Count == 2,
-                $"CARD.SIDESTEP must have 2 historical snapshots (0.107.1 Scare & 0.103.2 FollowThrough), got {sidestepTl?.Snapshots.Count}");
+            Assert(sidestepTl != null && sidestepTl.Snapshots.Count == 3,
+                $"CARD.SIDESTEP must have 3 historical snapshots (0.107.1 Scare, 0.103.2 FollowThrough, 0.99.1 FollowThrough), got {sidestepTl?.Snapshots.Count}");
             VersionSnapshot? scareSnap = sidestepTl!.FindByTargetVersion("0.107.1");
             Assert(scareSnap != null && scareSnap.Tier == RollbackTier.LegacyRemoved && scareSnap.Directions == ChangeDirection.MixedNeutral,
                 "CARD.SIDESTEP 0.107.1 snapshot must have Tier=LegacyRemoved and Directions=MixedNeutral");
             VersionSnapshot? followSnap = sidestepTl.FindByTargetVersion("0.103.2");
             Assert(followSnap != null && followSnap.Tier == RollbackTier.LegacyRemoved && followSnap.Directions == ChangeDirection.MixedNeutral,
                 "CARD.SIDESTEP 0.103.2 snapshot must have Tier=LegacyRemoved and Directions=MixedNeutral");
+            VersionSnapshot? follow991Snap = sidestepTl.FindByTargetVersion("0.99.1");
+            Assert(follow991Snap != null && follow991Snap.Tier == RollbackTier.LegacyRemoved && follow991Snap.Directions == ChangeDirection.MixedNeutral,
+                "CARD.SIDESTEP 0.99.1 snapshot must have Tier=LegacyRemoved and Directions=MixedNeutral");
 
             // Globally activate Scare AND ensure both FollowThrough preview and vanilla preview stay 100% isolated!
             pm.SetEntityVersion("CARD.SIDESTEP", "0.107.1");
@@ -1494,9 +1567,49 @@ internal static class Program
                 "Vanilla Sidestep TitleLocString must stay vanilla-bound with null override");
 
             MethodInfo sidestepOnPlay = AccessTools.Method(typeof(Sidestep), "OnPlay", new[] { typeof(MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext), typeof(CardPlay) })!;
-            Assert(Harmony.GetPatchInfo(sidestepOnPlay)?.Prefixes.Count >= 2, "Sidestep.OnPlay must have both Scare & FollowThrough prefixes installed");
+            Assert(Harmony.GetPatchInfo(sidestepOnPlay)?.Prefixes.Count >= 3, "Sidestep.OnPlay must have Scare + FollowThrough 0.103.2 + FollowThrough 0.99.1 prefixes installed");
             MethodInfo sidestepTips = AccessTools.PropertyGetter(typeof(Sidestep), "ExtraHoverTips")!;
-            Assert(Harmony.GetPatchInfo(sidestepTips)?.Prefixes.Count >= 2, "Sidestep.ExtraHoverTips must have both Scare & FollowThrough prefixes installed");
+            Assert(Harmony.GetPatchInfo(sidestepTips)?.Prefixes.Count >= 3, "Sidestep.ExtraHoverTips must have all 3 era prefixes installed");
+
+            // 2b. Verify 4th era FollowThrough (v0.99.1): 1-cost Uncommon Attack AllEnemies 6(8) + 1(2) Weak
+            var follow991Card = (Sidestep)Activator.CreateInstance(typeof(Sidestep))!;
+            isMutableProp.SetValue(follow991Card, true);
+            PreviewOverrideScope.BindSnapshot(follow991Card, follow991Snap);
+            Assert(follow991Card.EnergyCost.Canonical == 1 && follow991Card.Rarity == CardRarity.Uncommon &&
+                   follow991Card.Type == CardType.Attack && follow991Card.TargetType == TargetType.AllEnemies &&
+                   follow991Card.DynamicVars.Damage.BaseValue == 6m && follow991Card.DynamicVars.Weak.BaseValue == 1m,
+                "FollowThrough v0.99.1 must be 1-cost Uncommon Attack AllEnemies with Damage=6 and Weak=1");
+            follow991Card.UpgradeInternal(silent: true);
+            Assert(follow991Card.DynamicVars.Damage.BaseValue == 8m && follow991Card.DynamicVars.Weak.BaseValue == 2m,
+                "Upgraded FollowThrough v0.99.1 must have Damage=8 and Weak=2");
+            Assert(CardPortraitOverlay.ResolvePortraitResPath(follow991Card) == followThroughPortrait,
+                "FollowThrough v0.99.1 must resolve follow_through.png portrait");
+
+            // 2c. Verify CARD.NOT_YET -> Grapple (v0.99.1): 1-cost Uncommon Attack AnyEnemy 7(9) + GrapplePower 5(7) + grapple.png
+            VersionSnapshot grappleSnap = reg.GetTimeline("CARD.NOT_YET")!.FindByTargetVersion("0.99.1")!;
+            Assert(grappleSnap.Tier == RollbackTier.LegacyRemoved && grappleSnap.Directions == ChangeDirection.MixedNeutral,
+                "CARD.NOT_YET 0.99.1 snapshot must have Tier=LegacyRemoved and Directions=MixedNeutral");
+            var grappleCard = (NotYet)Activator.CreateInstance(typeof(NotYet))!;
+            var notYetVan = (NotYet)Activator.CreateInstance(typeof(NotYet))!;
+            isMutableProp.SetValue(grappleCard, true);
+            isMutableProp.SetValue(notYetVan, true);
+            PreviewOverrideScope.BindSnapshot(grappleCard, grappleSnap);
+            PreviewOverrideScope.BindVanilla(notYetVan);
+            Assert(grappleCard.EnergyCost.Canonical == 1 && grappleCard.Rarity == CardRarity.Uncommon &&
+                   grappleCard.Type == CardType.Attack && grappleCard.TargetType == TargetType.AnyEnemy &&
+                   !grappleCard.Keywords.Contains(CardKeyword.Exhaust) && grappleCard.CanBeGeneratedInCombat &&
+                   grappleCard.DynamicVars.Damage.BaseValue == 7m && grappleCard.DynamicVars["GrapplePower"].BaseValue == 5m,
+                "Grapple v0.99.1 must be 1-cost Uncommon non-Exhaust Attack targeting AnyEnemy with Damage=7, GrapplePower=5");
+            grappleCard.UpgradeInternal(silent: true);
+            Assert(grappleCard.DynamicVars.Damage.BaseValue == 9m && grappleCard.DynamicVars["GrapplePower"].BaseValue == 7m,
+                "Upgraded Grapple v0.99.1 must have Damage=9, GrapplePower=7");
+            Assert(CardPortraitOverlay.ResolvePortraitResPath(grappleCard) == grapplePortrait &&
+                   CardPortraitOverlay.ResolvePortraitResPath(notYetVan) == null,
+                "Grapple must resolve grapple.png while vanilla NotYet stays untouched");
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(grappleCard.TitleLocString, "zhs", out bool gb1, out string? gTitleZhs) && gb1 && gTitleZhs == "擒拿",
+                $"Grapple v0.99.1 zhs title expected '擒拿', got '{gTitleZhs}'");
+            Assert(PreviewOverrideScope.TryGetBoundLocOverride(grappleCard.TitleLocString, "eng", out bool gb2, out string? gTitleEng) && gb2 && gTitleEng == "Grapple",
+                $"Grapple v0.99.1 eng title expected 'Grapple', got '{gTitleEng}'");
 
             // 3. Verify CARD.TWIN_SHOT -> RapidShot (v0.113.0) title & portrait isolation
             VersionSnapshot rapidSnap = reg.GetTimeline("CARD.TWIN_SHOT")!.FindByTargetVersion("0.113.0")!;
@@ -1581,7 +1694,59 @@ internal static class Program
             new InfusedCoreV01032Handler(),
             new TheBootV01032Handler(),
             new SlipperyBridgeV01032Handler(),
-            new WarHistorianRepyV01032Handler()
+            new WarHistorianRepyV01032Handler(),
+            // v0.103.2 -> v0.99.1 (Cards)
+            new ArsenalV0991Handler(),
+            new BeaconOfHopeV0991Handler(),
+            new BegoneV0991Handler(),
+            new BladeOfInkV0991Handler(),
+            new BorrowedTimeV0991Handler(),
+            new ChargeV0991Handler(),
+            new CinderV0991Handler(),
+            new DominateV0991Handler(),
+            new ExpectAFightV0991Handler(),
+            new SidestepFollowThroughV0991Handler(),
+            new GlowV0991Handler(),
+            new GraveWardenV0991Handler(),
+            new HiddenGemV0991Handler(),
+            new MementoMoriV0991Handler(),
+            new NeowsFuryV0991Handler(),
+            new NotYetGrappleV0991Handler(),
+            new ParryV0991Handler(),
+            new RocketPunchV0991Handler(),
+            new SeanceV0991Handler(),
+            new SpiteV0991Handler(),
+            new SpoilsOfBattleV0991Handler(),
+            new StokeV0991Handler(),
+            new SwordSageV0991Handler(),
+            // v0.103.2 -> v0.99.1 (Monsters)
+            new CrusherV0991Handler(),
+            new RocketV0991Handler(),
+            new DecimillipedeV0991Handler(),
+            new HauntedShipV0991Handler(),
+            new LivingFogV0991Handler(),
+            new SkulkingColonyV0991Handler(),
+            new TerrorEelV0991Handler(),
+            new TestSubjectV0991Handler(),
+            new TheForgottenV0991Handler(),
+            // v0.103.2 -> v0.99.1 (Relics, Ancients & Events)
+            new AmethystAubergineV0991Handler(),
+            new BowlerHatV0991Handler(),
+            new LuckyFyshV0991Handler(),
+            new OldCoinV0991Handler(),
+            new TheCourierV0991Handler(),
+            new PendulumV0991Handler(),
+            new RegaliteV0991Handler(),
+            new StoneCrackerV0991Handler(),
+            new TinyMailboxV0991Handler(),
+            new TriBoomerangV0991Handler(),
+            new VexingPuzzleboxV0991Handler(),
+            new DenseVegetationV0991Handler(),
+            new EndlessConveyorV0991Handler(),
+            new MorphicGroveV0991Handler(),
+            new SpiritGrafterV0991Handler(),
+            new WaterloggedScriptoriumV0991Handler(),
+            new WhisperingHollowV0991Handler()
         };
 
         try
@@ -1865,6 +2030,362 @@ internal static class Program
             Dictionary<string, string> nerfAndLeans = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
             Assert(nerfAndLeans.TryGetValue("MONSTER.HAUNTED_SHIP", out string? hsPin) && hsPin == "0.103.2",
                 $"PlayerNerf | MixedLeansNerf must pin MONSTER.HAUNTED_SHIP to 0.103.2, got '{hsPin}'");
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    private static void TestV01032HandlersAndMultiVersionTimelines(string patchesDir)
+    {
+        RollbackRegistry reg = LoadRealRegistry(patchesDir);
+        var pm = new ProfileManager(reg, () => null, _ => { }, () => false);
+        var guard = new CompatibilityGuard();
+        var harmony = new Harmony("yu.SpireTimeMachine.Tests.V01032");
+
+        IBalanceRollbackHandler[] handlers =
+        {
+            // Multi-era coexisting handlers
+            new BladeOfInkV01071Handler(),
+            new BladeOfInkV01032Handler(),
+            new BladeOfInkV0991Handler(),
+            new ExpectAFightV01111Handler(),
+            new ExpectAFightV01071Handler(),
+            new ExpectAFightV0991Handler(),
+            new MementoMoriV01111Handler(),
+            new MementoMoriV0991Handler(),
+            new SidestepScareV01071Handler(),
+            new SidestepFollowThroughV01032Handler(),
+            new SidestepFollowThroughV0991Handler(),
+            new ParryV01032Handler(),
+            new ParryV0991Handler(),
+            new SwordSageV01032Handler(),
+            new SwordSageV0991Handler(),
+            new RocketPunchV01071Handler(),
+            new RocketPunchV0991Handler(),
+            new NeowsFuryV01032Handler(),
+            new NeowsFuryV0991Handler(),
+            new RegaliteV01071Handler(),
+            new RegaliteV0991Handler(),
+            new HauntedShipV01032Handler(),
+            new HauntedShipV0991Handler(),
+            new SkulkingColonyV01032Handler(),
+            new SkulkingColonyV0991Handler(),
+            // Remaining v0.99.1 handlers
+            new ArsenalV0991Handler(),
+            new BeaconOfHopeV0991Handler(),
+            new BegoneV0991Handler(),
+            new BorrowedTimeV0991Handler(),
+            new ChargeV0991Handler(),
+            new CinderV0991Handler(),
+            new DominateV0991Handler(),
+            new GlowV0991Handler(),
+            new GraveWardenV0991Handler(),
+            new HiddenGemV0991Handler(),
+            new NotYetGrappleV0991Handler(),
+            new SeanceV0991Handler(),
+            new SpiteV0991Handler(),
+            new SpoilsOfBattleV0991Handler(),
+            new StokeV0991Handler(),
+            new CrusherV0991Handler(),
+            new RocketV0991Handler(),
+            new DecimillipedeV0991Handler(),
+            new LivingFogV0991Handler(),
+            new TerrorEelV0991Handler(),
+            new TestSubjectV0991Handler(),
+            new TheForgottenV0991Handler(),
+            new AmethystAubergineV0991Handler(),
+            new BowlerHatV0991Handler(),
+            new LuckyFyshV0991Handler(),
+            new OldCoinV0991Handler(),
+            new TheCourierV0991Handler(),
+            new PendulumV0991Handler(),
+            new StoneCrackerV0991Handler(),
+            new TinyMailboxV0991Handler(),
+            new TriBoomerangV0991Handler(),
+            new VexingPuzzleboxV0991Handler(),
+            new DenseVegetationV0991Handler(),
+            new EndlessConveyorV0991Handler(),
+            new MorphicGroveV0991Handler(),
+            new SpiritGrafterV0991Handler(),
+            new WaterloggedScriptoriumV0991Handler(),
+            new WhisperingHollowV0991Handler()
+        };
+
+        try
+        {
+            new DataCardPatcher().Install(harmony, reg, pm, guard);
+            new DataMonsterPatcher().Install(harmony, reg, pm, guard);
+            new DataAncientPatcher().Install(harmony, reg, pm, guard);
+            new LocOverlayPatcher().Install(harmony, reg, pm, guard);
+
+            foreach (IBalanceRollbackHandler h in handlers)
+            {
+                Assert(h.CheckCompatibility(out string? err), $"{h.HandlerId} failed compat: {err}");
+                h.Install(harmony, () =>
+                {
+                    VersionSnapshot? active = pm.GetActiveSnapshot(h.EntityId);
+                    return active != null && string.Equals(active.TargetVersion, h.TargetVersion, StringComparison.OrdinalIgnoreCase);
+                });
+            }
+            Assert(guard.IncompatibleCount == 0, $"V01032 test encountered {guard.IncompatibleCount} incompatible hook(s)");
+
+            PropertyInfo isMutableProp = typeof(AbstractModel).GetProperty("IsMutable", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+
+            // 1. Representative DataOnly cards from v0.103.2.json
+            var acro = (Acrobatics)Activator.CreateInstance(typeof(Acrobatics))!;
+            PreviewOverrideScope.BindSnapshot(acro, reg.GetTimeline("CARD.ACROBATICS")!.FindByTargetVersion("0.99.1")!);
+            Assert(acro.Rarity == CardRarity.Common, $"Acrobatics v0.99.1 expected Common, got {acro.Rarity}");
+
+            var celMight = (CelestialMight)Activator.CreateInstance(typeof(CelestialMight))!;
+            isMutableProp.SetValue(celMight, true);
+            PreviewOverrideScope.BindSnapshot(celMight, reg.GetTimeline("CARD.CELESTIAL_MIGHT")!.FindByTargetVersion("0.99.1")!);
+            Assert(celMight.DynamicVars.Damage.BaseValue == 6m, "CelestialMight v0.99.1 expected Damage=6");
+            celMight.UpgradeInternal(silent: true);
+            Assert(celMight.DynamicVars.Damage.BaseValue == 8m, "CelestialMight+ v0.99.1 expected Damage=8");
+
+            var guiding = (GuidingStar)Activator.CreateInstance(typeof(GuidingStar))!;
+            PreviewOverrideScope.BindSnapshot(guiding, reg.GetTimeline("CARD.GUIDING_STAR")!.FindByTargetVersion("0.99.1")!);
+            Assert(guiding.CanonicalStarCost == 2, $"GuidingStar v0.99.1 expected StarCost=2, got {guiding.CanonicalStarCost}");
+
+            var prod = (Production)Activator.CreateInstance(typeof(Production))!;
+            isMutableProp.SetValue(prod, true);
+            PreviewOverrideScope.BindSnapshot(prod, reg.GetTimeline("CARD.PRODUCTION")!.FindByTargetVersion("0.99.1")!);
+            Assert(prod.EnergyCost.Canonical == 0 && prod.Keywords.Contains(CardKeyword.Exhaust),
+                "Production v0.99.1 must cost 0 and have Exhaust");
+
+            // 2. Handler Cards & 4-Era Timelines
+            var begone = (Begone)Activator.CreateInstance(typeof(Begone))!;
+            isMutableProp.SetValue(begone, true);
+            PreviewOverrideScope.BindSnapshot(begone, reg.GetTimeline("CARD.BEGONE")!.FindByTargetVersion("0.99.1")!);
+            Assert(begone.Type == CardType.Attack && begone.TargetType == TargetType.AnyEnemy && begone.DynamicVars.Damage.BaseValue == 4m,
+                "Begone v0.99.1 must be Attack AnyEnemy with Damage=4");
+            begone.UpgradeInternal(silent: true);
+            Assert(begone.DynamicVars.Damage.BaseValue == 5m, "Begone+ v0.99.1 must upgrade Damage to 5");
+
+            var blade991 = (BladeOfInk)Activator.CreateInstance(typeof(BladeOfInk))!;
+            isMutableProp.SetValue(blade991, true);
+            PreviewOverrideScope.BindSnapshot(blade991, reg.GetTimeline("CARD.BLADE_OF_INK")!.FindByTargetVersion("0.99.1")!);
+            Assert(blade991.DynamicVars.Strength.BaseValue == 2m && !blade991.DynamicVars.ContainsKey("Cards"),
+                "BladeOfInk v0.99.1 must expose Strength=2 without Cards");
+            blade991.UpgradeInternal(silent: true);
+            Assert(blade991.DynamicVars.Strength.BaseValue == 3m, "BladeOfInk+ v0.99.1 must upgrade Strength to 3");
+
+            var borrowed = (BorrowedTime)Activator.CreateInstance(typeof(BorrowedTime))!;
+            isMutableProp.SetValue(borrowed, true);
+            PreviewOverrideScope.BindSnapshot(borrowed, reg.GetTimeline("CARD.BORROWED_TIME")!.FindByTargetVersion("0.99.1")!);
+            Assert(borrowed.EnergyCost.Canonical == 0 && borrowed.DynamicVars.Doom.BaseValue == 3m && borrowed.DynamicVars.Energy.BaseValue == 1m,
+                "BorrowedTime v0.99.1 must cost 0 with Doom=3, Energy=1");
+            borrowed.UpgradeInternal(silent: true);
+            Assert(borrowed.DynamicVars.Energy.BaseValue == 2m, "BorrowedTime+ v0.99.1 must upgrade Energy to 2");
+
+            var dominate = (Dominate)Activator.CreateInstance(typeof(Dominate))!;
+            isMutableProp.SetValue(dominate, true);
+            PreviewOverrideScope.BindSnapshot(dominate, reg.GetTimeline("CARD.DOMINATE")!.FindByTargetVersion("0.99.1")!);
+            Assert(dominate.Rarity == CardRarity.Uncommon && !dominate.DynamicVars.ContainsKey("VulnerablePower"),
+                "Dominate v0.99.1 must be Uncommon without VulnerablePower");
+            dominate.UpgradeInternal(silent: true);
+            Assert(!dominate.Keywords.Contains(CardKeyword.Exhaust), "Dominate+ v0.99.1 must remove Exhaust");
+
+            var expect991 = (ExpectAFight)Activator.CreateInstance(typeof(ExpectAFight))!;
+            PreviewOverrideScope.BindSnapshot(expect991, reg.GetTimeline("CARD.EXPECT_A_FIGHT")!.FindByTargetVersion("0.99.1")!);
+            Assert(expect991.EnergyCost.Canonical == 2 && !expect991.GainsBlock && expect991.DynamicVars.ContainsKey("CalculatedEnergy"),
+                "ExpectAFight v0.99.1 must cost 2, disable GainsBlock, and expose CalculatedEnergy");
+
+            var memento991 = (MementoMori)Activator.CreateInstance(typeof(MementoMori))!;
+            PreviewOverrideScope.BindSnapshot(memento991, reg.GetTimeline("CARD.MEMENTO_MORI")!.FindByTargetVersion("0.99.1")!);
+            Assert(memento991.EnergyCost.Canonical == 1 && memento991.TargetType == TargetType.AnyEnemy &&
+                   !memento991.Keywords.Contains(CardKeyword.Sly) && memento991.DynamicVars.CalculationBase.BaseValue == 8m,
+                "MementoMori v0.99.1 must cost 1, target AnyEnemy, drop Sly, CalculationBase=8");
+
+            var spite = (Spite)Activator.CreateInstance(typeof(Spite))!;
+            isMutableProp.SetValue(spite, true);
+            PreviewOverrideScope.BindSnapshot(spite, reg.GetTimeline("CARD.SPITE")!.FindByTargetVersion("0.99.1")!);
+            Assert(spite.DynamicVars.Damage.BaseValue == 6m && spite.DynamicVars.Cards.BaseValue == 1m,
+                "Spite v0.99.1 must expose Damage=6 and Cards=1");
+            spite.UpgradeInternal(silent: true);
+            Assert(spite.DynamicVars.Damage.BaseValue == 9m, "Spite+ v0.99.1 must upgrade Damage to 9");
+
+            var spoils = (SpoilsOfBattle)Activator.CreateInstance(typeof(SpoilsOfBattle))!;
+            isMutableProp.SetValue(spoils, true);
+            PreviewOverrideScope.BindSnapshot(spoils, reg.GetTimeline("CARD.SPOILS_OF_BATTLE")!.FindByTargetVersion("0.99.1")!);
+            Assert(spoils.DynamicVars.Forge.BaseValue == 10m && !spoils.DynamicVars.ContainsKey("Cards"),
+                "SpoilsOfBattle v0.99.1 must expose Forge=10 without Cards");
+            spoils.UpgradeInternal(silent: true);
+            Assert(spoils.DynamicVars.Forge.BaseValue == 15m, "SpoilsOfBattle+ v0.99.1 must upgrade Forge to 15");
+
+            var stoke = (Stoke)Activator.CreateInstance(typeof(Stoke))!;
+            isMutableProp.SetValue(stoke, true);
+            PreviewOverrideScope.BindSnapshot(stoke, reg.GetTimeline("CARD.STOKE")!.FindByTargetVersion("0.99.1")!);
+            Assert(stoke.Keywords.Contains(CardKeyword.Exhaust), "Stoke v0.99.1 must have Exhaust");
+            stoke.UpgradeInternal(silent: true);
+            Assert(stoke.EnergyCost.GetResolved() == 0, "Stoke+ v0.99.1 must upgrade resolved cost to 0");
+
+            var hiddenGem = (HiddenGem)Activator.CreateInstance(typeof(HiddenGem))!;
+            PreviewOverrideScope.BindSnapshot(hiddenGem, reg.GetTimeline("CARD.HIDDEN_GEM")!.FindByTargetVersion("0.99.1")!);
+            Assert(hiddenGem.CanBeGeneratedInCombat, "HiddenGem v0.99.1 must allow combat generation");
+
+            pm.SetEntityVersion("CARD.BEACON_OF_HOPE", "0.99.1");
+            var beaconPower = (BeaconOfHopePower)Activator.CreateInstance(typeof(BeaconOfHopePower))!;
+            Assert(beaconPower.StackType == PowerStackType.Counter, "BeaconOfHopePower v0.99.1 must use Counter stack type");
+            pm.ResetAllToLatest();
+
+            // 3. Relics & Instinct Enchantment (live handler hooks + DataRelicPatcher manifest specs)
+            var aubergine = (AmethystAubergine)Activator.CreateInstance(typeof(AmethystAubergine))!;
+            var aubergineVan = (AmethystAubergine)Activator.CreateInstance(typeof(AmethystAubergine))!;
+            VersionSnapshot aubSnap = reg.GetTimeline("RELIC.AMETHYST_AUBERGINE")!.FindByTargetVersion("0.99.1")!;
+            PreviewOverrideScope.BindSnapshot(aubergine, aubSnap);
+            PreviewOverrideScope.BindVanilla(aubergineVan);
+            Assert(aubergine.IsAllowedInShops && !aubergineVan.IsAllowedInShops && aubSnap.Entry.RollbackTo.Relic?.CanonicalVars?["Gold"] == 10m,
+                "AmethystAubergine v0.99.1 must allow Shops (handler) with Gold=10 (manifest) while vanilla blocks Shops");
+
+            var courier = (TheCourier)Activator.CreateInstance(typeof(TheCourier))!;
+            PreviewOverrideScope.BindSnapshot(courier, reg.GetTimeline("RELIC.THE_COURIER")!.FindByTargetVersion("0.99.1")!);
+            Assert(courier.IsAllowedInShops, "TheCourier v0.99.1 must allow Shops");
+
+            var pendulum = (Pendulum)Activator.CreateInstance(typeof(Pendulum))!;
+            PreviewOverrideScope.BindSnapshot(pendulum, reg.GetTimeline("RELIC.PENDULUM")!.FindByTargetVersion("0.99.1")!);
+            Assert(!pendulum.ShowCounter && !pendulum.DynamicVars.ContainsKey("Turns"),
+                "Pendulum v0.99.1 must hide counter and drop Turns var");
+
+            VersionSnapshot mailboxSnap = reg.GetTimeline("RELIC.TINY_MAILBOX")!.FindByTargetVersion("0.99.1")!;
+            Assert(mailboxSnap.Entry.RollbackTo.Relic?.Rarity == "Common", "TinyMailbox v0.99.1 manifest must set Common rarity");
+            VersionSnapshot bowlerSnap = reg.GetTimeline("RELIC.BOWLER_HAT")!.FindByTargetVersion("0.99.1")!;
+            Assert(bowlerSnap.Entry.RollbackTo.Relic?.CanonicalVars?["GoldIncrease"] == 1.2m, "BowlerHat v0.99.1 manifest must set GoldIncrease=1.2");
+            VersionSnapshot crackerSnap = reg.GetTimeline("RELIC.STONE_CRACKER")!.FindByTargetVersion("0.99.1")!;
+            Assert(crackerSnap.Entry.RollbackTo.Relic?.CanonicalVars?["Cards"] == 3m, "StoneCracker v0.99.1 manifest must set Cards=3");
+
+            var boomerang = (TriBoomerang)Activator.CreateInstance(typeof(TriBoomerang))!;
+            PreviewOverrideScope.BindSnapshot(boomerang, reg.GetTimeline("RELIC.TRI_BOOMERANG")!.FindByTargetVersion("0.99.1")!);
+            using (PreviewOverrideScope.EnterPreviewContextFor(boomerang))
+            {
+                var instinct991 = (Instinct)Activator.CreateInstance(typeof(Instinct))!;
+                Assert(instinct991.EnchantDamageMultiplicative(10m, ValueProp.Move) == 1m,
+                    "Instinct under TriBoomerang v0.99.1 preview must NOT double attack damage");
+            }
+            var instinctVan = (Instinct)Activator.CreateInstance(typeof(Instinct))!;
+            Assert(instinctVan.EnchantDamageMultiplicative(10m, ValueProp.Move) == 2m,
+                "Vanilla Instinct must double powered attack damage");
+
+            // 4. Monsters: Crusher/CrabRage, Decimillipede (all 3 segments!), HauntedShip 3-era, SkulkingColony 3-era, TestSubject, TheForgotten
+            pm.SetEntityVersion("MONSTER.CRUSHER", "0.99.1");
+            var crabRage = (CrabRagePower)Activator.CreateInstance(typeof(CrabRagePower))!;
+            Assert(crabRage.DynamicVars.Strength.BaseValue == 5m,
+                $"CrabRagePower under Crusher v0.99.1 expected Strength=5, got {crabRage.DynamicVars.Strength.BaseValue}");
+            pm.ResetAllToLatest();
+
+            pm.SetEntityVersion("MONSTER.DECIMILLIPEDE_SEGMENT_FRONT", "0.99.1");
+            var segFront = (DecimillipedeSegmentFront)Activator.CreateInstance(typeof(DecimillipedeSegmentFront))!;
+            var segMid = (DecimillipedeSegmentMiddle)Activator.CreateInstance(typeof(DecimillipedeSegmentMiddle))!;
+            var segBack = (DecimillipedeSegmentBack)Activator.CreateInstance(typeof(DecimillipedeSegmentBack))!;
+            using (PreviewOverrideScope.EnterAscensionSimulation(false))
+            {
+                Assert(segFront.MinInitialHp == 42 && segFront.MaxInitialHp == 48 &&
+                       segMid.MinInitialHp == 42 && segMid.MaxInitialHp == 48 &&
+                       segBack.MinInitialHp == 42 && segBack.MaxInitialHp == 48,
+                    "All 3 Decimillipede segments under v0.99.1 must roll back to 42-48 base HP");
+            }
+            using (PreviewOverrideScope.EnterAscensionSimulation(true))
+            {
+                Assert(segFront.MinInitialHp == 48 && segFront.MaxInitialHp == 56 &&
+                       segMid.MinInitialHp == 48 && segBack.MaxInitialHp == 56,
+                    "All 3 Decimillipede segments under v0.99.1 must roll back to 48-56 A8 HP");
+            }
+            pm.ResetAllToLatest();
+
+            pm.SetEntityVersion("MONSTER.HAUNTED_SHIP", "0.99.1");
+            var ship = (HauntedShip)Activator.CreateInstance(typeof(HauntedShip))!;
+            var shipSm991 = (MonsterMoveStateMachine)typeof(HauntedShip).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(ship, null)!;
+            var ram991 = (MoveState)shipSm991.States["RAMMING_SPEED_MOVE"];
+            var haunt991 = (MoveState)shipSm991.States["HAUNT_MOVE"];
+            Assert(shipSm991.StateLog.Count > 0 && shipSm991.StateLog[0].Id == "RAMMING_SPEED_MOVE" &&
+                   ram991.Intents.OfType<StatusIntent>().Any() &&
+                   haunt991.Intents.OfType<DebuffIntent>().Any() && !haunt991.Intents.OfType<StatusIntent>().Any(),
+                "HauntedShip v0.99.1 must open with Status RAMMING_SPEED_MOVE and Debuff-only HAUNT_MOVE");
+
+            pm.SetEntityVersion("MONSTER.SKULKING_COLONY", "0.99.1");
+            var colony = (SkulkingColony)Activator.CreateInstance(typeof(SkulkingColony))!;
+            var colonySm991 = (MonsterMoveStateMachine)typeof(SkulkingColony).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(colony, null)!;
+            Assert(colonySm991.States.ContainsKey("SUPER_CRAB_MOVE") &&
+                   ((MoveState)colonySm991.States["SMASH_MOVE"]).Intents.OfType<StatusIntent>().Any() &&
+                   ((MoveState)colonySm991.States["INERTIA_MOVE"]).Intents.OfType<DefendIntent>().Any(),
+                "SkulkingColony v0.99.1 must restore SUPER_CRAB_MOVE, Status SMASH_MOVE, and Defend+Buff INERTIA_MOVE");
+
+            pm.SetEntityVersion("MONSTER.TEST_SUBJECT", "0.99.1");
+            var subject = (TestSubject)Activator.CreateInstance(typeof(TestSubject))!;
+            var subjectSm991 = (MonsterMoveStateMachine)typeof(TestSubject).GetMethod("GenerateMoveStateMachine", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(subject, null)!;
+            Assert(subjectSm991.States.ContainsKey("POUNCE_MOVE") &&
+                   ((MoveState)subjectSm991.States["MULTI_CLAW_MOVE"]).FollowUpState?.Id == "POUNCE_MOVE" &&
+                   ((MoveState)subjectSm991.States["POUNCE_MOVE"]).FollowUpState?.Id == "MULTI_CLAW_MOVE",
+                "TestSubject v0.99.1 must restore POUNCE_MOVE alternating with MULTI_CLAW_MOVE");
+
+            var forgotten = (TheForgotten)Activator.CreateInstance(typeof(TheForgotten))!;
+            PropertyInfo dreadProp = typeof(TheForgotten).GetProperty("DreadDamage", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            VersionSnapshot forgotten991 = reg.GetTimeline("MONSTER.THE_FORGOTTEN")!.FindByTargetVersion("0.99.1")!;
+            using (PreviewOverrideScope.EnterMonsterPreview(forgotten991, forceVanilla: false))
+            using (PreviewOverrideScope.EnterAscensionSimulation(false))
+            {
+                Assert((int)dreadProp.GetValue(forgotten)! == 15, "TheForgotten v0.99.1 base DreadDamage must be flat 15 without null Creature crash");
+            }
+            using (PreviewOverrideScope.EnterMonsterPreview(forgotten991, forceVanilla: false))
+            using (PreviewOverrideScope.EnterAscensionSimulation(true))
+            {
+                Assert((int)dreadProp.GetValue(forgotten)! == 17, "TheForgotten v0.99.1 A9 DreadDamage must be flat 17");
+            }
+            pm.ResetAllToLatest();
+
+            // 5. Events: DenseVegetation, EndlessConveyor, MorphicGrove, SpiritGrafter, WaterloggedScriptorium 3-era, WhisperingHollow
+            var dense = (DenseVegetation)Activator.CreateInstance(typeof(DenseVegetation))!;
+            PreviewOverrideScope.BindSnapshot(dense, reg.GetTimeline("EVENT.DENSE_VEGETATION")!.FindByTargetVersion("0.99.1")!);
+            Assert(dense.DynamicVars.HpLoss.BaseValue == 11m, $"DenseVegetation v0.99.1 expected HpLoss=11, got {dense.DynamicVars.HpLoss.BaseValue}");
+
+            var conveyor = (EndlessConveyor)Activator.CreateInstance(typeof(EndlessConveyor))!;
+            PreviewOverrideScope.BindSnapshot(conveyor, reg.GetTimeline("EVENT.ENDLESS_CONVEYOR")!.FindByTargetVersion("0.99.1")!);
+            Assert(conveyor.DynamicVars.Gold.BaseValue == 35m, $"EndlessConveyor v0.99.1 expected Gold=35, got {conveyor.DynamicVars.Gold.BaseValue}");
+
+            var morphic = (MorphicGrove)Activator.CreateInstance(typeof(MorphicGrove))!;
+            PreviewOverrideScope.BindSnapshot(morphic, reg.GetTimeline("EVENT.MORPHIC_GROVE")!.FindByTargetVersion("0.99.1")!);
+            Assert(morphic.DynamicVars.ContainsKey("Gold") && morphic.DynamicVars.Gold.BaseValue == 100m,
+                "MorphicGrove v0.99.1 must restore GoldVar(100)");
+
+            var scriptorium991 = (WaterloggedScriptorium)Activator.CreateInstance(typeof(WaterloggedScriptorium))!;
+            PreviewOverrideScope.BindSnapshot(scriptorium991, reg.GetTimeline("EVENT.WATERLOGGED_SCRIPTORIUM")!.FindByTargetVersion("0.99.1")!);
+            Assert(scriptorium991.DynamicVars.Gold.BaseValue == 65m && scriptorium991.DynamicVars["PricklySpongeGold"].BaseValue == 155m,
+                "WaterloggedScriptorium v0.99.1 must set Gold=65 and PricklySpongeGold=155");
+
+            var hollow = (WhisperingHollow)Activator.CreateInstance(typeof(WhisperingHollow))!;
+            PreviewOverrideScope.BindSnapshot(hollow, reg.GetTimeline("EVENT.WHISPERING_HOLLOW")!.FindByTargetVersion("0.99.1")!);
+            Assert(hollow.DynamicVars.Gold.BaseValue == 50m, $"WhisperingHollow v0.99.1 expected Gold=50, got {hollow.DynamicVars.Gold.BaseValue}");
+
+            // 6. Smart Preset Verification across all 5 patches (Rule-1, Rule-2 peaks, user-confirmed directions)
+            Dictionary<string, string> pureNerfs = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf);
+            Assert(pureNerfs.TryGetValue("CARD.ANTICIPATE", out string? antPin) && antPin == "0.99.1",
+                $"Rule-2 peak CARD.ANTICIPATE must pin to 0.99.1, got '{antPin}'");
+            Assert(pureNerfs.TryGetValue("CARD.UNTOUCHABLE", out string? untPin) && untPin == "0.99.1",
+                $"Rule-2 peak CARD.UNTOUCHABLE must pin to 0.99.1, got '{untPin}'");
+            Assert(pureNerfs.TryGetValue("CARD.BEACON_OF_HOPE", out string? bohPin) && bohPin == "0.99.1",
+                $"Double-nerf CARD.BEACON_OF_HOPE must pin to 0.99.1, got '{bohPin}'");
+            Assert(pureNerfs.TryGetValue("CARD.GLOW", out string? glowPin) && glowPin == "0.99.1",
+                $"User-confirmed pure nerf CARD.GLOW must pin to 0.99.1, got '{glowPin}'");
+            Assert(pureNerfs.TryGetValue("MONSTER.TEST_SUBJECT", out string? tsPin) && tsPin == "0.99.1",
+                $"User-confirmed pure nerf MONSTER.TEST_SUBJECT must pin to 0.99.1, got '{tsPin}'");
+            Assert(!pureNerfs.ContainsKey("CARD.PRODUCTION"),
+                "User-confirmed MixedLeansNerf CARD.PRODUCTION must NOT be in pure PlayerNerf preset");
+            Assert(pureNerfs.TryGetValue("CARD.COLLISION_COURSE", out string? ccPin) && ccPin == "0.107.1",
+                $"Buff-then-Nerf CARD.COLLISION_COURSE must stop at 0.107.1, got '{ccPin}'");
+            Assert(pureNerfs.TryGetValue("EVENT.WATERLOGGED_SCRIPTORIUM", out string? wsPin) && wsPin == "0.111.1",
+                $"Buff-then-Nerf EVENT.WATERLOGGED_SCRIPTORIUM must stop at 0.111.1, got '{wsPin}'");
+
+            Dictionary<string, string> nerfAndLeans = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
+            Assert(nerfAndLeans.TryGetValue("CARD.PRODUCTION", out string? prodPin) && prodPin == "0.99.1",
+                $"PlayerNerf | MixedLeansNerf must pin CARD.PRODUCTION to 0.99.1, got '{prodPin}'");
+
+            Dictionary<string, string> pin991 = reg.BuildPresetPinToVersion("0.99.1");
+            Assert(pin991.TryGetValue("CARD.NOT_YET", out string? nyPin) && nyPin == "0.99.1",
+                $"PinToVersion('0.99.1') must pin CARD.NOT_YET to Grapple (0.99.1), got '{nyPin}'");
+            Assert(pin991.TryGetValue("CARD.SIDESTEP", out string? ssPin) && ssPin == "0.99.1",
+                $"PinToVersion('0.99.1') must pin CARD.SIDESTEP to FollowThrough (0.99.1), got '{ssPin}'");
         }
         finally
         {

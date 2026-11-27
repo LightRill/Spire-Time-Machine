@@ -758,6 +758,7 @@
       "group": "Silent",
       "tier": "DataOnly",
       "directions": ["PlayerBuff"],
+      "presetTargetVersion": "0.99.1",
       "summary": {
         "zhs": "升级后敏捷 2(3)→2(4)",
         "eng": "Upgraded Dexterity 2(3)→2(4)"

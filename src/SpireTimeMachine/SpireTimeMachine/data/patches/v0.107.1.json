@@ -403,6 +403,7 @@
       "directions": [
         "PlayerBuff"
       ],
+      "presetTargetVersion": "0.99.1",
       "summary": {
         "zhs": "升级格挡加成 +2→+3，升级后 8→9 点",
         "eng": "Upgrade Block bonus +2→+3 (upgraded 8→9)"

@@ -315,6 +315,10 @@ public static class PreviewOverrideScope
         {
             binding = ctx;
         }
+        else if (_monsterPreviewForCurrentThread is PreviewBinding mon)
+        {
+            binding = mon;
+        }
 
         if (binding != null)
         {
