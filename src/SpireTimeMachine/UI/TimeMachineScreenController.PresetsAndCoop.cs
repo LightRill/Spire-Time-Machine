@@ -1,0 +1,546 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using MegaCrit.Sts2.addons.mega_text;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.Fonts;
+using SpireTimeMachine.Core;
+using SpireTimeMachine.Core.Models;
+using SpireTimeMachine.Engine;
+
+namespace SpireTimeMachine.UI;
+
+public sealed partial class TimeMachineScreenController
+{
+    private const int PresetIdSaveCurrent = 100;
+    private const int PresetIdManageCustom = 101;
+    private const int PresetIdCustomBase = 1000;
+
+    private readonly List<string> _menuCustomPresetNames = new();
+    private Control? _modalOverlay;
+
+    private void ConfigurePresetMenu(MenuButton menuButton)
+    {
+        PopupMenu popup = menuButton.GetPopup();
+        popup.AddThemeFontSizeOverride("font_size", 15);
+        Font? localeFont = menuButton.GetThemeFont("font");
+        if (localeFont != null) popup.AddThemeFontOverride("font", localeFont);
+
+        popup.IdPressed += OnPresetMenuIdPressed;
+        RebuildPresetMenu();
+    }
+
+    private void RebuildPresetMenu()
+    {
+        if (_presetMenuButton == null || !GodotObject.IsInstanceValid(_presetMenuButton))
+        {
+            return;
+        }
+
+        PopupMenu popup = _presetMenuButton.GetPopup();
+        popup.Clear();
+        _menuCustomPresetNames.Clear();
+
+        string lang = LocManager.Instance?.Language ?? "zhs";
+
+        popup.AddItem(Loc("STM_SCREEN.PRESET_DEFAULT", "恢复默认 (v0.114.0)"), 0);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_ALL_NERFS", "仅撤回「不利」"), 1);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_NERFS_PLUS_MIXED", "撤回「不利 + 较不利」"), 2);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_PLAYER_ONLY", "仅撤回卡牌/遗物/先古/事件「不利」"), 3);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_MONSTER_ONLY", "仅撤回怪物增强"), 4);
+        popup.AddItem(Loc("STM_SCREEN.PRESET_LATEST_PATCH_NERFS", "仅撤回 v0.114.0「不利」"), 5);
+
+        popup.AddSeparator();
+        popup.AddItem(Loc("STM_SCREEN.PRESET_SAVE_CURRENT", "保存当前配置为预设…"), PresetIdSaveCurrent);
+
+        IReadOnlyDictionary<string, Dictionary<string, string>> saved = PatchOrchestrator.Instance.Profiles.SavedPresets;
+        if (saved.Count > 0)
+        {
+            popup.AddItem(Loc("STM_SCREEN.PRESET_MANAGE_CUSTOM", "管理自定义预设…"), PresetIdManageCustom);
+            popup.AddSeparator();
+
+            int idx = 0;
+            foreach (KeyValuePair<string, Dictionary<string, string>> kvp in saved.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                _menuCustomPresetNames.Add(kvp.Key);
+                string countText = lang == "eng" ? $"{kvp.Value.Count} item(s)" : $"{kvp.Value.Count} 项";
+                popup.AddItem($"★ {kvp.Key} ({countText})", PresetIdCustomBase + idx);
+                idx++;
+            }
+        }
+    }
+
+    private void OnPresetMenuIdPressed(long rawId)
+    {
+        int id = (int)rawId;
+        switch (id)
+        {
+            case 0:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ResetAllToLatest());
+                return;
+            case 1:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf)));
+                return;
+            case 2:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf)));
+                return;
+            case 3:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf, entityFilter: t => t.EntityKind != EntityKind.Monster)));
+                return;
+            case 4:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf, entityFilter: t => t.EntityKind == EntityKind.Monster)));
+                return;
+            case 5:
+                ApplyPreset(() => PatchOrchestrator.Instance.Profiles.ApplySelection(
+                    PatchOrchestrator.Instance.Registry.BuildPresetByDirections(ChangeDirection.PlayerNerf, onlyFromPatchVersion: "0.114.0")));
+                return;
+            case PresetIdSaveCurrent:
+                OpenSavePresetDialog();
+                return;
+            case PresetIdManageCustom:
+                OpenManagePresetsDialog();
+                return;
+        }
+
+        int customIdx = id - PresetIdCustomBase;
+        if (customIdx >= 0 && customIdx < _menuCustomPresetNames.Count)
+        {
+            string presetName = _menuCustomPresetNames[customIdx];
+            ApplyPreset(() => PatchOrchestrator.Instance.Profiles.LoadSavedPreset(presetName, out _), presetName);
+        }
+    }
+
+    private void ConfigureShareMenu(MenuButton menuButton)
+    {
+        PopupMenu popup = menuButton.GetPopup();
+        popup.Clear();
+        popup.AddThemeFontSizeOverride("font_size", 15);
+        Font? localeFont = menuButton.GetThemeFont("font");
+        if (localeFont != null) popup.AddThemeFontOverride("font", localeFont);
+        popup.AddItem(Loc("STM_SCREEN.COPY_CODE", "复制联机配置码"), 0);
+        popup.AddItem(Loc("STM_SCREEN.IMPORT_CODE", "从剪贴板导入联机码"), 1);
+        popup.AddItem(Loc("STM_SCREEN.COMPARE_CODE", "比对剪贴板联机码差异"), 2);
+        popup.IdPressed += id =>
+        {
+            if (id == 0) OnCopyShareCode();
+            else if (id == 1) OnImportShareCodeFromClipboard();
+            else if (id == 2) OnCompareShareCodeFromClipboard();
+        };
+    }
+
+    private void ApplyPreset(Func<ProfileMutationStatus> action, string? customPresetName = null)
+    {
+        ProfileMutationStatus status = action();
+        string lang = LocManager.Instance?.Language ?? "zhs";
+
+        if (status == ProfileMutationStatus.BlockedByActiveRun)
+        {
+            ShowToast(lang == "eng" ? "Locked during an active run." : "对局进行中已锁定配置修改。");
+            return;
+        }
+
+        if (status != ProfileMutationStatus.Applied)
+        {
+            ShowToast(lang == "eng" ? "Failed to apply preset." : "应用预设失败。");
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(_selectedEntityId))
+        {
+            EntityTimeline? tl = PatchOrchestrator.Instance.Registry.GetTimeline(_selectedEntityId);
+            if (tl != null)
+            {
+                _previewVersionToken = PickDefaultPreviewToken(tl, PatchOrchestrator.Instance.Profiles.GetActiveSnapshot(tl.EntityId));
+            }
+        }
+
+        RebuildEntryList(preserveScroll: true);
+        RefreshHeaderSummary();
+        int active = PatchOrchestrator.Instance.Profiles.ActiveRollbackCount;
+        if (!string.IsNullOrEmpty(customPresetName))
+        {
+            ShowToast(lang == "eng"
+                ? $"Loaded preset '{customPresetName}': {active} rollback(s) active."
+                : $"已加载自定义预设「{customPresetName}」：当前共启用 {active} 项回调");
+        }
+        else
+        {
+            ShowToast(lang == "eng"
+                ? $"Preset applied: {active} rollback(s) active."
+                : $"已应用预设：当前共启用 {active} 项回调（进入图鉴或开新局即刻生效）");
+        }
+    }
+
+    private void OnCopyShareCode()
+    {
+        string code = PatchOrchestrator.Instance.Profiles.ExportShareCode();
+        DisplayServer.ClipboardSet(code);
+        string lang = LocManager.Instance?.Language ?? "zhs";
+        ShowToast(lang == "eng"
+            ? $"Copied co-op code (#{PatchOrchestrator.Instance.Profiles.Fingerprint}) to clipboard!"
+            : $"已复制联机配置码（指纹 #{PatchOrchestrator.Instance.Profiles.Fingerprint}）到剪贴板！");
+    }
+
+    private void OnImportShareCodeFromClipboard()
+    {
+        string clip = DisplayServer.ClipboardGet() ?? string.Empty;
+        ApplyShareCode(clip);
+    }
+
+    private bool ApplyShareCode(string shareCode)
+    {
+        string lang = LocManager.Instance?.Language ?? "zhs";
+        ProfileMutationStatus status = PatchOrchestrator.Instance.Profiles.ImportShareCode(shareCode, out string? error);
+        if (status == ProfileMutationStatus.Applied)
+        {
+            if (!string.IsNullOrEmpty(_selectedEntityId))
+            {
+                EntityTimeline? tl = PatchOrchestrator.Instance.Registry.GetTimeline(_selectedEntityId);
+                if (tl != null)
+                {
+                    _previewVersionToken = PickDefaultPreviewToken(tl, PatchOrchestrator.Instance.Profiles.GetActiveSnapshot(tl.EntityId));
+                }
+            }
+            RebuildEntryList(preserveScroll: false);
+            RefreshHeaderSummary();
+            ShowToast(lang == "eng"
+                ? $"Imported co-op code (#{PatchOrchestrator.Instance.Profiles.Fingerprint})!"
+                : $"已导入联机配置（指纹 #{PatchOrchestrator.Instance.Profiles.Fingerprint}，共 {PatchOrchestrator.Instance.Profiles.ActiveRollbackCount} 项）！");
+            return true;
+        }
+
+        ShowToast(lang == "eng"
+            ? $"Import failed: {error}"
+            : $"导入失败（请先复制 STM1:... 联机码）：{error}");
+        return false;
+    }
+
+    private void OnCompareShareCodeFromClipboard()
+    {
+        string clip = DisplayServer.ClipboardGet() ?? string.Empty;
+        string lang = LocManager.Instance?.Language ?? "zhs";
+        ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
+
+        if (!profiles.CompareWithShareCode(clip, out string remoteFp, out List<ProfileDiffEntry> diffs, out string? error))
+        {
+            ShowToast(lang == "eng"
+                ? $"Compare failed: {error}"
+                : $"比对失败（请先复制队友的 STM1:... 联机码）：{error}");
+            return;
+        }
+
+        if (diffs.Count == 0)
+        {
+            ShowToast(lang == "eng"
+                ? $"✓ Exact match with teammate (#{remoteFp}, {profiles.ActiveRollbackCount} rollback(s))!"
+                : $"✓ 与队友联机配置完全一致（指纹 #{remoteFp}，共 {profiles.ActiveRollbackCount} 项回调）！");
+            return;
+        }
+
+        string title = Loc("STM_SCREEN.MODAL_COMPARE_TITLE", "联机配置差异对比");
+        ShowOverlayModal(title, 620f, body =>
+        {
+            body.AddChild(CreateLabel(
+                lang == "eng"
+                    ? $"Local #{profiles.Fingerprint}  vs  Teammate #{remoteFp}  ·  {diffs.Count} difference(s)"
+                    : $"本地指纹 #{profiles.Fingerprint}  vs  队友指纹 #{remoteFp}  ·  共 {diffs.Count} 项差异",
+                14,
+                MutedCream));
+
+            var scroll = new ScrollContainer
+            {
+                CustomMinimumSize = new Vector2(0f, MathF.Min(340f, MathF.Max(140f, diffs.Count * 42f + 12f))),
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+            };
+            body.AddChild(scroll);
+
+            var list = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            list.AddThemeConstantOverride("separation", 6);
+            scroll.AddChild(list);
+
+            RollbackRegistry registry = PatchOrchestrator.Instance.Registry;
+            foreach (ProfileDiffEntry diff in diffs)
+            {
+                EntityTimeline? tl = registry.GetTimeline(diff.EntityId);
+                string name = tl != null ? ResolveLocalizedEntityName(tl) : diff.EntityId;
+                string localVer = diff.LocalVersion == RollbackRegistry.LatestVersionToken ? $"v{LatestGameVersion}" : $"v{diff.LocalVersion}";
+                string remoteVer = diff.RemoteVersion == RollbackRegistry.LatestVersionToken ? $"v{LatestGameVersion}" : $"v{diff.RemoteVersion}";
+
+                var rowPanel = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                rowPanel.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.10f, 0.14f, 0.20f, 0.85f), SubtleLine, 1, 6, 12, 7));
+
+                var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                row.AddThemeConstantOverride("separation", 10);
+                rowPanel.AddChild(row);
+
+                var nameLbl = CreateLabel(name, 14, SoftCream);
+                nameLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                row.AddChild(nameLbl);
+
+                string localPrefix = lang == "eng" ? "You: " : "你: ";
+                string remotePrefix = lang == "eng" ? "Peer: " : "对方: ";
+                row.AddChild(CreateLabel(localPrefix + localVer, 13, ActiveTeal));
+                row.AddChild(CreateLabel("➔", 13, MutedCream));
+                row.AddChild(CreateLabel(remotePrefix + remoteVer, 13, WarnGold));
+
+                list.AddChild(rowPanel);
+            }
+
+            var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+            btnRow.AddThemeConstantOverride("separation", 10);
+            body.AddChild(btnRow);
+
+            var syncBtn = CreateActionButton(Loc("STM_SCREEN.BTN_SYNC_TO_PEER", "一键同步为对方配置"), ApplyBtnBg);
+            syncBtn.Disabled = profiles.IsLockedByActiveRun;
+            if (!syncBtn.Disabled)
+            {
+                syncBtn.AddThemeColorOverride("font_color", Colors.White);
+                StyleButton(syncBtn, ApplyBtnBg, ActiveTeal);
+            }
+            syncBtn.Pressed += () =>
+            {
+                if (ApplyShareCode(clip))
+                {
+                    CloseOverlayModal();
+                }
+            };
+            btnRow.AddChild(syncBtn);
+
+            var closeBtn = CreateActionButton(Loc("STM_SCREEN.BTN_CLOSE", "关闭"), PillBgNeutral);
+            closeBtn.Pressed += CloseOverlayModal;
+            btnRow.AddChild(closeBtn);
+        });
+    }
+
+    private void OpenSavePresetDialog()
+    {
+        string lang = LocManager.Instance?.Language ?? "zhs";
+        ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
+
+        ShowOverlayModal(Loc("STM_SCREEN.MODAL_SAVE_PRESET_TITLE", "保存当前配置为预设"), 480f, body =>
+        {
+            body.AddChild(CreateLabel(
+                lang == "eng"
+                    ? $"Current config: {profiles.ActiveRollbackCount} rollback(s) · Fingerprint #{profiles.Fingerprint}"
+                    : $"当前配置：共启用 {profiles.ActiveRollbackCount} 项回调 · 联机指纹 #{profiles.Fingerprint}",
+                14,
+                MutedCream));
+
+            var nameEdit = new LineEdit
+            {
+                PlaceholderText = Loc("STM_SCREEN.PRESET_NAME_PLACEHOLDER", "输入预设名称（如：开荒自用 / 联机怀旧）"),
+                MaxLength = 40,
+                ClearButtonEnabled = true,
+                CustomMinimumSize = new Vector2(0f, 38f),
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+            };
+            nameEdit.AddThemeFontSizeOverride("font_size", 15);
+            nameEdit.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
+            nameEdit.AddThemeStyleboxOverride("normal", CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.90f), PillBorderNeutral, 1, 6, 12, 6));
+            nameEdit.AddThemeStyleboxOverride("focus", CreateBoxStyle(new Color(0.11f, 0.15f, 0.22f, 0.96f), StsColors.gold, 1, 6, 12, 6));
+            body.AddChild(nameEdit);
+
+            var hintLbl = CreateLabel(string.Empty, 13, WarnGold);
+            body.AddChild(hintLbl);
+
+            void TrySave()
+            {
+                string rawName = nameEdit.Text?.Trim() ?? string.Empty;
+                ProfileMutationStatus status = profiles.SaveCurrentAsPreset(rawName, out string? err);
+                if (status == ProfileMutationStatus.Applied)
+                {
+                    RebuildPresetMenu();
+                    CloseOverlayModal();
+                    ShowToast(lang == "eng"
+                        ? $"Saved custom preset '{rawName}'."
+                        : $"已保存自定义预设「{rawName}」（可在「一键预设」菜单随时切换）");
+                }
+                else
+                {
+                    hintLbl.Text = lang == "eng" ? (err ?? "Invalid name.") : "请输入有效的预设名称（1–40 字）。";
+                }
+            }
+
+            nameEdit.TextSubmitted += _ => TrySave();
+
+            var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+            btnRow.AddThemeConstantOverride("separation", 10);
+            body.AddChild(btnRow);
+
+            var cancelBtn = CreateActionButton(Loc("STM_SCREEN.BTN_CANCEL", "取消"), PillBgNeutral);
+            cancelBtn.Pressed += CloseOverlayModal;
+            btnRow.AddChild(cancelBtn);
+
+            var saveBtn = CreateActionButton(Loc("STM_SCREEN.BTN_SAVE", "保存预设"), ApplyBtnBg);
+            saveBtn.AddThemeColorOverride("font_color", Colors.White);
+            StyleButton(saveBtn, ApplyBtnBg, ActiveTeal);
+            saveBtn.Pressed += TrySave;
+            btnRow.AddChild(saveBtn);
+
+            nameEdit.GrabFocus();
+        });
+    }
+
+    private void OpenManagePresetsDialog()
+    {
+        string lang = LocManager.Instance?.Language ?? "zhs";
+        ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
+
+        ShowOverlayModal(Loc("STM_SCREEN.MODAL_MANAGE_PRESETS_TITLE", "管理自定义预设"), 540f, body =>
+        {
+            List<KeyValuePair<string, Dictionary<string, string>>> items = profiles.SavedPresets
+                .OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (items.Count == 0)
+            {
+                body.AddChild(CreateLabel(
+                    lang == "eng" ? "No custom presets saved yet." : "尚未保存任何自定义预设。",
+                    14,
+                    MutedCream));
+            }
+            else
+            {
+                var scroll = new ScrollContainer
+                {
+                    CustomMinimumSize = new Vector2(0f, MathF.Min(320f, MathF.Max(120f, items.Count * 50f + 10f))),
+                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                    HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+                };
+                body.AddChild(scroll);
+
+                var list = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                list.AddThemeConstantOverride("separation", 8);
+                scroll.AddChild(list);
+
+                foreach (KeyValuePair<string, Dictionary<string, string>> kvp in items)
+                {
+                    string presetName = kvp.Key;
+                    int count = kvp.Value.Count;
+
+                    var rowPanel = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                    rowPanel.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.10f, 0.14f, 0.20f, 0.85f), SubtleLine, 1, 8, 12, 8));
+
+                    var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                    row.AddThemeConstantOverride("separation", 10);
+                    rowPanel.AddChild(row);
+
+                    var infoCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                    infoCol.AddThemeConstantOverride("separation", 2);
+                    infoCol.AddChild(CreateLabel($"★ {presetName}", 15, StsColors.gold));
+                    infoCol.AddChild(CreateLabel(
+                        lang == "eng" ? $"{count} active rollback(s)" : $"包含 {count} 项回调",
+                        12,
+                        MutedCream));
+                    row.AddChild(infoCol);
+
+                    var loadBtn = CreateActionButton(Loc("STM_SCREEN.BTN_LOAD", "应用"), ApplyBtnBg);
+                    loadBtn.Disabled = profiles.IsLockedByActiveRun;
+                    if (!loadBtn.Disabled)
+                    {
+                        loadBtn.AddThemeColorOverride("font_color", Colors.White);
+                        StyleButton(loadBtn, ApplyBtnBg, ActiveTeal);
+                    }
+                    loadBtn.Pressed += () =>
+                    {
+                        ApplyPreset(() => profiles.LoadSavedPreset(presetName, out _), presetName);
+                        CloseOverlayModal();
+                    };
+                    row.AddChild(loadBtn);
+
+                    var delBtn = CreateActionButton(Loc("STM_SCREEN.BTN_DELETE", "删除"), new Color(0.42f, 0.16f, 0.16f, 0.90f));
+                    StyleButton(delBtn, new Color(0.42f, 0.16f, 0.16f, 0.90f), new Color(BadgeNerfColor.R, BadgeNerfColor.G, BadgeNerfColor.B, 0.65f));
+                    delBtn.Pressed += () =>
+                    {
+                        profiles.DeleteSavedPreset(presetName);
+                        RebuildPresetMenu();
+                        ShowToast(lang == "eng" ? $"Deleted preset '{presetName}'." : $"已删除自定义预设「{presetName}」");
+                        OpenManagePresetsDialog();
+                    };
+                    row.AddChild(delBtn);
+
+                    list.AddChild(rowPanel);
+                }
+            }
+
+            var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+            btnRow.AddThemeConstantOverride("separation", 10);
+            body.AddChild(btnRow);
+
+            var closeBtn = CreateActionButton(Loc("STM_SCREEN.BTN_CLOSE", "关闭"), PillBgNeutral);
+            closeBtn.Pressed += CloseOverlayModal;
+            btnRow.AddChild(closeBtn);
+        });
+    }
+
+    private void ShowOverlayModal(string title, float width, Action<VBoxContainer> buildBody)
+    {
+        CloseOverlayModal();
+
+        var overlay = new Control
+        {
+            Name = "TimeMachineModalOverlay",
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        overlay.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        overlay.SetOffsetsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(overlay);
+        _modalOverlay = overlay;
+
+        var dim = new ColorRect
+        {
+            Color = new Color(0.01f, 0.02f, 0.04f, 0.68f),
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        dim.SetOffsetsPreset(Control.LayoutPreset.FullRect);
+        dim.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+            {
+                CloseOverlayModal();
+            }
+        };
+        overlay.AddChild(dim);
+
+        var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        center.SetOffsetsPreset(Control.LayoutPreset.FullRect);
+        overlay.AddChild(center);
+
+        var card = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(width, 0f),
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        card.AddThemeStyleboxOverride(
+            "panel",
+            CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.98f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.65f), 2, 12, 22, 18));
+        center.AddChild(card);
+
+        var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        col.AddThemeConstantOverride("separation", 12);
+        card.AddChild(col);
+
+        col.AddChild(CreateLabel(title, 20, StsColors.gold));
+        col.AddChild(new HSeparator { Modulate = SubtleLine });
+
+        buildBody(col);
+    }
+
+    private void CloseOverlayModal()
+    {
+        if (_modalOverlay != null && GodotObject.IsInstanceValid(_modalOverlay))
+        {
+            _modalOverlay.QueueFree();
+        }
+        _modalOverlay = null;
+    }
+}

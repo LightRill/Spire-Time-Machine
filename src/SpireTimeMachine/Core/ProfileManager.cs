@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using SpireTimeMachine.Core.Models;
 
@@ -10,6 +11,13 @@ public enum ProfileMutationStatus
     Applied,
     BlockedByActiveRun,
     InvalidInput
+}
+
+public sealed class ProfileDiffEntry
+{
+    public string EntityId { get; init; } = string.Empty;
+    public string LocalVersion { get; init; } = RollbackRegistry.LatestVersionToken;
+    public string RemoteVersion { get; init; } = RollbackRegistry.LatestVersionToken;
 }
 
 /// <summary>
@@ -40,6 +48,7 @@ public sealed class ProfileManager
 
     public IReadOnlyDictionary<string, string> SelectedVersions => _profile.SelectedVersionByEntity;
     public IReadOnlyDictionary<string, VersionSnapshot> ActiveSnapshots => _activeSnapshots;
+    public IReadOnlyDictionary<string, Dictionary<string, string>> SavedPresets => _profile.SavedPresets;
     public int ActiveRollbackCount => _activeSnapshots.Count;
     public string Fingerprint => ProfileShareCode.ComputeFingerprint(_profile.SelectedVersionByEntity);
     public bool IsLockedByActiveRun => _isRunInProgress();
@@ -199,6 +208,132 @@ public sealed class ProfileManager
         }
 
         return ApplySelection(decoded, merge: false);
+    }
+
+    public ProfileMutationStatus SaveCurrentAsPreset(string presetName, out string? error)
+    {
+        error = null;
+        string trimmed = (presetName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            error = "Preset name cannot be empty.";
+            return ProfileMutationStatus.InvalidInput;
+        }
+        if (trimmed.Length > 40)
+        {
+            error = "Preset name must be 40 characters or fewer.";
+            return ProfileMutationStatus.InvalidInput;
+        }
+
+        var snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, string> kvp in _profile.SelectedVersionByEntity)
+        {
+            string normalizedId = kvp.Key.Trim().ToUpperInvariant();
+            string normalizedVer = VersionComparer.Normalize(kvp.Value);
+            if (!string.Equals(normalizedVer, RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
+            {
+                snapshot[normalizedId] = normalizedVer;
+            }
+        }
+
+        _profile.SavedPresets[trimmed] = snapshot;
+        Save();
+        return ProfileMutationStatus.Applied;
+    }
+
+    public ProfileMutationStatus LoadSavedPreset(string presetName, out string? error)
+    {
+        error = null;
+        if (IsLockedByActiveRun)
+        {
+            error = "Cannot load preset while a run is in progress.";
+            return ProfileMutationStatus.BlockedByActiveRun;
+        }
+
+        string trimmed = (presetName ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed) || !_profile.SavedPresets.TryGetValue(trimmed, out Dictionary<string, string>? selection))
+        {
+            error = $"Preset '{trimmed}' was not found.";
+            return ProfileMutationStatus.InvalidInput;
+        }
+
+        return ApplySelection(selection, merge: false);
+    }
+
+    public bool DeleteSavedPreset(string presetName)
+    {
+        string trimmed = (presetName ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed) || !_profile.SavedPresets.Remove(trimmed))
+        {
+            return false;
+        }
+
+        Save();
+        return true;
+    }
+
+    /// <summary>
+    /// Decodes a teammate's share code and compares it entity-by-entity against the local selection,
+    /// returning the remote fingerprint and a sorted list of any version discrepancies.
+    /// </summary>
+    public bool CompareWithShareCode(
+        string shareCode,
+        out string remoteFingerprint,
+        out List<ProfileDiffEntry> diffs,
+        out string? error)
+    {
+        remoteFingerprint = string.Empty;
+        diffs = new List<ProfileDiffEntry>();
+
+        if (!ProfileShareCode.TryDecode(shareCode, out Dictionary<string, string> decoded, out error))
+        {
+            return false;
+        }
+
+        // Normalize decoded selection against known timelines so unknown/stale IDs don't cause phantom diffs.
+        var normalizedRemote = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, string> kvp in decoded)
+        {
+            string normalizedId = kvp.Key.Trim().ToUpperInvariant();
+            string normalizedVer = VersionComparer.Normalize(kvp.Value);
+            if (string.Equals(normalizedVer, RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            EntityTimeline? tl = _registry.GetTimeline(normalizedId);
+            if (tl != null && tl.FindByTargetVersion(normalizedVer) != null)
+            {
+                normalizedRemote[normalizedId] = normalizedVer;
+            }
+        }
+
+        remoteFingerprint = ProfileShareCode.ComputeFingerprint(normalizedRemote);
+
+        var allKeys = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string k in _activeSnapshots.Keys) allKeys.Add(k);
+        foreach (string k in normalizedRemote.Keys) allKeys.Add(k);
+
+        foreach (string entityId in allKeys)
+        {
+            string localVer = _activeSnapshots.TryGetValue(entityId, out VersionSnapshot? localSnap)
+                ? localSnap.TargetVersion
+                : RollbackRegistry.LatestVersionToken;
+            string remoteVer = normalizedRemote.TryGetValue(entityId, out string? rVer)
+                ? rVer
+                : RollbackRegistry.LatestVersionToken;
+
+            if (!string.Equals(localVer, remoteVer, StringComparison.OrdinalIgnoreCase))
+            {
+                diffs.Add(new ProfileDiffEntry
+                {
+                    EntityId = entityId,
+                    LocalVersion = localVer,
+                    RemoteVersion = remoteVer
+                });
+            }
+        }
+
+        return true;
     }
 
     private void CommitChange()

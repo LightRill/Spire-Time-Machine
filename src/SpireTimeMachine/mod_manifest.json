@@ -3,7 +3,7 @@
   "name": "Spire Time Machine (尖塔时光机)",
   "author": "Yu",
   "description": "Freely roll back card, monster, relic, ancient, and event balance changes to previous game versions.",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "has_pck": true,
   "has_dll": true,
   "dependencies": [],

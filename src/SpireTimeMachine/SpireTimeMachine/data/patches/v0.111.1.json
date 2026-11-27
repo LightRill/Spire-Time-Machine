@@ -1404,6 +1404,9 @@
         "locOverrides": {
           "zhs": {
             "cards/MIRAGE.description": "获得等同于所有敌人[gold]中毒[/gold]层数的[gold]格挡[/gold]。{InCombat:\n（获得{CalculatedBlock:diff()}点[gold]格挡[/gold]）|}"
+          },
+          "eng": {
+            "cards/MIRAGE.description": "Gain [gold]Block[/gold] equal to [gold]Poison[/gold] on ALL enemies.{InCombat:\n(Gain {CalculatedBlock:diff()} [gold]Block[/gold])|}"
           }
         }
       }

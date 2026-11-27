@@ -1,0 +1,471 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Godot;
+using MegaCrit.Sts2.addons.mega_text;
+using MegaCrit.Sts2.Core.Assets;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Relics;
+using MegaCrit.Sts2.Core.Entities.UI;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.Fonts;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes.Cards;
+using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
+using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
+using MegaCrit.Sts2.Core.Nodes.HoverTips;
+using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
+using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Runs;
+using SpireTimeMachine.Core;
+using SpireTimeMachine.Core.Models;
+using SpireTimeMachine.Engine;
+
+namespace SpireTimeMachine.UI;
+
+public sealed partial class TimeMachineScreenController
+{
+    // =========================================================================
+    // Monster Two-Dossier Side-by-Side Comparison Stage (Matches Cards & Relics!)
+    // =========================================================================
+
+    private void BuildMonsterComparisonStage(
+        EntityTimeline timeline,
+        VersionSnapshot? activeSnapshot,
+        VersionSnapshot? previewSnapshot,
+        bool isSameVersion,
+        string lang)
+    {
+        // Collect ALL properties touched across ANY snapshot in this monster's timeline
+        bool hasHpChanges = timeline.Snapshots.Any(s => s.Entry.RollbackTo.Monster?.MinInitialHp != null || s.Entry.RollbackTo.Monster?.MaxInitialHp != null);
+        var allTrackedProps = new List<string>();
+        foreach (VersionSnapshot snap in timeline.Snapshots)
+        {
+            if (snap.Entry.RollbackTo.Monster?.IntProperties != null)
+            {
+                foreach (string key in snap.Entry.RollbackTo.Monster.IntProperties.Keys)
+                {
+                    if (!allTrackedProps.Contains(key))
+                    {
+                        allTrackedProps.Add(key);
+                    }
+                }
+            }
+        }
+
+        if (string.Equals(timeline.ClassName, "InfestedPrism", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("InfestedPrismTurn2Move");
+            allTrackedProps.Add("InfestedPrismTurn4Move");
+        }
+
+        MonsterStatBundle activeStats = EvaluateMonsterStats(timeline.ClassName, activeSnapshot, allTrackedProps, lang);
+        MonsterStatBundle previewStats = EvaluateMonsterStats(timeline.ClassName, previewSnapshot, allTrackedProps, lang);
+
+        var scroll = new ScrollContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        _stageBody.AddChild(scroll);
+
+        var content = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        content.AddThemeConstantOverride("separation", 14);
+        scroll.AddChild(content);
+
+        // Live animated Bestiary monster showcase banner (same native NCreature pipeline as the Compendium)
+        TryAddMonsterVisualShowcase(content, timeline, lang);
+
+        // Two side-by-side Monster Dossier Cards: Left = Currently Active | Right = Preview Target
+        var cardsRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        cardsRow.AddThemeConstantOverride("separation", 16);
+        content.AddChild(cardsRow);
+
+        var leftCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
+        leftCol.AddThemeConstantOverride("separation", 8);
+        cardsRow.AddChild(leftCol);
+        leftCol.AddChild(CreateActiveSideCaption(activeSnapshot, lang));
+        leftCol.AddChild(CreateMonsterDossierCard(timeline, activeStats, compareAgainst: null, allTrackedProps, hasHpChanges, isActiveSide: true, lang));
+
+        var midArrow = new VBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            CustomMinimumSize = new Vector2(44f, 0f)
+        };
+        var monArrow = CreateLabel(isSameVersion ? "=" : "➔", 26, isSameVersion ? MutedCream : StsColors.gold);
+        monArrow.HorizontalAlignment = HorizontalAlignment.Center;
+        midArrow.AddChild(monArrow);
+        cardsRow.AddChild(midArrow);
+
+        var rightCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
+        rightCol.AddThemeConstantOverride("separation", 8);
+        cardsRow.AddChild(rightCol);
+        rightCol.AddChild(CreatePreviewSideCaption(previewSnapshot, isSameVersion, lang));
+        rightCol.AddChild(CreateMonsterDossierCard(timeline, previewStats, compareAgainst: activeStats, allTrackedProps, hasHpChanges, isActiveSide: false, lang));
+
+        // Unified Patch History Timeline Box (with unambiguous per-transition 5-tier badges!)
+        content.AddChild(CreatePatchHistoryPanel(timeline, lang));
+
+        var tipLbl = CreateLabel(
+            lang == "eng"
+                ? "Green = lower monster stat · Red = higher monster stat · Applies on next run"
+                : "绿字 = 怪物数值降低 · 红字 = 怪物数值提高 · 下一局生效",
+            13,
+            new Color(MutedCream.R, MutedCream.G, MutedCream.B, 0.72f));
+        tipLbl.HorizontalAlignment = HorizontalAlignment.Center;
+        _stageBody.AddChild(tipLbl);
+    }
+
+
+    private Control CreateMonsterDossierCard(
+        EntityTimeline timeline,
+        MonsterStatBundle stats,
+        MonsterStatBundle? compareAgainst,
+        List<string> trackedProps,
+        bool highlightHp,
+        bool isActiveSide,
+        string lang)
+    {
+        Color borderColor = isActiveSide
+            ? new Color(ActiveTeal.R, ActiveTeal.G, ActiveTeal.B, 0.42f)
+            : new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.36f);
+
+        var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        card.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.08f, 0.10f, 0.15f, 0.86f), borderColor, 1, 10, 16, 14));
+
+        var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        col.AddThemeConstantOverride("separation", 8);
+        card.AddChild(col);
+
+        // HP Section (always show real Base & A8 HP!)
+        string baseHpText = FormatHpRange(stats.BaseMinHp, stats.BaseMaxHp);
+        string ascHpText = FormatHpRange(stats.AscMinHp, stats.AscMaxHp);
+
+        Color baseHpColor = PickMonsterDiffColor(stats.BaseMaxHp, compareAgainst?.BaseMaxHp, lowerIsBetterForPlayer: true);
+        Color ascHpColor = PickMonsterDiffColor(stats.AscMaxHp, compareAgainst?.AscMaxHp, lowerIsBetterForPlayer: true);
+        if (compareAgainst != null && stats.BaseMinHp != compareAgainst.BaseMinHp && baseHpColor == SoftCream)
+        {
+            baseHpColor = PickMonsterDiffColor(stats.BaseMinHp, compareAgainst.BaseMinHp, lowerIsBetterForPlayer: true);
+        }
+        if (compareAgainst != null && stats.AscMinHp != compareAgainst.AscMinHp && ascHpColor == SoftCream)
+        {
+            ascHpColor = PickMonsterDiffColor(stats.AscMinHp, compareAgainst.AscMinHp, lowerIsBetterForPlayer: true);
+        }
+
+        col.AddChild(CreateDossierStatLine(lang == "eng" ? "Base HP" : "普通初始生命", baseHpText, baseHpColor, highlightHp));
+        col.AddChild(CreateDossierStatLine(lang == "eng" ? "Ascension A8 HP" : "进阶 A8 生命", ascHpText, ascHpColor, highlightHp));
+
+        if (trackedProps.Count > 0)
+        {
+            col.AddChild(new HSeparator { Modulate = new Color(1f, 1f, 1f, 0.10f) });
+            foreach (string propName in trackedProps)
+            {
+                if (!stats.Props.TryGetValue(propName, out (int? BaseVal, int? AscVal, string? CustomText) cur))
+                {
+                    continue;
+                }
+
+                string label = TranslateMonsterProperty(propName, lang);
+                string valueText = cur.CustomText ?? FormatBaseAndAsc(cur.BaseVal, cur.AscVal);
+
+                Color valColor = SoftCream;
+                if (compareAgainst != null && compareAgainst.Props.TryGetValue(propName, out var prev))
+                {
+                    if (cur.BaseVal != prev.BaseVal)
+                    {
+                        valColor = PickMonsterDiffColor(cur.BaseVal, prev.BaseVal, lowerIsBetterForPlayer: true);
+                    }
+                    else if (cur.AscVal != prev.AscVal)
+                    {
+                        valColor = PickMonsterDiffColor(cur.AscVal, prev.AscVal, lowerIsBetterForPlayer: true);
+                    }
+                    else if (!string.Equals(cur.CustomText, prev.CustomText, StringComparison.Ordinal))
+                    {
+                        valColor = WarnGold;
+                    }
+                }
+
+                col.AddChild(CreateDossierStatLine(label, valueText, valColor, highlight: true));
+            }
+        }
+
+        return card;
+    }
+
+    private static Control CreateDossierStatLine(string label, string value, Color valueColor, bool highlight)
+    {
+        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        row.AddThemeConstantOverride("separation", 8);
+
+        var lbl = CreateLabel(label, 14, highlight ? MutedCream : new Color(MutedCream.R, MutedCream.G, MutedCream.B, 0.65f));
+        lbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(lbl);
+
+        var val = CreateLabel(value, 16, valueColor);
+        val.HorizontalAlignment = HorizontalAlignment.Right;
+        row.AddChild(val);
+
+        return row;
+    }
+
+    private static Color PickMonsterDiffColor(int? previewVal, int? activeVal, bool lowerIsBetterForPlayer)
+    {
+        if (!previewVal.HasValue || !activeVal.HasValue || previewVal.Value == activeVal.Value)
+        {
+            return SoftCream;
+        }
+        bool betterForPlayer = lowerIsBetterForPlayer ? previewVal.Value < activeVal.Value : previewVal.Value > activeVal.Value;
+        return betterForPlayer ? BadgeBuffColor : BadgeNerfColor;
+    }
+
+    private static MonsterStatBundle EvaluateMonsterStats(string className, VersionSnapshot? snapshot, List<string> propNames, string lang)
+    {
+        var bundle = new MonsterStatBundle();
+        if (string.IsNullOrWhiteSpace(className))
+        {
+            return bundle;
+        }
+
+        try
+        {
+            Type? monsterType = typeof(MonsterModel).Assembly.GetType($"MegaCrit.Sts2.Core.Models.Monsters.{className}");
+            if (monsterType == null) return bundle;
+
+            // IMPORTANT: Always fetch canonical instance from ModelDb first — calling Activator.CreateInstance
+            // when ModelDb is already initialized throws DuplicateModelException!
+            object? instance = ModelDb.GetByIdOrNull<MonsterModel>(ModelDb.GetId(monsterType))
+                ?? Activator.CreateInstance(monsterType);
+            if (instance == null) return bundle;
+
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+            int? ReadInt(string propName, bool hasAscension)
+            {
+                try
+                {
+                    using (PreviewOverrideScope.EnterMonsterPreview(snapshot, forceVanilla: snapshot == null))
+                    using (PreviewOverrideScope.EnterAscensionSimulation(hasAscension))
+                    {
+                        PropertyInfo? prop = monsterType.GetProperty(propName, flags);
+                        MethodInfo? getter = prop?.GetGetMethod(nonPublic: true);
+                        if (getter == null || prop!.PropertyType != typeof(int)) return null;
+                        object? val = getter.IsStatic ? getter.Invoke(null, null) : getter.Invoke(instance, null);
+                        return val is int iv ? iv : null;
+                    }
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+
+            bundle.BaseMinHp = ReadInt("MinInitialHp", hasAscension: false);
+            bundle.BaseMaxHp = ReadInt("MaxInitialHp", hasAscension: false);
+            bundle.AscMinHp = ReadInt("MinInitialHp", hasAscension: true);
+            bundle.AscMaxHp = ReadInt("MaxInitialHp", hasAscension: true);
+
+            MonsterOverride? ov = snapshot?.Entry.RollbackTo.Monster;
+
+            foreach (string propName in propNames)
+            {
+                // Special clarity for Axebot.RespawnMaxHpBonus: on initial spawn RespawnCount == 0,
+                // so vanilla computes 0 * 10 = 0 even though each respawn actually adds +10 Max HP!
+                if (string.Equals(propName, "RespawnMaxHpBonus", StringComparison.Ordinal))
+                {
+                    bool zeroed = ov?.IntProperties != null &&
+                                  ov.IntProperties.TryGetValue("RespawnMaxHpBonus", out MonsterIntValue? spec) &&
+                                  spec.Base == 0;
+                    bundle.Props[propName] = zeroed
+                        ? (0, 0, lang == "eng" ? "0 (Disabled)" : "0（复活不加血）")
+                        : (10, 10, lang == "eng" ? "+10 / Respawn" : "每次复活 +10");
+                    continue;
+                }
+
+                if (string.Equals(propName, "InfestedPrismTurn2Move", StringComparison.Ordinal))
+                {
+                    bool isHistorical111 = string.Equals(snapshot?.TargetVersion, "0.111.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = isHistorical111
+                        ? (null, null, lang == "eng" ? "Radiate 11(A9:13) + 11(13) Blk" : "辐射 11(A9:13)伤 + 11(13)格挡")
+                        : (null, null, lang == "eng" ? "Jab 15(A9:17) dmg" : "刺击 15(A9:17)伤");
+                    continue;
+                }
+
+                if (string.Equals(propName, "InfestedPrismTurn4Move", StringComparison.Ordinal))
+                {
+                    bool isHistorical111 = string.Equals(snapshot?.TargetVersion, "0.111.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = isHistorical111
+                        ? (null, null, lang == "eng" ? "Pulsate 8(10) + 20(22) Blk" : "脉动 8(10)伤 + 20(A8:22)格挡")
+                        : (null, null, lang == "eng" ? "Pulsate 8(10) + 1 Vuln" : "脉动 8(10)伤 + 1 易伤");
+                    continue;
+                }
+
+                int? bVal = ReadInt(propName, hasAscension: false);
+                int? aVal = ReadInt(propName, hasAscension: true);
+                bundle.Props[propName] = (bVal, aVal, null);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModEntry.ModId}] Failed evaluating monster stats for {className}: {ex.Message}");
+        }
+
+        return bundle;
+    }
+
+    /// <summary>
+    /// Spawns the monster's native animated Bestiary visual (<see cref="NCreature"/>) inside a
+    /// clipped, auto-scaled showcase banner above the monster stat dossiers so players can
+    /// immediately recognize each enemy at a glance.
+    /// </summary>
+    private static void TryAddMonsterVisualShowcase(VBoxContainer parent, EntityTimeline timeline, string lang)
+    {
+        if (string.IsNullOrWhiteSpace(timeline.ClassName))
+        {
+            return;
+        }
+
+        try
+        {
+            Type? monsterType = typeof(MonsterModel).Assembly.GetType($"MegaCrit.Sts2.Core.Models.Monsters.{timeline.ClassName}");
+            if (monsterType == null)
+            {
+                return;
+            }
+
+            MonsterModel? canonical = ModelDb.GetByIdOrNull<MonsterModel>(ModelDb.GetId(monsterType));
+            if (canonical == null)
+            {
+                return;
+            }
+
+            MonsterModel mutable = canonical.ToMutable();
+            mutable.Rng = Rng.Chaotic;
+            mutable.RunRng = new RunRngSet(Rng.Chaotic);
+            mutable.SetUpForCombat();
+
+            var entity = new Creature(mutable, CombatSide.Enemy, null)
+            {
+                CombatState = NullCombatState.Instance
+            };
+
+            NCreature? creature = NCreature.Create(entity);
+            if (creature == null)
+            {
+                return;
+            }
+
+            var showcasePanel = new PanelContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(0f, 224f),
+                ClipContents = true
+            };
+            showcasePanel.AddThemeStyleboxOverride(
+                "panel",
+                CreateBoxStyle(new Color(0.06f, 0.08f, 0.13f, 0.84f), SubtleLine, 1, 10, 14, 10));
+            parent.AddChild(showcasePanel);
+
+            var center = new CenterContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            showcasePanel.AddChild(center);
+
+            const float canvasW = 380f;
+            const float canvasH = 204f;
+            var canvas = new Control
+            {
+                CustomMinimumSize = new Vector2(canvasW, canvasH),
+                ClipContents = false,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            center.AddChild(canvas);
+
+            // Add into the active scene tree so NCreature._Ready() builds Visuals & Bounds cleanly.
+            canvas.AddChild(creature);
+            creature.SetupForBestiary();
+            creature.MouseFilter = Control.MouseFilterEnum.Ignore;
+            if (creature.Hitbox != null)
+            {
+                creature.Hitbox.MouseFilter = Control.MouseFilterEnum.Ignore;
+                creature.Hitbox.FocusMode = Control.FocusModeEnum.None;
+            }
+
+            // Compute exact visual bounds and uniformly scale & dead-center the monster inside the showcase.
+            Vector2 boundsPos = Vector2.Zero;
+            Vector2 boundsSize = new Vector2(200f, 200f);
+            if (creature.Visuals?.Bounds != null)
+            {
+                boundsPos = creature.Visuals.Bounds.Position * creature.Visuals.Scale;
+                boundsSize = creature.Visuals.Bounds.Size * creature.Visuals.Scale;
+            }
+            else if (creature.Hitbox != null)
+            {
+                boundsPos = creature.Hitbox.Position;
+                boundsSize = creature.Hitbox.Size;
+            }
+
+            float bw = MathF.Max(60f, MathF.Abs(boundsSize.X));
+            float bh = MathF.Max(60f, MathF.Abs(boundsSize.Y));
+            float fitScale = Mathf.Clamp(MathF.Min((canvasW - 36f) / bw, (canvasH - 20f) / bh), 0.28f, 1.15f);
+            creature.Scale = Vector2.One * fitScale;
+
+            Vector2 canvasCenter = new Vector2(canvasW * 0.5f, canvasH * 0.5f);
+            Vector2 boundsCenterLocal = (boundsPos + boundsSize * 0.5f) * fitScale;
+            creature.Position = canvasCenter - boundsCenterLocal;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModEntry.ModId}] Could not render monster visual for {timeline.EntityId}: {ex.Message}");
+        }
+    }
+
+
+    private static string FormatHpRange(int? min, int? max)
+    {
+        if (min.HasValue && max.HasValue)
+        {
+            return min.Value == max.Value ? $"{min.Value}" : $"{min.Value} – {max.Value}";
+        }
+        if (min.HasValue) return $"{min.Value}";
+        if (max.HasValue) return $"{max.Value}";
+        return "—";
+    }
+
+    private static string FormatBaseAndAsc(int? baseVal, int? ascVal)
+    {
+        if (!baseVal.HasValue && !ascVal.HasValue) return "—";
+        if (baseVal.HasValue && ascVal.HasValue && baseVal.Value != ascVal.Value)
+        {
+            return $"{baseVal.Value}  (A9: {ascVal.Value})";
+        }
+        return $"{baseVal ?? ascVal}";
+    }
+
+    private static string TranslateMonsterProperty(string propName, string lang)
+    {
+        if (MonsterPropertyLabels.TryGetValue(propName, out (string Zhs, string Eng) pair))
+        {
+            return lang == "eng" ? pair.Eng : pair.Zhs;
+        }
+        return propName;
+    }
+}

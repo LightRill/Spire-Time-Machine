@@ -52,6 +52,8 @@ internal static class Program
         RunTest("M3_LocOverlayPatcher_GlobalAndPreviewIsolation", () => TestLocOverlayPatcher(patchesDir));
         RunTest("M3_BuiltInHandlers_CompatibilityAndLiveBehavior", () => TestM3BuiltInHandlers(patchesDir));
         RunTest("PatchData_FullReflectionValidationAgainstRealSts2Dll", () => TestPatchDataAgainstSts2Dll(patchesDir));
+        RunTest("P2_CustomPresetsAndCoopShareCodeDiff", () => TestCustomPresetsAndCoopDiff(patchesDir));
+        RunTest("P2_LocalizationParityAndTerminologyLint", () => TestLocalizationParityAndTerminology(repoRoot, patchesDir));
 
         Console.WriteLine();
         Console.WriteLine($"TEST SUMMARY: {_passed} passed, {_failed} failed.");
@@ -1183,6 +1185,130 @@ internal static class Program
         foreach (string kw in keywords)
         {
             Assert(Enum.TryParse<CardKeyword>(kw, true, out _), $"{entityId}: Invalid CardKeyword '{kw}'");
+        }
+    }
+
+    private static void TestCustomPresetsAndCoopDiff(string patchesDir)
+    {
+        RollbackRegistry reg = LoadRealRegistry(patchesDir);
+        string? savedJson = null;
+        bool inRun = false;
+
+        var pm = new ProfileManager(reg, () => savedJson, s => savedJson = s, () => inRun);
+        pm.Load();
+
+        // 1. Save custom preset & reject invalid names
+        Assert(pm.SaveCurrentAsPreset("   ", out _) == ProfileMutationStatus.InvalidInput,
+            "Blank preset name must be rejected");
+        Assert(pm.SaveCurrentAsPreset(new string('A', 41), out _) == ProfileMutationStatus.InvalidInput,
+            "Preset name > 40 chars must be rejected");
+
+        pm.SetEntityVersion("CARD.FLORESCENCE", "0.113.0");
+        pm.SetEntityVersion("EVENT.WATERLOGGED_SCRIPTORIUM", "0.111.1");
+        Assert(pm.SaveCurrentAsPreset("CoopClassic", out string? saveErr) == ProfileMutationStatus.Applied && saveErr == null,
+            $"Saving valid custom preset failed: {saveErr}");
+        Assert(pm.SavedPresets.ContainsKey("CoopClassic") && pm.SavedPresets["CoopClassic"].Count == 2,
+            "Saved preset must capture the 2 active rollbacks");
+
+        // 2. Reload from persisted JSON & verify saved preset survives
+        var pmReloaded = new ProfileManager(reg, () => savedJson, s => savedJson = s, () => inRun);
+        pmReloaded.Load();
+        Assert(pmReloaded.SavedPresets.ContainsKey("CoopClassic") && pmReloaded.SavedPresets["CoopClassic"].Count == 2,
+            "Custom presets must persist across reload");
+
+        // 3. Reset & load preset back (respecting active-run lock)
+        pmReloaded.ResetAllToLatest();
+        Assert(pmReloaded.ActiveRollbackCount == 0, "Expected 0 active after reset");
+
+        inRun = true;
+        Assert(pmReloaded.LoadSavedPreset("CoopClassic", out _) == ProfileMutationStatus.BlockedByActiveRun,
+            "Loading custom preset must be blocked while a run is active");
+        inRun = false;
+
+        Assert(pmReloaded.LoadSavedPreset("CoopClassic", out string? loadErr) == ProfileMutationStatus.Applied && loadErr == null,
+            $"Loading saved preset failed: {loadErr}");
+        Assert(pmReloaded.ActiveRollbackCount == 2 &&
+               pmReloaded.GetSelectedVersionOrLatest("EVENT.WATERLOGGED_SCRIPTORIUM") == "0.111.1",
+            "Loaded custom preset must restore exact entity versions");
+
+        // 4. Co-op share code comparison: exact match vs diff detection
+        string codeA = pmReloaded.ExportShareCode();
+        Assert(pmReloaded.CompareWithShareCode(codeA, out string fpSame, out List<ProfileDiffEntry> noDiffs, out string? cmpErr) && cmpErr == null,
+            $"CompareWithShareCode failed on valid code: {cmpErr}");
+        Assert(noDiffs.Count == 0 && fpSame == pmReloaded.Fingerprint,
+            $"Identical share code must yield 0 diffs and matching fingerprint (got {noDiffs.Count} diffs)");
+
+        var peer = new ProfileManager(reg, () => null, _ => { }, () => false);
+        peer.SetEntityVersion("CARD.FLORESCENCE", "0.113.0");
+        peer.SetEntityVersion("MONSTER.INFESTED_PRISM", "0.111.1");
+        string codeB = peer.ExportShareCode();
+
+        Assert(pmReloaded.CompareWithShareCode(codeB, out string fpRemote, out List<ProfileDiffEntry> diffs, out _),
+            "CompareWithShareCode must succeed on differing valid code");
+        Assert(fpRemote == peer.Fingerprint && diffs.Count == 2,
+            $"Expected 2 diffs (WaterloggedScriptorium + InfestedPrism), got {diffs.Count}");
+        Assert(diffs.Any(d => d.EntityId == "EVENT.WATERLOGGED_SCRIPTORIUM" && d.LocalVersion == "0.111.1" && d.RemoteVersion == "latest"),
+            "Diff must report local-only WaterloggedScriptorium rollback");
+        Assert(diffs.Any(d => d.EntityId == "MONSTER.INFESTED_PRISM" && d.LocalVersion == "latest" && d.RemoteVersion == "0.111.1"),
+            "Diff must report peer-only InfestedPrism rollback");
+
+        // 5. Delete custom preset
+        Assert(pmReloaded.DeleteSavedPreset("CoopClassic") && !pmReloaded.SavedPresets.ContainsKey("CoopClassic"),
+            "DeleteSavedPreset must remove preset cleanly");
+    }
+
+    private static void TestLocalizationParityAndTerminology(string repoRoot, string patchesDir)
+    {
+        // 1. UI localization parity between zhs & eng main_menu_ui.json
+        string locRoot = Path.Combine(repoRoot, "src", "SpireTimeMachine", "SpireTimeMachine", "localization");
+        var zhsUi = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
+            File.ReadAllText(Path.Combine(locRoot, "zhs", "main_menu_ui.json")))!;
+        var engUi = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
+            File.ReadAllText(Path.Combine(locRoot, "eng", "main_menu_ui.json")))!;
+
+        List<string> missingInEng = zhsUi.Keys.Except(engUi.Keys).ToList();
+        List<string> missingInZhs = engUi.Keys.Except(zhsUi.Keys).ToList();
+        Assert(missingInEng.Count == 0 && missingInZhs.Count == 0,
+            $"main_menu_ui.json key mismatch! missingInEng=[{string.Join(",", missingInEng)}], missingInZhs=[{string.Join(",", missingInZhs)}]");
+        Assert(zhsUi.Values.All(v => !string.IsNullOrWhiteSpace(v)) && engUi.Values.All(v => !string.IsNullOrWhiteSpace(v)),
+            "main_menu_ui.json must not contain empty values");
+
+        // 2. Patch manifest locOverrides parity + duplicate ID guard + ZHS terminology lint
+        RollbackRegistry reg = LoadRealRegistry(patchesDir);
+        foreach (PatchFile pf in reg.PatchFiles)
+        {
+            var seenInPatch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (PatchEntry entry in pf.Entries)
+            {
+                Assert(seenInPatch.Add(entry.EntityId),
+                    $"Duplicate entityId '{entry.EntityId}' inside patch v{pf.PatchVersion}");
+
+                string zhsSummary = entry.Summary.TryGetValue("zhs", out string? zs) ? zs : string.Empty;
+                Assert(!zhsSummary.Contains("狡猾"),
+                    $"{entry.EntityId} v{pf.PatchVersion} ZHS summary uses forbidden mistranslation '狡猾' (must be '奇巧')");
+
+                if (entry.RollbackTo.LocOverrides is { Count: > 0 } locOv)
+                {
+                    Assert(locOv.ContainsKey("zhs") && locOv.ContainsKey("eng"),
+                        $"{entry.EntityId} v{pf.PatchVersion} locOverrides must provide both zhs and eng");
+
+                    var zKeys = locOv["zhs"].Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+                    var eKeys = locOv["eng"].Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+                    Assert(zKeys.SequenceEqual(eKeys, StringComparer.Ordinal),
+                        $"{entry.EntityId} v{pf.PatchVersion} locOverrides key mismatch between zhs and eng");
+
+                    foreach (KeyValuePair<string, string> kvp in locOv["zhs"])
+                    {
+                        Assert(!string.IsNullOrWhiteSpace(kvp.Value), $"{entry.EntityId}: empty ZHS locOverride for {kvp.Key}");
+                        Assert(!kvp.Value.Contains("狡猾"),
+                            $"{entry.EntityId}: ZHS locOverride '{kvp.Key}' uses forbidden mistranslation '狡猾' (must be '奇巧')");
+                    }
+                    foreach (KeyValuePair<string, string> kvp in locOv["eng"])
+                    {
+                        Assert(!string.IsNullOrWhiteSpace(kvp.Value), $"{entry.EntityId}: empty ENG locOverride for {kvp.Key}");
+                    }
+                }
+            }
         }
     }
 }
