@@ -1496,6 +1496,23 @@
       }
     },
     {
+      "entityId": "MONSTER.AEONGLASS",
+      "className": "Aeonglass",
+      "entityKind": "Monster",
+      "group": "Act3",
+      "tier": "LegacyRemoved",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "第三幕 Boss 替换：由「门扉缔造者（三阶段版）」替换为「永世沙漏」（普通模式生效；恐惧模式保留永世沙漏及支配）",
+        "eng": "Act 3 Boss replacement: The Doormaker (3-Phase) replaced by Aeonglass (Standard runs; Dread keeps Aeonglass & Dominion)"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.AEONGLASS@0.103.2"
+      }
+    },
+    {
       "entityId": "EVENT.SLIPPERY_BRIDGE",
       "className": "SlipperyBridge",
       "entityKind": "Event",

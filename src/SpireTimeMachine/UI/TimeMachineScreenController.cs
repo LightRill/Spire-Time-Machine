@@ -122,7 +122,13 @@ public sealed partial class TimeMachineScreenController
         ["LivingFogBloat"] = ("膨胀召唤数量", "Bloat Gas Bombs"),
         ["TerrorEelVigor"] = ("痛打活力层数", "Thrash Vigor"),
         ["TestSubjectPhase2"] = ("二阶段招式循环", "Phase 2 Cycle"),
-        ["TheForgottenDread"] = ("恐惧伤害公式", "Dread Formula")
+        ["TheForgottenDread"] = ("恐惧伤害公式", "Dread Formula"),
+        ["AeonglassBossIdentity"] = ("第三幕 Boss 形态", "Act 3 Boss Form"),
+        ["AeonglassBossMechanics"] = ("核心机制", "Core Mechanics"),
+        ["AeonglassBossMoves"] = ("招式与循环", "Move Cycle"),
+        ["AeonglassDreadNote"] = ("适用模式", "Mode Scope"),
+        ["SeapunkEncounter"] = ("钙化邪教徒搭档", "Calcified Cultist Pair"),
+        ["TunnelerEncounter"] = ("常规遭遇搭档", "Encounter Partner")
     };
 
     private sealed class RowHandle

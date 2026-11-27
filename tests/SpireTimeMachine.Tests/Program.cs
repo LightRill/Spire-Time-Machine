@@ -28,6 +28,7 @@ using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine;
 using SpireTimeMachine.Engine.Handlers;
+using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.Tests;
 
@@ -59,6 +60,7 @@ internal static class Program
         RunTest("P3_ClassicRemovedCardsAndPortraitTitleIsolation", () => TestP3ClassicRemovedCardsAndPortraitTitleIsolation(repoRoot, patchesDir));
         RunTest("V01071_HandlersAndMultiVersionTimelines", () => TestV01071HandlersAndMultiVersionTimelines(patchesDir));
         RunTest("V01032_HandlersAndMultiVersionTimelines", () => TestV01032HandlersAndMultiVersionTimelines(patchesDir));
+        RunTest("Stage3_DoormakerBossAndLegacyEncounters", () => TestStage3DoormakerAndEncounters(repoRoot, patchesDir));
 
         Console.WriteLine();
         Console.WriteLine($"TEST SUMMARY: {_passed} passed, {_failed} failed.");
@@ -564,7 +566,7 @@ internal static class Program
         }
 
         Console.WriteLine($"       Verified {checkedEntries} patch entries directly against real sts2.dll (v0.114.0)!");
-        Assert(checkedEntries >= 340, $"Expected at least 340 verified entries, got {checkedEntries}");
+        Assert(checkedEntries >= 343, $"Expected at least 343 verified entries, got {checkedEntries}");
     }
 
     private static void TestLocOverlayPatcher(string patchesDir)
@@ -755,6 +757,10 @@ internal static class Program
             new TerrorEelV0991Handler(),
             new TestSubjectV0991Handler(),
             new TheForgottenV0991Handler(),
+            new AeonglassDoormakerV1032Handler(),
+            new AeonglassDoormakerV0991Handler(),
+            new SeapunkEncounterV0991Handler(),
+            new TunnelerEncounterV0991Handler(),
             // v0.103.2 -> v0.99.1 (Relics, Ancients & Events)
             new AmethystAubergineV0991Handler(),
             new BowlerHatV0991Handler(),
@@ -1729,6 +1735,10 @@ internal static class Program
             new TerrorEelV0991Handler(),
             new TestSubjectV0991Handler(),
             new TheForgottenV0991Handler(),
+            new AeonglassDoormakerV1032Handler(),
+            new AeonglassDoormakerV0991Handler(),
+            new SeapunkEncounterV0991Handler(),
+            new TunnelerEncounterV0991Handler(),
             // v0.103.2 -> v0.99.1 (Relics, Ancients & Events)
             new AmethystAubergineV0991Handler(),
             new BowlerHatV0991Handler(),
@@ -2095,6 +2105,10 @@ internal static class Program
             new TerrorEelV0991Handler(),
             new TestSubjectV0991Handler(),
             new TheForgottenV0991Handler(),
+            new AeonglassDoormakerV1032Handler(),
+            new AeonglassDoormakerV0991Handler(),
+            new SeapunkEncounterV0991Handler(),
+            new TunnelerEncounterV0991Handler(),
             new AmethystAubergineV0991Handler(),
             new BowlerHatV0991Handler(),
             new LuckyFyshV0991Handler(),
@@ -2389,6 +2403,280 @@ internal static class Program
         }
         finally
         {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    private static void TestStage3DoormakerAndEncounters(string repoRoot, string patchesDir)
+    {
+        RollbackRegistry reg = LoadRealRegistry(patchesDir);
+        var pm = new ProfileManager(reg, () => null, _ => { }, () => false);
+        var harmony = new Harmony("yu.SpireTimeMachine.Tests.Stage3");
+
+        // 1. Verify all 9 official extracted Doormaker & Power PNG assets exist on disk
+        string legacyRoot = Path.Combine(repoRoot, "src", "SpireTimeMachine", "SpireTimeMachine", "assets", "legacy");
+        string[] requiredPngs =
+        {
+            Path.Combine(legacyRoot, "monsters", "doormaker", "door_closed.png"),
+            Path.Combine(legacyRoot, "monsters", "doormaker", "doormaker_scrutiny.png"),
+            Path.Combine(legacyRoot, "monsters", "doormaker", "doormaker_hunger.png"),
+            Path.Combine(legacyRoot, "monsters", "doormaker", "doormaker_grasp.png"),
+            Path.Combine(legacyRoot, "monsters", "doormaker", "doormaker_boss_icon.png"),
+            Path.Combine(legacyRoot, "monsters", "doormaker", "doormaker_boss_icon_outline.png"),
+            Path.Combine(legacyRoot, "powers", "hunger_power.png"),
+            Path.Combine(legacyRoot, "powers", "scrutiny_power.png"),
+            Path.Combine(legacyRoot, "powers", "grasp_power.png")
+        };
+        foreach (string png in requiredPngs)
+        {
+            Assert(File.Exists(png) && new FileInfo(png).Length > 1000, $"Missing or empty Stage 3 official PNG: {png}");
+        }
+
+        // 2. Verify MONSTER.AEONGLASS 4-era timeline & LegacyRemoved / MixedNeutral metadata
+        EntityTimeline aeonTl = reg.GetTimeline("MONSTER.AEONGLASS")!;
+        Assert(aeonTl != null && aeonTl.Snapshots.Count == 3,
+            $"MONSTER.AEONGLASS must have 3 historical snapshots (0.107.1 / 0.103.2 / 0.99.1), got {aeonTl?.Snapshots.Count}");
+        VersionSnapshot snap1032 = aeonTl!.FindByTargetVersion("0.103.2")!;
+        VersionSnapshot snap991 = aeonTl.FindByTargetVersion("0.99.1")!;
+        Assert(snap1032.Tier == RollbackTier.LegacyRemoved && snap1032.Directions == ChangeDirection.MixedNeutral,
+            "MONSTER.AEONGLASS@0.103.2 must be Tier=LegacyRemoved, Directions=MixedNeutral");
+        Assert(snap991.Tier == RollbackTier.LegacyRemoved && snap991.Directions == ChangeDirection.MixedNeutral,
+            "MONSTER.AEONGLASS@0.99.1 must be Tier=LegacyRemoved, Directions=MixedNeutral");
+
+        // 3. Inject needed vanilla + all 9 custom legacy AbstractModel subclasses into ModelDb
+        //    (selective ModelDb.Inject avoids initializing Godot-native RelicModel static StringNames in headless CLI)
+        Type[] modelsToInject =
+        {
+            typeof(Aeonglass),
+            typeof(AeonglassBoss),
+            typeof(Seapunk),
+            typeof(SeapunkNormal),
+            typeof(CalcifiedCultist),
+            typeof(Toadpole),
+            typeof(Tunneler),
+            typeof(TunnelerNormal),
+            typeof(Chomper),
+            typeof(BowlbugEgg),
+            typeof(BowlbugSilk),
+            typeof(StmDevouredAffliction),
+            typeof(StmWeightedAffliction),
+            typeof(StmHungerPower),
+            typeof(StmScrutinyPower),
+            typeof(StmGraspPower),
+            typeof(StmDoorRevivalPower),
+            typeof(StmLegacyDoormakerV1032),
+            typeof(StmLegacyDoor),
+            typeof(StmLegacyDoormakerV0991)
+        };
+        foreach (Type t in modelsToInject)
+        {
+            ModelDb.Inject(t);
+            Assert(ModelDb.Contains(t), $"ModelDb.Inject failed for {t.Name}");
+        }
+        // Populate ModelId fields directly without requiring Godot-native Epoch/NetId serialization cache
+        FieldInfo? modelIdField = AccessTools.Field(typeof(AbstractModel), "_id");
+        if (modelIdField != null)
+        {
+            foreach (Type t in modelsToInject)
+            {
+                ModelId id = ModelDb.GetId(t);
+                AbstractModel? inst = ModelDb.GetByIdOrNull<AbstractModel>(id);
+                if (inst != null && modelIdField.GetValue(inst) == null)
+                {
+                    modelIdField.SetValue(inst, id);
+                }
+            }
+        }
+
+        // 4. Verify all 4 Stage 3 handlers pass compatibility & install cleanly
+        IBalanceRollbackHandler[] handlers =
+        {
+            new AeonglassDoormakerV1032Handler(),
+            new AeonglassDoormakerV0991Handler(),
+            new SeapunkEncounterV0991Handler(),
+            new TunnelerEncounterV0991Handler()
+        };
+
+        try
+        {
+            var guard = new CompatibilityGuard();
+            new DataMonsterPatcher().Install(harmony, reg, pm, guard);
+            Assert(guard.IncompatibleCount == 0, $"Stage3 DataMonsterPatcher encountered {guard.IncompatibleCount} incompatible hook(s)");
+
+            foreach (IBalanceRollbackHandler h in handlers)
+            {
+                Assert(h.CheckCompatibility(out string? err), $"{h.HandlerId} failed compat: {err}");
+                h.Install(harmony, () =>
+                {
+                    VersionSnapshot? active = pm.GetActiveSnapshot(h.EntityId);
+                    return active != null && string.Equals(active.TargetVersion, h.TargetVersion, StringComparison.OrdinalIgnoreCase);
+                });
+            }
+
+            // Ensure coordinator isn't skipped by static _installed flag across test invocations if Harmony was unpatched
+            AccessTools.Field(typeof(DoormakerRollbackCoordinator), "_installed")!.SetValue(null, false);
+            DoormakerRollbackCoordinator.EnsureInstalled(harmony);
+
+            MethodInfo aeonGenMonsters = typeof(AeonglassBoss).GetMethod("GenerateMonsters", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var aeonBoss = (AeonglassBoss)ModelDb.Encounter<AeonglassBoss>().ToMutable();
+
+            // 5. Standard runs (Dread = false): Vanilla vs v0.103.2 vs v0.99.1
+            DoormakerRollbackCoordinator.SetDreadOverrideForTests(() => false);
+            pm.ResetAllToLatest();
+            var vanList = (IReadOnlyList<(MonsterModel, string?)>)aeonGenMonsters.Invoke(aeonBoss, null)!;
+            Assert(vanList.Count == 1 && vanList[0].Item1 is Aeonglass && !aeonBoss.HasScene && aeonBoss.Slots.Count == 0,
+                "Vanilla AeonglassBoss must generate Aeonglass with HasScene=false");
+            Assert(LocOverlayPatcher.ResolveCustomOrDynamic("encounters", "AEONGLASS_BOSS.title", "zhs") == null,
+                "Vanilla AeonglassBoss must NOT trigger dynamic Doormaker encounter title");
+
+            // 5a. v0.103.2 (3-Phase Doormaker)
+            pm.SetEntityVersion("MONSTER.AEONGLASS", "0.103.2");
+            var list1032 = (IReadOnlyList<(MonsterModel, string?)>)aeonGenMonsters.Invoke(aeonBoss, null)!;
+            Assert(list1032.Count == 1 && list1032[0].Item1 is StmLegacyDoormakerV1032 && list1032[0].Item2 == null && !aeonBoss.HasScene,
+                "AeonglassBoss@0.103.2 must spawn StmLegacyDoormakerV1032 with HasScene=false");
+            Assert(LocOverlayPatcher.ResolveCustomOrDynamic("encounters", "AEONGLASS_BOSS.title", "zhs") == "门扉缔造者" &&
+                   LocOverlayPatcher.ResolveCustomOrDynamic("encounters", "AEONGLASS_BOSS.title", "eng") == "The Doormaker",
+                "AeonglassBoss@0.103.2 must expose dynamic Doormaker encounter title in zhs & eng");
+
+            // 5b. v0.99.1 (Door + Doormaker)
+            pm.SetEntityVersion("MONSTER.AEONGLASS", "0.99.1");
+            var list991 = (IReadOnlyList<(MonsterModel, string?)>)aeonGenMonsters.Invoke(aeonBoss, null)!;
+            Assert(list991.Count == 1 && list991[0].Item1 is StmLegacyDoor && list991[0].Item2 == "door",
+                "AeonglassBoss@0.99.1 must spawn StmLegacyDoor in slot 'door'");
+            Assert(aeonBoss.HasScene && aeonBoss.Slots.Count == 2 && aeonBoss.Slots[0] == "doormaker" && aeonBoss.Slots[1] == "door",
+                "AeonglassBoss@0.99.1 must enable HasScene=true and expose ['doormaker', 'door'] slots");
+            Assert(aeonBoss.AllPossibleMonsters.Any(m => m is StmLegacyDoor) &&
+                   aeonBoss.AllPossibleMonsters.Any(m => m is StmLegacyDoormakerV0991),
+                "AeonglassBoss@0.99.1 AllPossibleMonsters must include both StmLegacyDoor and StmLegacyDoormakerV0991");
+
+            // 6. Dread mode exclusion (IsDread == true): MUST keep vanilla Aeonglass & Dominion!
+            DoormakerRollbackCoordinator.SetDreadOverrideForTests(() => true);
+            foreach (string ver in new[] { "0.103.2", "0.99.1" })
+            {
+                pm.SetEntityVersion("MONSTER.AEONGLASS", ver);
+                Assert(DoormakerRollbackCoordinator.GetActiveMode() == DoormakerRollbackCoordinator.DoormakerMode.None,
+                    $"Dread run must force DoormakerMode.None even when MONSTER.AEONGLASS is set to {ver}");
+                var dreadList = (IReadOnlyList<(MonsterModel, string?)>)aeonGenMonsters.Invoke(aeonBoss, null)!;
+                Assert(dreadList.Count == 1 && dreadList[0].Item1 is Aeonglass && !aeonBoss.HasScene && aeonBoss.Slots.Count == 0,
+                    $"Dread run must keep vanilla Aeonglass even when MONSTER.AEONGLASS is set to {ver}");
+                Assert(LocOverlayPatcher.ResolveCustomOrDynamic("encounters", "AEONGLASS_BOSS.title", "zhs") == null,
+                    "Dread run must NOT override AEONGLASS_BOSS.title to Doormaker");
+            }
+            DoormakerRollbackCoordinator.SetDreadOverrideForTests(() => false);
+            pm.ResetAllToLatest();
+
+            // 7. Verify authentic stats, move state machines, powers, afflictions, and custom localization
+            var dm1032 = (StmLegacyDoormakerV1032)ModelDb.Monster<StmLegacyDoormakerV1032>().ToMutable();
+            using (PreviewOverrideScope.EnterAscensionSimulation(false))
+            {
+                Assert(dm1032.MinInitialHp == 489 && dm1032.MaxInitialHp == 489 && !dm1032.ShouldShowInCompendium,
+                    $"StmLegacyDoormakerV1032 base HP expected 489, got {dm1032.MinInitialHp}");
+            }
+            using (PreviewOverrideScope.EnterAscensionSimulation(true))
+            {
+                Assert(dm1032.MinInitialHp == 512 && dm1032.HungerDamage == 35 && dm1032.ScrutinyDamage == 26 &&
+                       dm1032.GraspDamage == 11 && dm1032.GraspStrengthGain == 4,
+                    "StmLegacyDoormakerV1032 A8/A9 stats mismatch");
+            }
+            dm1032.SetUpForCombat();
+            MonsterMoveStateMachine sm1032 = dm1032.MoveStateMachine!;
+            Assert(((MoveState)sm1032.States["DRAMATIC_OPEN_MOVE"]).FollowUpState?.Id == "HUNGER_MOVE" &&
+                   ((MoveState)sm1032.States["HUNGER_MOVE"]).FollowUpState?.Id == "SCRUTINY_MOVE" &&
+                   ((MoveState)sm1032.States["SCRUTINY_MOVE"]).FollowUpState?.Id == "GRASP_MOVE" &&
+                   ((MoveState)sm1032.States["GRASP_MOVE"]).FollowUpState?.Id == "HUNGER_MOVE",
+                "StmLegacyDoormakerV1032 move cycle must be DRAMATIC_OPEN -> HUNGER -> SCRUTINY -> GRASP -> HUNGER");
+
+            var door991 = (StmLegacyDoor)ModelDb.Monster<StmLegacyDoor>().ToMutable();
+            using (PreviewOverrideScope.EnterAscensionSimulation(false))
+            {
+                Assert(door991.MinInitialHp == 155 && !door991.ShouldDisappearFromDoom,
+                    $"StmLegacyDoor base HP expected 155, got {door991.MinInitialHp}");
+            }
+            using (PreviewOverrideScope.EnterAscensionSimulation(true))
+            {
+                Assert(door991.MinInitialHp == 165 && door991.DramaticOpenDamage == 28 && door991.EnforceStrength == 4,
+                    "StmLegacyDoor A8/A9 stats mismatch");
+            }
+            door991.SetUpForCombat();
+            MonsterMoveStateMachine doorSm = door991.MoveStateMachine!;
+            Assert(((MoveState)doorSm.States["DRAMATIC_OPEN_MOVE"]).FollowUpState?.Id == "DOOR_SLAM_MOVE" &&
+                   ((MoveState)doorSm.States["DOOR_SLAM_MOVE"]).FollowUpState?.Id == "ENFORCE_MOVE" &&
+                   ((MoveState)doorSm.States["ENFORCE_MOVE"]).FollowUpState?.Id == "DRAMATIC_OPEN_MOVE" &&
+                   doorSm.States.ContainsKey("DEAD_MOVE"),
+                "StmLegacyDoor move cycle mismatch");
+
+            var dm991 = (StmLegacyDoormakerV0991)ModelDb.Monster<StmLegacyDoormakerV0991>().ToMutable();
+            dm991.SetUpForCombat();
+            Assert(((MoveState)dm991.MoveStateMachine!.States["WHAT_IS_IT_MOVE"]).FollowUpState?.Id == "BEAM_MOVE" &&
+                   ((MoveState)dm991.MoveStateMachine.States["BEAM_MOVE"]).FollowUpState?.Id == "GET_BACK_IN_MOVE",
+                "StmLegacyDoormakerV0991 move cycle must be WHAT_IS_IT -> BEAM -> GET_BACK_IN");
+            // Verify BeforeRemovedFromRoom cleanly resets state machine for cycle #2 breakout
+            dm991.BeforeRemovedFromRoom();
+            Assert(dm991.MoveStateMachine == null, "StmLegacyDoormakerV0991.BeforeRemovedFromRoom must reset MoveStateMachine");
+            dm991.SetUpForCombat();
+            Assert(dm991.MoveStateMachine != null, "StmLegacyDoormakerV0991 cycle #2 SetUpForCombat must succeed");
+
+            var scrutiny = (StmScrutinyPower)ModelDb.Power<StmScrutinyPower>().ToMutable();
+            Assert(scrutiny.ShouldDraw(null!, fromHandDraw: true) && !scrutiny.ShouldDraw(null!, fromHandDraw: false),
+                "StmScrutinyPower must allow hand draw and block extra draw");
+            var devoured = (StmDevouredAffliction)ModelDb.Affliction<StmDevouredAffliction>().ToMutable();
+            Assert(devoured.CanAfflictCardType(CardType.Attack) && devoured.CanAfflictCardType(CardType.Skill) &&
+                   !devoured.CanAfflictCardType(CardType.Power) && !devoured.CanAfflictCardType(CardType.Status),
+                "StmDevouredAffliction must afflict only Attack and Skill cards");
+            var weighted = (StmWeightedAffliction)ModelDb.Affliction<StmWeightedAffliction>().ToMutable();
+            Assert(weighted.HasExtraCardText, "StmWeightedAffliction must have HasExtraCardText=true");
+
+            Assert(LocOverlayPatcher.ResolveCustomOrDynamic("powers", "STM_HUNGER_POWER.title", "zhs") == "饥饿" &&
+                   LocOverlayPatcher.ResolveCustomOrDynamic("powers", "STM_SCRUTINY_POWER.title", "eng") == "Scrutiny" &&
+                   LocOverlayPatcher.ResolveCustomOrDynamic("powers", "STM_GRASP_POWER.title", "zhs") == "紧握" &&
+                   LocOverlayPatcher.ResolveCustomOrDynamic("afflictions", "STM_DEVOURED_AFFLICTION.title", "zhs") == "吞噬" &&
+                   LocOverlayPatcher.ResolveCustomOrDynamic("afflictions", "STM_WEIGHTED_AFFLICTION.title", "eng") == "Weighted" &&
+                   LocOverlayPatcher.ResolveCustomOrDynamic("monsters", "STM_LEGACY_DOORMAKER_V0991.moves.WHAT_IS_IT.deadDoorSpeakLine", "zhs") == "我的门！！！！！！",
+                "Custom localization entries for Doormaker/Door/Powers/Afflictions must be registered in zhs & eng");
+
+            // 8. Act 1 SeapunkNormal (-> ToadpolesNormal) & Act 2 TunnelerNormal (-> BowlbugEgg/BowlbugSilk)
+            var seapunkEnc = (SeapunkNormal)ModelDb.Encounter<SeapunkNormal>().ToMutable();
+            MethodInfo seaGen = typeof(SeapunkNormal).GetMethod("GenerateMonsters", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var seaVan = (IReadOnlyList<(MonsterModel, string?)>)seaGen.Invoke(seapunkEnc, null)!;
+            Assert(seaVan.Any(x => x.Item1 is Seapunk) && seaVan.Any(x => x.Item1 is CalcifiedCultist),
+                "Vanilla SeapunkNormal must spawn CalcifiedCultist + Seapunk");
+            pm.SetEntityVersion("MONSTER.SEAPUNK", "0.99.1");
+            var sea991 = (IReadOnlyList<(MonsterModel, string?)>)seaGen.Invoke(seapunkEnc, null)!;
+            Assert(sea991.Any(x => x.Item1 is Toadpole) && sea991.Any(x => x.Item1 is CalcifiedCultist) && !sea991.Any(x => x.Item1 is Seapunk),
+                "SeapunkNormal@0.99.1 must spawn CalcifiedCultist + Toadpole");
+
+            var tunnelerEnc = (TunnelerNormal)ModelDb.Encounter<TunnelerNormal>().ToMutable();
+            MethodInfo tunGen = typeof(TunnelerNormal).GetMethod("GenerateMonsters", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var tunVan = (IReadOnlyList<(MonsterModel, string?)>)tunGen.Invoke(tunnelerEnc, null)!;
+            Assert(tunVan.Any(x => x.Item1 is Chomper) && tunVan.Any(x => x.Item1 is Tunneler),
+                "Vanilla TunnelerNormal must spawn Chomper + Tunneler");
+            pm.SetEntityVersion("MONSTER.TUNNELER", "0.99.1");
+            var tun991 = (IReadOnlyList<(MonsterModel, string?)>)tunGen.Invoke(tunnelerEnc, null)!;
+            Assert(tun991.Any(x => x.Item1 is BowlbugEgg or BowlbugSilk) && tun991.Any(x => x.Item1 is Tunneler) && !tun991.Any(x => x.Item1 is Chomper),
+                "TunnelerNormal@0.99.1 must spawn Bowlbug(Egg/Silk) + Tunneler");
+            pm.ResetAllToLatest();
+
+            // 9. Smart Preset Guarantees for Aeonglass & Tunneler
+            Dictionary<string, string> pureNerfs = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf);
+            Assert(!pureNerfs.ContainsKey("MONSTER.AEONGLASS"),
+                "Pure PlayerNerf must NOT auto-swap Aeonglass to Doormaker");
+            Assert(pureNerfs.TryGetValue("MONSTER.TUNNELER", out string? tunPurePin) && tunPurePin == "0.111.1",
+                $"Pure PlayerNerf must pin MONSTER.TUNNELER to 0.111.1, got '{tunPurePin}'");
+
+            Dictionary<string, string> nerfAndLeans = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
+            Assert(nerfAndLeans.TryGetValue("MONSTER.TUNNELER", out string? tunLeansPin) && tunLeansPin == "0.99.1",
+                $"PlayerNerf | MixedLeansNerf must pin MONSTER.TUNNELER to 0.99.1, got '{tunLeansPin}'");
+
+            Dictionary<string, string> pin1032 = reg.BuildPresetPinToVersion("0.103.2");
+            Assert(pin1032.TryGetValue("MONSTER.AEONGLASS", out string? aeon1032Pin) && aeon1032Pin == "0.103.2",
+                $"PinToVersion('0.103.2') must pin MONSTER.AEONGLASS to 0.103.2, got '{aeon1032Pin}'");
+            Dictionary<string, string> pin991 = reg.BuildPresetPinToVersion("0.99.1");
+            Assert(pin991.TryGetValue("MONSTER.AEONGLASS", out string? aeon991Pin) && aeon991Pin == "0.99.1",
+                $"PinToVersion('0.99.1') must pin MONSTER.AEONGLASS to 0.99.1, got '{aeon991Pin}'");
+        }
+        finally
+        {
+            DoormakerRollbackCoordinator.SetDreadOverrideForTests(null);
             harmony.UnpatchAll(harmony.Id);
         }
     }

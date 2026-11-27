@@ -42,7 +42,16 @@ func _init() -> void:
 		"res://SpireTimeMachine/assets/legacy/cards/scare.png",
 		"res://SpireTimeMachine/assets/legacy/cards/follow_through.png",
 		"res://SpireTimeMachine/assets/legacy/cards/rapid_shot.png",
-		"res://SpireTimeMachine/assets/legacy/cards/grapple.png"
+		"res://SpireTimeMachine/assets/legacy/cards/grapple.png",
+		"res://SpireTimeMachine/assets/legacy/monsters/doormaker/door_closed.png",
+		"res://SpireTimeMachine/assets/legacy/monsters/doormaker/doormaker_scrutiny.png",
+		"res://SpireTimeMachine/assets/legacy/monsters/doormaker/doormaker_hunger.png",
+		"res://SpireTimeMachine/assets/legacy/monsters/doormaker/doormaker_grasp.png",
+		"res://SpireTimeMachine/assets/legacy/monsters/doormaker/doormaker_boss_icon.png",
+		"res://SpireTimeMachine/assets/legacy/monsters/doormaker/doormaker_boss_icon_outline.png",
+		"res://SpireTimeMachine/assets/legacy/powers/hunger_power.png",
+		"res://SpireTimeMachine/assets/legacy/powers/scrutiny_power.png",
+		"res://SpireTimeMachine/assets/legacy/powers/grasp_power.png"
 	]
 
 	for img_path in image_paths:

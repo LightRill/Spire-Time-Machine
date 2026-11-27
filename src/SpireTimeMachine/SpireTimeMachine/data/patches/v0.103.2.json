@@ -2654,15 +2654,16 @@
       "className": "Seapunk",
       "entityKind": "Monster",
       "group": "Act1",
-      "tier": "DataOnly",
+      "tier": "BehaviorPatch",
       "directions": [
         "PlayerNerf"
       ],
       "summary": {
-        "zhs": "A9 海洋飞踢伤害 12→13",
-        "eng": "A9 Sea Kick damage 12→13"
+        "zhs": "A9 海洋飞踢伤害 12→13；钙化邪教徒组合遭遇由「棘蝌蚪」改为「海洋朋克」",
+        "eng": "A9 Sea Kick damage 12→13; Calcified Cultist paired encounter changed from Toadpole to Seapunk"
       },
       "rollbackTo": {
+        "handlerId": "MONSTER.SEAPUNK@0.99.1",
         "monster": {
           "intProperties": {
             "SeaKickDamage": {
@@ -2672,6 +2673,40 @@
             }
           }
         }
+      }
+    },
+    {
+      "entityId": "MONSTER.TUNNELER",
+      "className": "Tunneler",
+      "entityKind": "Monster",
+      "group": "Act2",
+      "tier": "BehaviorPatch",
+      "directions": [
+        "MixedLeansNerf"
+      ],
+      "summary": {
+        "zhs": "常规遭遇搭档由「碗虫（卵/丝）」改为首回合尖叫塞晕眩的「咬虫」",
+        "eng": "Normal encounter partner changed from Bowlbug (Egg/Silk) to Turn-1 Dazed Chomper"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.TUNNELER@0.99.1"
+      }
+    },
+    {
+      "entityId": "MONSTER.AEONGLASS",
+      "className": "Aeonglass",
+      "entityKind": "Monster",
+      "group": "Act3",
+      "tier": "LegacyRemoved",
+      "directions": [
+        "MixedNeutral"
+      ],
+      "summary": {
+        "zhs": "造门人重做：初版「门扉 155(165) + 门扉缔造者 489(512)」双体破门循环改为三阶段单体版（普通模式生效）",
+        "eng": "Doormaker rework: EA Launch dual-entity Door 155(165) + Doormaker 489(512) loop reworked into 3-Phase form (Standard runs)"
+      },
+      "rollbackTo": {
+        "handlerId": "MONSTER.AEONGLASS@0.99.1"
       }
     },
     {

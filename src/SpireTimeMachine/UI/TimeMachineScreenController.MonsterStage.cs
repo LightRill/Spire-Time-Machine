@@ -27,6 +27,7 @@ using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine;
+using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.UI;
 
@@ -112,6 +113,21 @@ public sealed partial class TimeMachineScreenController
         {
             allTrackedProps.Add("TheForgottenDread");
         }
+        else if (string.Equals(timeline.ClassName, "Aeonglass", StringComparison.Ordinal))
+        {
+            allTrackedProps.Insert(0, "AeonglassBossIdentity");
+            allTrackedProps.Add("AeonglassBossMechanics");
+            allTrackedProps.Add("AeonglassBossMoves");
+            allTrackedProps.Add("AeonglassDreadNote");
+        }
+        else if (string.Equals(timeline.ClassName, "Seapunk", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("SeapunkEncounter");
+        }
+        else if (string.Equals(timeline.ClassName, "Tunneler", StringComparison.Ordinal))
+        {
+            allTrackedProps.Add("TunnelerEncounter");
+        }
 
         MonsterStatBundle activeStats = EvaluateMonsterStats(timeline.ClassName, activeSnapshot, allTrackedProps, lang);
         MonsterStatBundle previewStats = EvaluateMonsterStats(timeline.ClassName, previewSnapshot, allTrackedProps, lang);
@@ -128,8 +144,8 @@ public sealed partial class TimeMachineScreenController
         content.AddThemeConstantOverride("separation", 14);
         scroll.AddChild(content);
 
-        // Live animated Bestiary monster showcase banner (same native NCreature pipeline as the Compendium)
-        TryAddMonsterVisualShowcase(content, timeline, lang);
+        // Live animated Bestiary monster showcase banner (or official Doormaker legacy showcase when previewing Doormaker eras)
+        TryAddMonsterVisualShowcase(content, timeline, previewSnapshot, lang);
 
         // Two side-by-side Monster Dossier Cards: Left = Currently Active | Right = Preview Target
         var cardsRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -326,6 +342,20 @@ public sealed partial class TimeMachineScreenController
             bundle.BaseMaxHp = ReadInt("MaxInitialHp", hasAscension: false);
             bundle.AscMinHp = ReadInt("MinInitialHp", hasAscension: true);
             bundle.AscMaxHp = ReadInt("MaxInitialHp", hasAscension: true);
+
+            // For Aeonglass -> Doormaker eras (v0.103.2 / v0.99.1), show authentic Doormaker HP (489 / A8: 512)
+            // without touching vanilla Aeonglass stats used in Dread mode.
+            bool isDoormaker1032 = string.Equals(className, "Aeonglass", StringComparison.Ordinal) &&
+                string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
+            bool isDoormaker991 = string.Equals(className, "Aeonglass", StringComparison.Ordinal) &&
+                string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+            if (isDoormaker1032 || isDoormaker991)
+            {
+                bundle.BaseMinHp = 489;
+                bundle.BaseMaxHp = 489;
+                bundle.AscMinHp = 512;
+                bundle.AscMaxHp = 512;
+            }
 
             MonsterOverride? ov = snapshot?.Entry.RollbackTo.Monster;
 
@@ -527,6 +557,115 @@ public sealed partial class TimeMachineScreenController
                     continue;
                 }
 
+                if (string.Equals(propName, "EbbDamage", StringComparison.Ordinal) && (isDoormaker1032 || isDoormaker991))
+                {
+                    bundle.Props[propName] = (null, null, lang == "eng" ? "— (Replaced by Doormaker)" : "—（已替换为门扉缔造者）");
+                    continue;
+                }
+
+                if (string.Equals(propName, "AeonglassBossIdentity", StringComparison.Ordinal))
+                {
+                    if (isDoormaker991)
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "Door (155/A8:165) + Doormaker (489/512)"
+                            : "门扉 155(A8:165) + 门扉缔造者 489(512)");
+                    }
+                    else if (isDoormaker1032)
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "The Doormaker (3-Phase Boss)"
+                            : "门扉缔造者（三阶段形态）");
+                    }
+                    else
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng" ? "Aeonglass" : "永世沙漏");
+                    }
+                    continue;
+                }
+
+                if (string.Equals(propName, "AeonglassBossMechanics", StringComparison.Ordinal))
+                {
+                    if (isDoormaker991)
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "Break Door → Doormaker emerges for 3 turns → revives Door (+20/25 HP, +3/4 Str)"
+                            : "破门后造门人现身 3 回合，退回时复活强化门扉（每轮 +20/25 血、+3/4 力）");
+                    }
+                    else if (isDoormaker1032)
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "T1 Invincible Door → cycles Hunger (Devoured Exhaust), Scrutiny (No extra draw), Grasp (Weighted -1E)"
+                            : "T1 闭门无敌 → 循环 饥饿(吞噬消耗) / 细看(禁额外抽牌) / 紧握(沉重打出失 1 能)");
+                    }
+                    else
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "3 Artifact · Withering Presence · escalating Wither"
+                            : "3 层人工制品 · 凋萎光环 · 递增凋萎牌");
+                    }
+                    continue;
+                }
+
+                if (string.Equals(propName, "AeonglassBossMoves", StringComparison.Ordinal))
+                {
+                    if (isDoormaker991)
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "Door: 25(28)→15×2→20+3(4)Str | Boss: Shout→31(34)→40(45)+5Str+Retreat"
+                            : "门扉 25(28)→15×2→20+3(4)力｜本体 喊话→激光31(34)→回去40(45)+5力");
+                    }
+                    else if (isDoormaker1032)
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "Open → Hunger 30(35) → Scrutiny 24(26) → Grasp 10(11)×2 + 3(4) Str"
+                            : "开启 → 饥饿 30(35) → 细看 24(26) → 紧握 10(11)×2 + 3(4) 力量");
+                    }
+                    else
+                    {
+                        string ebbStr = string.Equals(snapshot?.TargetVersion, "0.107.1", StringComparison.OrdinalIgnoreCase) ? "26(32)" : "22(26)";
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? $"Ebb {ebbStr}+33 Blk → Lasers 11(12)×2 → Wither + Scaling Str"
+                            : $"消退 {ebbStr}+33挡 → 激光 11(12)×2 → 凋萎 + 递增力量");
+                    }
+                    continue;
+                }
+
+                if (string.Equals(propName, "AeonglassDreadNote", StringComparison.Ordinal))
+                {
+                    if (isDoormaker1032 || isDoormaker991)
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "Standard Act 3 Boss pool (1/3) · Dread keeps Aeonglass"
+                            : "普通模式第三幕 1/3 概率出现 · 恐惧模式保留永世沙漏");
+                    }
+                    else
+                    {
+                        bundle.Props[propName] = (null, null, lang == "eng"
+                            ? "Standard & Dread (with Aeonglass Dominion)"
+                            : "普通模式与恐惧模式（附带永世沙漏支配）");
+                    }
+                    continue;
+                }
+
+                if (string.Equals(propName, "SeapunkEncounter", StringComparison.Ordinal))
+                {
+                    bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is991
+                        ? (null, null, lang == "eng" ? "Calcified Cultist + Toadpole" : "钙化邪教徒 + 棘蝌蚪")
+                        : (null, null, lang == "eng" ? "Calcified Cultist + Seapunk" : "钙化邪教徒 + 海洋朋克");
+                    continue;
+                }
+
+                if (string.Equals(propName, "TunnelerEncounter", StringComparison.Ordinal))
+                {
+                    bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
+                    bundle.Props[propName] = is991
+                        ? (null, null, lang == "eng" ? "Tunneler + Bowlbug (Egg / Silk)" : "钻地虫 + 碗虫（卵 / 丝）")
+                        : (null, null, lang == "eng" ? "Tunneler + Chomper (T1 Dazed)" : "钻地虫 + 咬虫（首回合晕眩）");
+                    continue;
+                }
+
                 int? bVal = ReadInt(propName, hasAscension: false);
                 int? aVal = ReadInt(propName, hasAscension: true);
                 bundle.Props[propName] = (bVal, aVal, null);
@@ -545,10 +684,19 @@ public sealed partial class TimeMachineScreenController
     /// clipped, auto-scaled showcase banner above the monster stat dossiers so players can
     /// immediately recognize each enemy at a glance.
     /// </summary>
-    private static void TryAddMonsterVisualShowcase(VBoxContainer parent, EntityTimeline timeline, string lang)
+    private static void TryAddMonsterVisualShowcase(VBoxContainer parent, EntityTimeline timeline, VersionSnapshot? previewSnapshot, string lang)
     {
         if (string.IsNullOrWhiteSpace(timeline.ClassName))
         {
+            return;
+        }
+
+        // Authentic multi-form official showcase when previewing historical Doormaker eras on MONSTER.AEONGLASS!
+        if (string.Equals(timeline.ClassName, "Aeonglass", StringComparison.Ordinal) &&
+            (string.Equals(previewSnapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(previewSnapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase)))
+        {
+            AddDoormakerLegacyShowcase(parent, isV0991: string.Equals(previewSnapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase), lang);
             return;
         }
 
@@ -647,6 +795,81 @@ public sealed partial class TimeMachineScreenController
         catch (Exception ex)
         {
             Log.Warn($"[{ModEntry.ModId}] Could not render monster visual for {timeline.EntityId}: {ex.Message}");
+        }
+    }
+
+    private static void AddDoormakerLegacyShowcase(VBoxContainer parent, bool isV0991, string lang)
+    {
+        var showcasePanel = new PanelContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 224f),
+            ClipContents = true
+        };
+        showcasePanel.AddThemeStyleboxOverride(
+            "panel",
+            CreateBoxStyle(new Color(0.06f, 0.08f, 0.13f, 0.88f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.36f), 1, 10, 14, 10));
+        parent.AddChild(showcasePanel);
+
+        var row = new HBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            Alignment = BoxContainer.AlignmentMode.Center
+        };
+        row.AddThemeConstantOverride("separation", 18);
+        showcasePanel.AddChild(row);
+
+        (string Path, string? PowerIcon, string Label)[] panels = isV0991
+            ? new (string, string?, string)[]
+            {
+                (LegacyDoormakerAssets.DoorClosedResPath, null, lang == "eng" ? "Door (155/165 HP)" : "门扉 (155/165 HP)"),
+                (LegacyDoormakerAssets.DoormakerScrutinyResPath, null, lang == "eng" ? "Form 1 · \"Who's there?!\"" : "形态一 ·「谁在那里！？」"),
+                (LegacyDoormakerAssets.DoormakerHungerResPath, null, lang == "eng" ? "Form 2 · \"You again?!\"" : "形态二 ·「又是你！？」"),
+                (LegacyDoormakerAssets.DoormakerGraspResPath, null, lang == "eng" ? "Form 3 · 489(512) HP" : "形态三 · 489(512) HP")
+            }
+            : new (string, string?, string)[]
+            {
+                (LegacyDoormakerAssets.DoorClosedResPath, null, lang == "eng" ? "T1 Door (∞)" : "T1 闭门 (∞)"),
+                (LegacyDoormakerAssets.DoormakerHungerResPath, LegacyDoormakerAssets.HungerPowerIconResPath, lang == "eng" ? "Hunger · Devoured" : "饥饿 · 吞噬消耗"),
+                (LegacyDoormakerAssets.DoormakerScrutinyResPath, LegacyDoormakerAssets.ScrutinyPowerIconResPath, lang == "eng" ? "Scrutiny · No Draw" : "细看 · 禁额外抽"),
+                (LegacyDoormakerAssets.DoormakerGraspResPath, LegacyDoormakerAssets.GraspPowerIconResPath, lang == "eng" ? "Grasp · Weighted" : "紧握 · 沉重-1能")
+            };
+
+        foreach (var item in panels)
+        {
+            var col = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            col.AddThemeConstantOverride("separation", 6);
+            row.AddChild(col);
+
+            var texRect = new TextureRect
+            {
+                Texture = CardPortraitOverlay.TryLoadTexture(item.Path),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                CustomMinimumSize = new Vector2(142f, 168f),
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            col.AddChild(texRect);
+
+            var capRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            capRow.AddThemeConstantOverride("separation", 5);
+            col.AddChild(capRow);
+
+            if (!string.IsNullOrEmpty(item.PowerIcon))
+            {
+                var pIcon = new TextureRect
+                {
+                    Texture = CardPortraitOverlay.TryLoadTexture(item.PowerIcon),
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                    CustomMinimumSize = new Vector2(20f, 20f),
+                    MouseFilter = Control.MouseFilterEnum.Ignore
+                };
+                capRow.AddChild(pIcon);
+            }
+
+            capRow.AddChild(CreateLabel(item.Label, 13, SoftCream));
         }
     }
 

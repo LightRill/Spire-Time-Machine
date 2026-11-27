@@ -235,6 +235,7 @@ public sealed class PatchOrchestrator
             new HauntedShipV01032Handler(),
             new PunchConstructV01032Handler(),
             new FossilStalkerV01032Handler(),
+            new AeonglassDoormakerV1032Handler(),
             // v0.107.1 -> v0.103.2 (Relics, Ancients & Events)
             new PumpkinCandleV01032Handler(),
             new BoomingConchV01032Handler(),
@@ -278,6 +279,9 @@ public sealed class PatchOrchestrator
             new TerrorEelV0991Handler(),
             new TestSubjectV0991Handler(),
             new TheForgottenV0991Handler(),
+            new AeonglassDoormakerV0991Handler(),
+            new SeapunkEncounterV0991Handler(),
+            new TunnelerEncounterV0991Handler(),
             // v0.103.2 -> v0.99.1 (Relics, Ancients & Events)
             new AmethystAubergineV0991Handler(),
             new BowlerHatV0991Handler(),

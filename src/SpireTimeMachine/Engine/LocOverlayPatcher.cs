@@ -31,6 +31,53 @@ public sealed class LocOverlayPatcher
     // Maps (table, key) -> (lang -> rawTemplate). Rebuilt whenever the active profile changes.
     private static Dictionary<(string Table, string Key), Dictionary<string, string>> _activeOverrides = new();
 
+    // Permanent custom localization entries for mod-restored legacy models (e.g., Doormaker, Door, Hunger/Scrutiny/Grasp, Devoured/Weighted).
+    private static readonly Dictionary<(string Table, string Key), Dictionary<string, string>> CustomFallbackEntries = new(TableKeyComparer.Instance);
+
+    // Conditional dynamic localization providers (e.g., AeonglassBoss title/loss overridden to Doormaker only in non-Dread runs).
+    private static readonly List<Func<string, string, string, string?>> DynamicProviders = new();
+
+    public static void RegisterCustomEntry(string table, string key, string zhs, string eng)
+    {
+        if (string.IsNullOrWhiteSpace(table) || string.IsNullOrWhiteSpace(key))
+        {
+            return;
+        }
+
+        CustomFallbackEntries[(table, key)] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["zhs"] = zhs,
+            ["eng"] = eng
+        };
+    }
+
+    public static void RegisterDynamicProvider(Func<string, string, string, string?> provider)
+    {
+        if (provider != null && !DynamicProviders.Contains(provider))
+        {
+            DynamicProviders.Add(provider);
+        }
+    }
+
+    public static string? ResolveCustomOrDynamic(string table, string key, string lang)
+    {
+        for (int i = 0; i < DynamicProviders.Count; i++)
+        {
+            string? dyn = DynamicProviders[i](table, key, lang);
+            if (dyn != null)
+            {
+                return dyn;
+            }
+        }
+
+        if (CustomFallbackEntries.TryGetValue((table, key), out Dictionary<string, string>? langMap))
+        {
+            return PickLocalizedText(langMap, lang);
+        }
+
+        return null;
+    }
+
     public void Install(Harmony harmony, RollbackRegistry registry, ProfileManager profiles, CompatibilityGuard guard)
     {
         _registry = registry;
@@ -51,6 +98,10 @@ public sealed class LocOverlayPatcher
             MethodInfo method = AccessTools.Method(typeof(LocTable), nameof(LocTable.GetRawText), new[] { typeof(string) })
                 ?? throw new MissingMethodException(nameof(LocTable), nameof(LocTable.GetRawText));
             harmony.Patch(method, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeLocTableGetRawText)));
+
+            MethodInfo hasEntry = AccessTools.Method(typeof(LocTable), nameof(LocTable.HasEntry), new[] { typeof(string) })
+                ?? throw new MissingMethodException(nameof(LocTable), nameof(LocTable.HasEntry));
+            harmony.Patch(hasEntry, prefix: new HarmonyMethod(typeof(LocOverlayPatcher), nameof(BeforeLocTableHasEntry)));
         }, msg => Log.Error(msg));
 
         guard.TryExecute("Engine.Loc.CardDescriptionBinding", () =>
@@ -307,16 +358,51 @@ public sealed class LocOverlayPatcher
             return true;
         }
 
-        if (_activeOverrides.Count == 0)
+        if (_activeOverrides.Count > 0)
+        {
+            string? overrideText = ResolveActiveOverride(tableName, key, lang);
+            if (overrideText != null)
+            {
+                __result = overrideText;
+                return false;
+            }
+        }
+
+        string? customOrDynamic = ResolveCustomOrDynamic(tableName, key, lang);
+        if (customOrDynamic != null)
+        {
+            __result = customOrDynamic;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool BeforeLocTableHasEntry(LocTable __instance, string key, ref bool __result)
+    {
+        string? tableName = TableNameField?.GetValue(__instance) as string;
+        if (string.IsNullOrEmpty(tableName))
         {
             return true;
         }
 
-        string? overrideText = ResolveActiveOverride(tableName, key, lang);
-        if (overrideText != null)
+        if (CustomFallbackEntries.ContainsKey((tableName, key)))
         {
-            __result = overrideText;
+            __result = true;
             return false;
+        }
+
+        if (DynamicProviders.Count > 0)
+        {
+            string lang = GetCurrentLanguage();
+            for (int i = 0; i < DynamicProviders.Count; i++)
+            {
+                if (DynamicProviders[i](tableName, key, lang) != null)
+                {
+                    __result = true;
+                    return false;
+                }
+            }
         }
 
         return true;

@@ -77,7 +77,7 @@ public sealed class CardPortraitOverlay
         return true;
     }
 
-    private static Texture2D? TryLoadTexture(string resPath)
+    internal static Texture2D? TryLoadTexture(string resPath)
     {
         if (TextureCache.TryGetValue(resPath, out Texture2D? cached))
         {
