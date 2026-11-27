@@ -5,7 +5,9 @@ using System.Reflection;
 using Godot;
 using MegaCrit.Sts2.addons.mega_text;
 using MegaCrit.Sts2.Core.Assets;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Entities.UI;
 using MegaCrit.Sts2.Core.Helpers;
@@ -15,10 +17,13 @@ using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
+using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
+using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine;
@@ -1355,6 +1360,9 @@ public sealed class TimeMachineScreenController
         content.AddThemeConstantOverride("separation", 14);
         scroll.AddChild(content);
 
+        // Live animated Bestiary monster showcase banner (same native NCreature pipeline as the Compendium)
+        TryAddMonsterVisualShowcase(content, timeline, lang);
+
         // Two side-by-side Monster Dossier Cards: Left = Currently Active | Right = Preview Target
         var cardsRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         cardsRow.AddThemeConstantOverride("separation", 16);
@@ -1654,6 +1662,116 @@ public sealed class TimeMachineScreenController
         return bundle;
     }
 
+    /// <summary>
+    /// Spawns the monster's native animated Bestiary visual (<see cref="NCreature"/>) inside a
+    /// clipped, auto-scaled showcase banner above the monster stat dossiers so players can
+    /// immediately recognize each enemy at a glance.
+    /// </summary>
+    private static void TryAddMonsterVisualShowcase(VBoxContainer parent, EntityTimeline timeline, string lang)
+    {
+        if (string.IsNullOrWhiteSpace(timeline.ClassName))
+        {
+            return;
+        }
+
+        try
+        {
+            Type? monsterType = typeof(MonsterModel).Assembly.GetType($"MegaCrit.Sts2.Core.Models.Monsters.{timeline.ClassName}");
+            if (monsterType == null)
+            {
+                return;
+            }
+
+            MonsterModel? canonical = ModelDb.GetByIdOrNull<MonsterModel>(ModelDb.GetId(monsterType));
+            if (canonical == null)
+            {
+                return;
+            }
+
+            MonsterModel mutable = canonical.ToMutable();
+            mutable.Rng = Rng.Chaotic;
+            mutable.RunRng = new RunRngSet(Rng.Chaotic);
+            mutable.SetUpForCombat();
+
+            var entity = new Creature(mutable, CombatSide.Enemy, null)
+            {
+                CombatState = NullCombatState.Instance
+            };
+
+            NCreature? creature = NCreature.Create(entity);
+            if (creature == null)
+            {
+                return;
+            }
+
+            var showcasePanel = new PanelContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(0f, 224f),
+                ClipContents = true
+            };
+            showcasePanel.AddThemeStyleboxOverride(
+                "panel",
+                CreateBoxStyle(new Color(0.06f, 0.08f, 0.13f, 0.84f), SubtleLine, 1, 10, 14, 10));
+            parent.AddChild(showcasePanel);
+
+            var center = new CenterContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            showcasePanel.AddChild(center);
+
+            const float canvasW = 380f;
+            const float canvasH = 204f;
+            var canvas = new Control
+            {
+                CustomMinimumSize = new Vector2(canvasW, canvasH),
+                ClipContents = false,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            center.AddChild(canvas);
+
+            // Add into the active scene tree so NCreature._Ready() builds Visuals & Bounds cleanly.
+            canvas.AddChild(creature);
+            creature.SetupForBestiary();
+            creature.MouseFilter = Control.MouseFilterEnum.Ignore;
+            if (creature.Hitbox != null)
+            {
+                creature.Hitbox.MouseFilter = Control.MouseFilterEnum.Ignore;
+                creature.Hitbox.FocusMode = Control.FocusModeEnum.None;
+            }
+
+            // Compute exact visual bounds and uniformly scale & dead-center the monster inside the showcase.
+            Vector2 boundsPos = Vector2.Zero;
+            Vector2 boundsSize = new Vector2(200f, 200f);
+            if (creature.Visuals?.Bounds != null)
+            {
+                boundsPos = creature.Visuals.Bounds.Position * creature.Visuals.Scale;
+                boundsSize = creature.Visuals.Bounds.Size * creature.Visuals.Scale;
+            }
+            else if (creature.Hitbox != null)
+            {
+                boundsPos = creature.Hitbox.Position;
+                boundsSize = creature.Hitbox.Size;
+            }
+
+            float bw = MathF.Max(60f, MathF.Abs(boundsSize.X));
+            float bh = MathF.Max(60f, MathF.Abs(boundsSize.Y));
+            float fitScale = Mathf.Clamp(MathF.Min((canvasW - 36f) / bw, (canvasH - 20f) / bh), 0.28f, 1.15f);
+            creature.Scale = Vector2.One * fitScale;
+
+            Vector2 canvasCenter = new Vector2(canvasW * 0.5f, canvasH * 0.5f);
+            Vector2 boundsCenterLocal = (boundsPos + boundsSize * 0.5f) * fitScale;
+            creature.Position = canvasCenter - boundsCenterLocal;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModEntry.ModId}] Could not render monster visual for {timeline.EntityId}: {ex.Message}");
+        }
+    }
+
     // =========================================================================
     // Event Two-Column Option Comparison Stage (Native Artwork + StS2 BBCode!)
     // =========================================================================
@@ -1793,25 +1911,31 @@ public sealed class TimeMachineScreenController
         }
 
         var panel = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        panel.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.78f), SubtleLine, 1, 10, 14, 12));
+        panel.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.78f), SubtleLine, 1, 10, 16, 14));
 
         var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", 14);
+        row.AddThemeConstantOverride("separation", 18);
         panel.AddChild(row);
 
         if (portraitTex != null)
         {
+            const float targetH = 210f;
+            Vector2 texSize = portraitTex.GetSize();
+            float targetW = texSize.Y > 1f
+                ? Mathf.Clamp(targetH * (texSize.X / texSize.Y), 160f, 300f)
+                : targetH;
+
             var thumbFrame = new PanelContainer
             {
-                CustomMinimumSize = new Vector2(96f, 96f),
+                CustomMinimumSize = new Vector2(targetW, targetH),
                 SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
             };
-            thumbFrame.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.04f, 0.06f, 0.09f, 0.9f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.35f), 1, 8, 3, 3));
+            thumbFrame.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.04f, 0.06f, 0.09f, 0.92f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.42f), 1, 10, 4, 4));
             thumbFrame.AddChild(new TextureRect
             {
                 Texture = portraitTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 SizeFlagsVertical = Control.SizeFlags.ExpandFill
             });
@@ -1823,18 +1947,18 @@ public sealed class TimeMachineScreenController
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
         };
-        textCol.AddThemeConstantOverride("separation", 4);
+        textCol.AddThemeConstantOverride("separation", 8);
         row.AddChild(textCol);
 
         string groupName = TranslateGroup(timeline.Group, lang);
         textCol.AddChild(CreateLabel(
             lang == "eng" ? $"Event Scene · {groupName}" : $"事件场景 · {groupName}",
-            12,
+            13,
             StsColors.gold));
 
         if (!string.IsNullOrWhiteSpace(introText))
         {
-            var introRich = CreateStsRichText(introText, 13, new Color(MutedCream.R, MutedCream.G, MutedCream.B, 0.90f));
+            var introRich = CreateStsRichText(introText, 15, new Color(MutedCream.R, MutedCream.G, MutedCream.B, 0.92f));
             textCol.AddChild(introRich);
         }
 

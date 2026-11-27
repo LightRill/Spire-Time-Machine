@@ -11,7 +11,7 @@ namespace SpireTimeMachine;
 public static class ModEntry
 {
     public const string ModId = "SpireTimeMachine";
-    public const string ModVersion = "0.7.0";
+    public const string ModVersion = "0.7.1";
 
     private static Harmony? _harmony;
 
