@@ -41,7 +41,7 @@ public sealed class TimeMachineScreenController
     private const string CardScenePath = "res://scenes/cards/card.tscn";
     private const string InspectRelicScenePath = "res://scenes/screens/inspect_relic_screen/inspect_relic_screen.tscn";
 
-    private enum CategoryFilter { All, Card, Monster, Relic, Ancient }
+    private enum CategoryFilter { All, Card, Monster, Relic, Ancient, Event }
     private enum DirectionFilter { All, PlayerNerf, MixedLeansNerf, MixedNeutral, MixedLeansBuff, PlayerBuff, ActiveOnly }
 
     private static readonly Color BackdropVeil = new(0.03f, 0.05f, 0.08f, 0.42f);
@@ -216,6 +216,7 @@ public sealed class TimeMachineScreenController
         AddCategoryTab(tabBar, CategoryFilter.Monster, Loc("STM_SCREEN.TAB_MONSTER", "怪物"));
         AddCategoryTab(tabBar, CategoryFilter.Relic, Loc("STM_SCREEN.TAB_RELIC", "遗物"));
         AddCategoryTab(tabBar, CategoryFilter.Ancient, Loc("STM_SCREEN.TAB_ANCIENT", "先古"));
+        AddCategoryTab(tabBar, CategoryFilter.Event, Loc("STM_SCREEN.TAB_EVENT", "事件"));
 
         navRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 
@@ -890,6 +891,10 @@ public sealed class TimeMachineScreenController
         else if (timeline.EntityId.StartsWith("MONSTER.", StringComparison.OrdinalIgnoreCase))
         {
             BuildMonsterComparisonStage(timeline, activeSnapshot, previewSnapshot, isSameVersion, lang);
+        }
+        else if (timeline.EntityId.StartsWith("EVENT.", StringComparison.OrdinalIgnoreCase))
+        {
+            BuildEventComparisonStage(timeline, activeSnapshot, previewSnapshot, isSameVersion, lang);
         }
         else
         {
@@ -1649,6 +1654,359 @@ public sealed class TimeMachineScreenController
         return bundle;
     }
 
+    // =========================================================================
+    // Event Two-Column Option Comparison Stage (Native Artwork + StS2 BBCode!)
+    // =========================================================================
+
+    private sealed class EventOptionPreviewItem
+    {
+        public string Key { get; init; } = string.Empty;
+        public string Title { get; init; } = string.Empty;
+        public string Description { get; init; } = string.Empty;
+    }
+
+    private void BuildEventComparisonStage(
+        EntityTimeline timeline,
+        VersionSnapshot? activeSnapshot,
+        VersionSnapshot? previewSnapshot,
+        bool isSameVersion,
+        string lang)
+    {
+        EventModel? activeEvent = PreviewOverrideScope.CreatePreviewEvent(
+            timeline.EntityId, activeSnapshot, forceVanilla: activeSnapshot == null);
+        EventModel? previewEvent = PreviewOverrideScope.CreatePreviewEvent(
+            timeline.EntityId, previewSnapshot, forceVanilla: previewSnapshot == null);
+
+        if (activeEvent == null || previewEvent == null)
+        {
+            BuildFallbackComparisonStage(timeline, previewSnapshot ?? activeSnapshot ?? timeline.Snapshots[0], lang);
+            return;
+        }
+
+        List<EventOptionPreviewItem> activeOptions = EvaluateEventInitialOptions(activeEvent);
+        List<EventOptionPreviewItem> previewOptions = EvaluateEventInitialOptions(previewEvent);
+
+        var scroll = new ScrollContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        _stageBody.AddChild(scroll);
+
+        var content = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        content.AddThemeConstantOverride("separation", 14);
+        scroll.AddChild(content);
+
+        // Optional atmospheric Event Portrait + Initial Prompt Strip
+        Control? banner = TryCreateEventHeaderBanner(activeEvent, timeline, lang);
+        if (banner != null)
+        {
+            content.AddChild(banner);
+        }
+
+        // Side-by-side Event Option Cards: Left = Currently Active | Right = Preview Target
+        var cardsRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        cardsRow.AddThemeConstantOverride("separation", 14);
+        content.AddChild(cardsRow);
+
+        var leftCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
+        leftCol.AddThemeConstantOverride("separation", 8);
+        cardsRow.AddChild(leftCol);
+        leftCol.AddChild(CreateActiveSideCaption(activeSnapshot, lang));
+        leftCol.AddChild(CreateEventOptionsCard(activeOptions, compareAgainst: null, isActiveSide: true, lang));
+
+        var midArrow = new VBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            CustomMinimumSize = new Vector2(36f, 0f)
+        };
+        var evArrow = CreateLabel(isSameVersion ? "=" : "➔", 24, isSameVersion ? MutedCream : StsColors.gold);
+        evArrow.HorizontalAlignment = HorizontalAlignment.Center;
+        midArrow.AddChild(evArrow);
+        cardsRow.AddChild(midArrow);
+
+        var rightCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = Vector2.Zero
+        };
+        rightCol.AddThemeConstantOverride("separation", 8);
+        cardsRow.AddChild(rightCol);
+        rightCol.AddChild(CreatePreviewSideCaption(previewSnapshot, isSameVersion, lang));
+        rightCol.AddChild(CreateEventOptionsCard(previewOptions, compareAgainst: activeOptions, isActiveSide: false, lang));
+
+        content.AddChild(CreatePatchHistoryPanel(timeline, lang));
+
+        var tipLbl = CreateLabel(
+            lang == "eng"
+                ? "Left = Active · Right = Preview · Highlighted options differ between versions · Applies on next run"
+                : "左侧为当前生效 · 右侧为预览 · 高亮选项表示版本差异 · 下一局生效",
+            13,
+            new Color(MutedCream.R, MutedCream.G, MutedCream.B, 0.72f));
+        tipLbl.HorizontalAlignment = HorizontalAlignment.Center;
+        _stageBody.AddChild(tipLbl);
+    }
+
+    private static Control? TryCreateEventHeaderBanner(EventModel ev, EntityTimeline timeline, string lang)
+    {
+        string entryLower = ev.Id.Entry.ToLowerInvariant();
+        string portraitPath = ImageHelper.GetImagePath($"events/{entryLower}.png");
+        Texture2D? portraitTex = null;
+        try
+        {
+            if (ResourceLoader.Exists(portraitPath))
+            {
+                portraitTex = PreloadManager.Cache.GetTexture2D(portraitPath) ?? ResourceLoader.Load<Texture2D>(portraitPath);
+            }
+        }
+        catch
+        {
+            portraitTex = null;
+        }
+
+        string introText = string.Empty;
+        try
+        {
+            using (PreviewOverrideScope.EnterPreviewContextFor(ev))
+            {
+                LocString intro = ev.InitialDescription;
+                if (intro.Exists())
+                {
+                    ev.DynamicVars.AddTo(intro);
+                    introText = intro.GetFormattedText().Replace("\n\n", "\n");
+                }
+            }
+        }
+        catch
+        {
+            introText = string.Empty;
+        }
+
+        if (portraitTex == null && string.IsNullOrWhiteSpace(introText))
+        {
+            return null;
+        }
+
+        var panel = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        panel.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.78f), SubtleLine, 1, 10, 14, 12));
+
+        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        row.AddThemeConstantOverride("separation", 14);
+        panel.AddChild(row);
+
+        if (portraitTex != null)
+        {
+            var thumbFrame = new PanelContainer
+            {
+                CustomMinimumSize = new Vector2(96f, 96f),
+                SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
+            };
+            thumbFrame.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.04f, 0.06f, 0.09f, 0.9f), new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.35f), 1, 8, 3, 3));
+            thumbFrame.AddChild(new TextureRect
+            {
+                Texture = portraitTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                SizeFlagsVertical = Control.SizeFlags.ExpandFill
+            });
+            row.AddChild(thumbFrame);
+        }
+
+        var textCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
+        };
+        textCol.AddThemeConstantOverride("separation", 4);
+        row.AddChild(textCol);
+
+        string groupName = TranslateGroup(timeline.Group, lang);
+        textCol.AddChild(CreateLabel(
+            lang == "eng" ? $"Event Scene · {groupName}" : $"事件场景 · {groupName}",
+            12,
+            StsColors.gold));
+
+        if (!string.IsNullOrWhiteSpace(introText))
+        {
+            var introRich = CreateStsRichText(introText, 13, new Color(MutedCream.R, MutedCream.G, MutedCream.B, 0.90f));
+            textCol.AddChild(introRich);
+        }
+
+        return panel;
+    }
+
+    private static List<EventOptionPreviewItem> EvaluateEventInitialOptions(EventModel ev)
+    {
+        var items = new List<EventOptionPreviewItem>();
+        try
+        {
+            LocTable? table = LocManager.Instance?.GetTable(ev.LocTable);
+            if (table == null)
+            {
+                return items;
+            }
+
+            string prefix = ev.Id.Entry + ".pages.INITIAL.options.";
+            var seenOptionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            using (PreviewOverrideScope.EnterPreviewContextFor(ev))
+            {
+                foreach (string key in table.Keys)
+                {
+                    if (!key.StartsWith(prefix, StringComparison.Ordinal) ||
+                        !key.EndsWith(".title", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    string optionId = key[prefix.Length..^".title".Length];
+                    if (string.IsNullOrEmpty(optionId) ||
+                        optionId.Contains('.') ||
+                        optionId.Equals("LOCKED", StringComparison.OrdinalIgnoreCase) ||
+                        optionId.EndsWith("_LOCKED", StringComparison.OrdinalIgnoreCase) ||
+                        !seenOptionIds.Add(optionId))
+                    {
+                        continue;
+                    }
+
+                    string optBaseKey = prefix + optionId;
+                    var titleLoc = new LocString(ev.LocTable, optBaseKey + ".title");
+                    var descLoc = new LocString(ev.LocTable, optBaseKey + ".description");
+                    ev.DynamicVars.AddTo(titleLoc);
+                    ev.DynamicVars.AddTo(descLoc);
+
+                    string titleText = titleLoc.Exists() ? titleLoc.GetFormattedText() : optionId;
+                    string descText = descLoc.Exists() ? descLoc.GetFormattedText() : string.Empty;
+
+                    items.Add(new EventOptionPreviewItem
+                    {
+                        Key = optionId,
+                        Title = titleText,
+                        Description = descText
+                    });
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModEntry.ModId}] Failed evaluating event options for {ev.Id}: {ex.Message}");
+        }
+
+        return items;
+    }
+
+    private static Control CreateEventOptionsCard(
+        List<EventOptionPreviewItem> options,
+        List<EventOptionPreviewItem>? compareAgainst,
+        bool isActiveSide,
+        string lang)
+    {
+        Color borderColor = isActiveSide
+            ? new Color(ActiveTeal.R, ActiveTeal.G, ActiveTeal.B, 0.42f)
+            : new Color(StsColors.gold.R, StsColors.gold.G, StsColors.gold.B, 0.36f);
+
+        var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        card.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(0.08f, 0.10f, 0.15f, 0.86f), borderColor, 1, 10, 14, 12));
+
+        var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        col.AddThemeConstantOverride("separation", 8);
+        card.AddChild(col);
+
+        Dictionary<string, EventOptionPreviewItem>? compareMap = compareAgainst?.ToDictionary(o => o.Key, StringComparer.OrdinalIgnoreCase);
+
+        foreach (EventOptionPreviewItem opt in options)
+        {
+            bool changed = compareMap != null &&
+                           compareMap.TryGetValue(opt.Key, out EventOptionPreviewItem? other) &&
+                           (!string.Equals(opt.Description, other.Description, StringComparison.Ordinal) ||
+                            !string.Equals(opt.Title, other.Title, StringComparison.Ordinal));
+
+            Color optBg = changed
+                ? new Color(0.14f, 0.18f, 0.24f, 0.94f)
+                : new Color(0.10f, 0.13f, 0.19f, 0.78f);
+            Color optBorder = changed
+                ? new Color(WarnGold.R, WarnGold.G, WarnGold.B, 0.72f)
+                : new Color(1f, 1f, 1f, 0.08f);
+
+            var optPanel = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            optPanel.AddThemeStyleboxOverride("panel", CreateBoxStyle(optBg, optBorder, changed ? 2 : 1, 8, 12, 9));
+
+            var optCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            optCol.AddThemeConstantOverride("separation", 4);
+            optPanel.AddChild(optCol);
+
+            var titleRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            titleRow.AddThemeConstantOverride("separation", 8);
+            optCol.AddChild(titleRow);
+
+            var titleLbl = CreateLabel($"[{opt.Title}]", 14, changed ? WarnGold : StsColors.gold);
+            titleLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            titleRow.AddChild(titleLbl);
+
+            if (changed)
+            {
+                titleRow.AddChild(CreateLabel(lang == "eng" ? "Changed" : "有变动", 12, WarnGold));
+            }
+
+            if (!string.IsNullOrWhiteSpace(opt.Description))
+            {
+                optCol.AddChild(CreateStsRichText(opt.Description, 14, SoftCream));
+            }
+
+            col.AddChild(optPanel);
+        }
+
+        if (options.Count == 0)
+        {
+            col.AddChild(CreateLabel(lang == "eng" ? "(No initial options available)" : "（无可预览的初始选项）", 13, MutedCream));
+        }
+
+        return card;
+    }
+
+    private static Control CreateStsRichText(string bbcodeText, int fontSize, Color defaultColor)
+    {
+        try
+        {
+            var rich = new MegaRichTextLabel
+            {
+                BbcodeEnabled = true,
+                FitContent = true,
+                AutoSizeEnabled = false,
+                ScrollActive = false,
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Text = bbcodeText
+            };
+            rich.AddThemeFontSizeOverride("normal_font_size", fontSize);
+            rich.AddThemeColorOverride("default_color", defaultColor);
+            rich.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.RichTextLabel.NormalFont);
+            return rich;
+        }
+        catch
+        {
+            var fallback = new RichTextLabel
+            {
+                BbcodeEnabled = true,
+                FitContent = true,
+                ScrollActive = false,
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Text = bbcodeText
+            };
+            fallback.AddThemeFontSizeOverride("normal_font_size", fontSize);
+            fallback.AddThemeColorOverride("default_color", defaultColor);
+            fallback.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.RichTextLabel.NormalFont);
+            return fallback;
+        }
+    }
+
     private void BuildFallbackComparisonStage(EntityTimeline timeline, VersionSnapshot targetSnap, string lang)
     {
         var box = new PanelContainer
@@ -1909,6 +2267,7 @@ public sealed class TimeMachineScreenController
             CategoryFilter.Relic => timeline.EntityKind == EntityKind.Relic || timeline.EntityKind == EntityKind.Ancient,
             CategoryFilter.Ancient => timeline.EntityKind == EntityKind.Ancient ||
                                       string.Equals(timeline.Group, "Ancient", StringComparison.OrdinalIgnoreCase),
+            CategoryFilter.Event => timeline.EntityKind == EntityKind.Event,
             _ => true
         };
     }
@@ -1961,7 +2320,7 @@ public sealed class TimeMachineScreenController
                     "CARD" => ("cards", ".title"),
                     "MONSTER" => ("monsters", ".name"),
                     "RELIC" => ("relics", ".title"),
-                    "EVENT" => ("ancients", ".title"),
+                    "EVENT" => (timeline.EntityKind == EntityKind.Ancient ? "ancients" : "events", ".title"),
                     _ => (string.Empty, string.Empty)
                 };
 
@@ -1971,6 +2330,15 @@ public sealed class TimeMachineScreenController
                     if (loc.Exists())
                     {
                         return loc.GetFormattedText();
+                    }
+                    if (category == "EVENT")
+                    {
+                        string altTable = table == "events" ? "ancients" : "events";
+                        var altLoc = new LocString(altTable, entry + suffix);
+                        if (altLoc.Exists())
+                        {
+                            return altLoc.GetFormattedText();
+                        }
                     }
                 }
             }

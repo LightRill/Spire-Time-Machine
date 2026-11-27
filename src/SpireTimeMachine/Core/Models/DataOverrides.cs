@@ -103,3 +103,9 @@ public sealed class AncientOverride
     [JsonPropertyName("canonicalVars")]
     public Dictionary<string, decimal>? CanonicalVars { get; set; }
 }
+
+public sealed class EventOverride
+{
+    [JsonPropertyName("canonicalVars")]
+    public Dictionary<string, decimal>? CanonicalVars { get; set; }
+}

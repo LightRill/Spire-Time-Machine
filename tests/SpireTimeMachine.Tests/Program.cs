@@ -15,6 +15,7 @@ using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Enchantments;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
@@ -338,6 +339,7 @@ internal static class Program
         {
             new DataCardPatcher().Install(harmony, reg, pm, guard);
             new DataMonsterPatcher().Install(harmony, reg, pm, guard);
+            new DataAncientPatcher().Install(harmony, reg, pm, guard);
 
             // 1. Verify Rend CalculatedDamage syncs to 15 (not stale 10) under v0.107.1 snapshot
             Assembly sts2 = typeof(CardModel).Assembly;
@@ -530,6 +532,18 @@ internal static class Program
                         }
                     }
                 }
+
+                // Validate Event/Ancient CanonicalVars against real EventModel DynamicVars
+                if (entry.RollbackTo.EventCanonicalVars is { Count: > 0 } eventVars)
+                {
+                    var eventInstance = (EventModel)Activator.CreateInstance(modelType!)!;
+                    DynamicVarSet vars = eventInstance.DynamicVars;
+                    foreach (string varKey in eventVars.Keys)
+                    {
+                        Assert(vars.ContainsKey(varKey),
+                            $"{entry.EntityId}: Event DynamicVar '{varKey}' not found! Available: [{string.Join(", ", vars.Keys)}]");
+                    }
+                }
             }
         }
 
@@ -631,6 +645,8 @@ internal static class Program
             new DowsingV01111Handler(),
             new ByrdpipV01111Handler(),
             new InfestedPrismV01111Handler(),
+            new DoorsOfLightAndDarkV01111Handler(),
+            new ZenWeaverV01111Handler(),
             new MeatCleaverV01071Handler(),
             new HistoryCourseV01071Handler(),
             new TrackingV01071Handler(),
@@ -679,6 +695,7 @@ internal static class Program
             // 2. Every handler must pass CheckCompatibility against real sts2.dll and install cleanly
             new DataCardPatcher().Install(harmony, reg, pm, guard);
             new DataMonsterPatcher().Install(harmony, reg, pm, guard);
+            new DataAncientPatcher().Install(harmony, reg, pm, guard);
             // Note: RelicModel..cctor() allocates a Godot.StringName via native Godot interop,
             // so we verify DataRelicPatcher.Install() in a separate Harmony scope and unpatch it
             // before inspecting RelicModel instances in this standalone .NET test process.
@@ -1084,6 +1101,73 @@ internal static class Program
             var emptyMonstersTable = new LocTable("monsters", new Dictionary<string, string>());
             Assert(emptyMonstersTable.GetRawText("INFESTED_PRISM.moves.RADIATE.title") == "辐射",
                 "Prefix LocOverlayPatcher must resolve deleted INFESTED_PRISM.moves.RADIATE.title cleanly");
+
+            // 14. Live behavior (v0.7.0 P1 Events): WaterloggedScriptorium, DoorsOfLightAndDark, ZenWeaver + Preview Isolation
+            pm.ResetAllToLatest();
+
+            // 14a. WaterloggedScriptorium (DataOnly PlayerNerf): PricklySpongeGold 99 (v0.111.1) vs 120 (vanilla)
+            var scriptoriumHist = (WaterloggedScriptorium)Activator.CreateInstance(typeof(WaterloggedScriptorium))!;
+            var scriptoriumVan = (WaterloggedScriptorium)Activator.CreateInstance(typeof(WaterloggedScriptorium))!;
+            PreviewOverrideScope.BindSnapshot(scriptoriumHist, reg.GetTimeline("EVENT.WATERLOGGED_SCRIPTORIUM")!.FindByTargetVersion("0.111.1")!);
+            PreviewOverrideScope.BindVanilla(scriptoriumVan);
+            Assert(scriptoriumHist.DynamicVars["PricklySpongeGold"].BaseValue == 99m,
+                $"WaterloggedScriptorium v0.111.1 must set PricklySpongeGold=99, got {scriptoriumHist.DynamicVars["PricklySpongeGold"].BaseValue}");
+            Assert(scriptoriumVan.DynamicVars["PricklySpongeGold"].BaseValue == 120m,
+                $"WaterloggedScriptorium vanilla must preserve PricklySpongeGold=120, got {scriptoriumVan.DynamicVars["PricklySpongeGold"].BaseValue}");
+
+            // 14b. DoorsOfLightAndDark (BehaviorPatch MixedNeutral): Cards=2 + isolated events loc override
+            var eventsTable = new LocTable("events", new Dictionary<string, string>
+            {
+                ["DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT.description"] = "[gold]升级[/gold]一张牌。",
+                ["ZEN_WEAVER.pages.INITIAL.options.BREATHING_TECHNIQUES.description"] = "支付[red]{BreathingTechniquesCost}[/red][gold]金币[/gold]。将一张[gold]开悟[/gold]加入到你的[gold]牌组[/gold]。"
+            });
+
+            var doorsHist = (DoorsOfLightAndDark)Activator.CreateInstance(typeof(DoorsOfLightAndDark))!;
+            var doorsVan = (DoorsOfLightAndDark)Activator.CreateInstance(typeof(DoorsOfLightAndDark))!;
+            PreviewOverrideScope.BindSnapshot(doorsHist, reg.GetTimeline("EVENT.DOORS_OF_LIGHT_AND_DARK")!.FindByTargetVersion("0.111.1")!);
+            PreviewOverrideScope.BindVanilla(doorsVan);
+            Assert(doorsHist.DynamicVars.ContainsKey("Cards") && doorsHist.DynamicVars.Cards.BaseValue == 2m,
+                "DoorsOfLightAndDark v0.111.1 must restore CardsVar(2)");
+            Assert(!doorsVan.DynamicVars.ContainsKey("Cards"),
+                "Vanilla DoorsOfLightAndDark must not expose CardsVar");
+
+            using (PreviewOverrideScope.EnterPreviewContextFor(doorsHist))
+            {
+                string raw = eventsTable.GetRawText("DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT.description");
+                Assert(raw.Contains("随机") && raw.Contains("{Cards}"),
+                    $"DoorsOfLightAndDark v0.111.1 preview loc must resolve random 2 upgrade template, got: {raw}");
+            }
+            pm.SetEntityVersion("EVENT.DOORS_OF_LIGHT_AND_DARK", "0.111.1");
+            using (PreviewOverrideScope.EnterPreviewContextFor(doorsVan))
+            {
+                string raw = eventsTable.GetRawText("DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT.description");
+                Assert(!raw.Contains("随机"),
+                    $"DoorsOfLightAndDark vanilla preview loc must stay isolated from active global rollback, got: {raw}");
+            }
+            pm.ResetAllToLatest();
+
+            // 14c. ZenWeaver (BehaviorPatch MixedLeansBuff): BreathingTechniquesCost=50 + 2 Enlightenments loc
+            var zenHist = (ZenWeaver)Activator.CreateInstance(typeof(ZenWeaver))!;
+            var zenVan = (ZenWeaver)Activator.CreateInstance(typeof(ZenWeaver))!;
+            PreviewOverrideScope.BindSnapshot(zenHist, reg.GetTimeline("EVENT.ZEN_WEAVER")!.FindByTargetVersion("0.111.1")!);
+            PreviewOverrideScope.BindVanilla(zenVan);
+            Assert(zenHist.DynamicVars["BreathingTechniquesCost"].BaseValue == 50m,
+                $"ZenWeaver v0.111.1 must set BreathingTechniquesCost=50, got {zenHist.DynamicVars["BreathingTechniquesCost"].BaseValue}");
+            Assert(zenVan.DynamicVars["BreathingTechniquesCost"].BaseValue == 25m,
+                $"ZenWeaver vanilla must preserve BreathingTechniquesCost=25, got {zenVan.DynamicVars["BreathingTechniquesCost"].BaseValue}");
+            using (PreviewOverrideScope.EnterPreviewContextFor(zenHist))
+            {
+                string raw = eventsTable.GetRawText("ZEN_WEAVER.pages.INITIAL.options.BREATHING_TECHNIQUES.description");
+                Assert(raw.Contains("[blue]2[/blue]"),
+                    $"ZenWeaver v0.111.1 preview loc must show 2 Enlightenments, got: {raw}");
+            }
+
+            // 14d. Preset check: PlayerNerf includes WaterloggedScriptorium but not Doors/ZenWeaver
+            Dictionary<string, string> p1NerfPreset = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf);
+            Assert(p1NerfPreset.TryGetValue("EVENT.WATERLOGGED_SCRIPTORIUM", out string? wsVer) && wsVer == "0.111.1",
+                "PlayerNerf preset must include EVENT.WATERLOGGED_SCRIPTORIUM -> 0.111.1");
+            Assert(!p1NerfPreset.ContainsKey("EVENT.DOORS_OF_LIGHT_AND_DARK") && !p1NerfPreset.ContainsKey("EVENT.ZEN_WEAVER"),
+                "PlayerNerf preset must NOT include MixedNeutral Doors or MixedLeansBuff ZenWeaver");
 
             pm.ResetAllToLatest();
         }

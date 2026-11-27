@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -442,6 +443,44 @@ public static class PreviewOverrideScope
         return false;
     }
 
+    public static bool TryGetEventCanonicalVars(EventModel model, out Dictionary<string, decimal>? canonicalVars)
+    {
+        if (_bypassAllForCurrentThread)
+        {
+            canonicalVars = null;
+            return true;
+        }
+
+        PreviewBinding? binding = null;
+        if (Bindings.TryGetValue(model, out PreviewBinding? direct))
+        {
+            binding = direct;
+        }
+        else if (_activePreviewContextForCurrentThread is PreviewBinding ctx)
+        {
+            binding = ctx;
+        }
+
+        if (binding != null)
+        {
+            if (binding.ForceVanilla || binding.Snapshot == null)
+            {
+                canonicalVars = null;
+                return true;
+            }
+
+            string? modelId = model.Id?.ToString();
+            canonicalVars = !string.IsNullOrEmpty(modelId) &&
+                            string.Equals(binding.Snapshot.EntityId, modelId, StringComparison.OrdinalIgnoreCase)
+                ? binding.Snapshot.Entry.RollbackTo.EventCanonicalVars
+                : null;
+            return true;
+        }
+
+        canonicalVars = null;
+        return false;
+    }
+
     /// <summary>
     /// Creates an isolated mutable <see cref="CardModel"/> clone bound either to official vanilla
     /// or to a specific historical <see cref="VersionSnapshot"/>, optionally upgraded for live NCard rendering.
@@ -499,6 +538,52 @@ public static class PreviewOverrideScope
 
         DataRelicPatcher.ResetModelCaches(clone);
         return clone;
+    }
+
+    /// <summary>
+    /// Creates an isolated mutable <see cref="EventModel"/> clone bound either to official vanilla
+    /// or to a specific historical <see cref="VersionSnapshot"/> for live Event option comparison rendering.
+    /// </summary>
+    public static EventModel? CreatePreviewEvent(string entityId, VersionSnapshot? snapshot, bool forceVanilla)
+    {
+        EventModel? canonical = FindCanonicalEvent(entityId);
+        if (canonical == null)
+        {
+            return null;
+        }
+
+        var clone = (EventModel)canonical.MutableClone();
+        if (forceVanilla || snapshot == null)
+        {
+            BindVanilla(clone);
+        }
+        else
+        {
+            BindSnapshot(clone, snapshot);
+        }
+
+        DataAncientPatcher.ResetModelCaches(clone);
+        return clone;
+    }
+
+    private static EventModel? FindCanonicalEvent(string entityId)
+    {
+        try
+        {
+            EventModel? ev = ModelDb.AllEvents.FirstOrDefault(e =>
+                e.Id != null && string.Equals(e.Id.ToString(), entityId, StringComparison.OrdinalIgnoreCase));
+            if (ev != null)
+            {
+                return ev;
+            }
+
+            return ModelDb.AllAncients.FirstOrDefault(a =>
+                a.Id != null && string.Equals(a.Id.ToString(), entityId, StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static CardModel? FindCanonicalCard(string entityId)

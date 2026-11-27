@@ -11,6 +11,7 @@ public enum EntityKind
     Monster,
     Relic,
     Ancient,
+    Event,
     Power
 }
 
@@ -158,10 +159,16 @@ public sealed class EntityRollbackPayload
     [JsonPropertyName("ancient")]
     public AncientOverride? Ancient { get; set; }
 
+    [JsonPropertyName("event")]
+    public EventOverride? Event { get; set; }
+
     [JsonPropertyName("handlerId")]
     public string? HandlerId { get; set; }
 
     /// <summary>Optional localized raw text overrides: lang -> (locKey -> raw SmartFormat string).</summary>
     [JsonPropertyName("locOverrides")]
     public Dictionary<string, Dictionary<string, string>>? LocOverrides { get; set; }
+
+    [JsonIgnore]
+    public Dictionary<string, decimal>? EventCanonicalVars => Event?.CanonicalVars ?? Ancient?.CanonicalVars;
 }

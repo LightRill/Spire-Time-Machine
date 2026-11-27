@@ -10,15 +10,19 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.RestSite;
+using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
@@ -666,5 +670,150 @@ public sealed class InfestedPrismV01111Handler : IBalanceRollbackHandler
             .Execute(null);
         await CreatureCmd.GainBlock(monster.Creature, GetPulsateBlock(), ValueProp.Move, null);
         await PowerCmd.Apply<VitalSparkPower>(new ThrowingPlayerChoiceContext(), monster.Creature, vitalSparkAmount, monster.Creature, null);
+    }
+}
+
+/// <summary>
+/// v0.113.0 -> v0.111.1: Doors of Light and Dark's Light option upgrades 2 random cards
+/// instead of letting the player choose 1 card to upgrade.
+/// Verified line-for-line against decompiled v0.111.1 DoorsOfLightAndDark.cs.
+/// </summary>
+public sealed class DoorsOfLightAndDarkV01111Handler : IBalanceRollbackHandler
+{
+    private static Func<bool> _isActive = static () => false;
+    private static readonly MethodInfo? SetEventFinishedMethod =
+        AccessTools.Method(typeof(EventModel), "SetEventFinished", new[] { typeof(LocString) });
+    private static readonly MethodInfo? L10NLookupMethod =
+        AccessTools.Method(typeof(EventModel), "L10NLookup", new[] { typeof(string) });
+
+    public string HandlerId => "EVENT.DOORS_OF_LIGHT_AND_DARK@0.111.1";
+    public string EntityId => "EVENT.DOORS_OF_LIGHT_AND_DARK";
+    public string TargetVersion => "0.111.1";
+
+    public bool CheckCompatibility(out string? reason)
+    {
+        if (AccessTools.PropertyGetter(typeof(EventModel), "CanonicalVars") == null ||
+            AccessTools.Method(typeof(DoorsOfLightAndDark), "Light", Type.EmptyTypes) == null ||
+            SetEventFinishedMethod == null ||
+            L10NLookupMethod == null)
+        {
+            reason = "Missing DoorsOfLightAndDark / EventModel members required for v0.111.1 rollback.";
+            return false;
+        }
+        reason = null;
+        return true;
+    }
+
+    public void Install(Harmony harmony, Func<bool> isActive)
+    {
+        _isActive = isActive;
+
+        harmony.Patch(
+            AccessTools.PropertyGetter(typeof(EventModel), "CanonicalVars")!,
+            postfix: new HarmonyMethod(typeof(DoorsOfLightAndDarkV01111Handler), nameof(AfterEventCanonicalVars)));
+        harmony.Patch(
+            AccessTools.Method(typeof(DoorsOfLightAndDark), "Light", Type.EmptyTypes)!,
+            prefix: new HarmonyMethod(typeof(DoorsOfLightAndDarkV01111Handler), nameof(BeforeLight)));
+    }
+
+    private static void AfterEventCanonicalVars(EventModel __instance, ref IEnumerable<DynamicVar> __result)
+    {
+        if (__instance is DoorsOfLightAndDark ev &&
+            PreviewOverrideScope.IsVersionActiveFor(ev, _isActive, "0.111.1"))
+        {
+            __result = new DynamicVar[] { new CardsVar(2) };
+        }
+    }
+
+    private static bool BeforeLight(DoorsOfLightAndDark __instance, ref Task __result)
+    {
+        if (!_isActive())
+        {
+            return true;
+        }
+
+        int upgradeCount = __instance.DynamicVars.ContainsKey("Cards")
+            ? __instance.DynamicVars.Cards.IntValue
+            : 2;
+
+        IEnumerable<CardModel> cards = PileType.Deck.GetPile(__instance.Owner!).Cards
+            .Where(c => c?.IsUpgradable ?? false)
+            .ToList()
+            .StableShuffle(__instance.Rng)
+            .Take(upgradeCount);
+
+        foreach (CardModel card in cards)
+        {
+            CardCmd.Upgrade(card);
+        }
+
+        object finishedDesc = L10NLookupMethod!.Invoke(__instance, new object[] { "DOORS_OF_LIGHT_AND_DARK.pages.LIGHT.description" })!;
+        SetEventFinishedMethod!.Invoke(__instance, new[] { finishedDesc });
+        __result = Task.CompletedTask;
+        return false;
+    }
+}
+
+/// <summary>
+/// v0.113.0 -> v0.111.1: Zen Weaver's Breathing Techniques option costs 50 Gold (via DataAncientPatcher)
+/// and adds 2 copies of Enlightenment to your Deck (instead of 25 Gold for 1 copy).
+/// Verified line-for-line against decompiled v0.111.1 ZenWeaver.cs.
+/// </summary>
+public sealed class ZenWeaverV01111Handler : IBalanceRollbackHandler
+{
+    private static Func<bool> _isActive = static () => false;
+    private static readonly MethodInfo? SetEventFinishedMethod =
+        AccessTools.Method(typeof(EventModel), "SetEventFinished", new[] { typeof(LocString) });
+    private static readonly MethodInfo? L10NLookupMethod =
+        AccessTools.Method(typeof(EventModel), "L10NLookup", new[] { typeof(string) });
+
+    public string HandlerId => "EVENT.ZEN_WEAVER@0.111.1";
+    public string EntityId => "EVENT.ZEN_WEAVER";
+    public string TargetVersion => "0.111.1";
+
+    public bool CheckCompatibility(out string? reason)
+    {
+        if (AccessTools.Method(typeof(ZenWeaver), "BreathingTechniques", Type.EmptyTypes) == null ||
+            SetEventFinishedMethod == null ||
+            L10NLookupMethod == null)
+        {
+            reason = "Missing ZenWeaver / EventModel members required for v0.111.1 rollback.";
+            return false;
+        }
+        reason = null;
+        return true;
+    }
+
+    public void Install(Harmony harmony, Func<bool> isActive)
+    {
+        _isActive = isActive;
+
+        harmony.Patch(
+            AccessTools.Method(typeof(ZenWeaver), "BreathingTechniques", Type.EmptyTypes)!,
+            prefix: new HarmonyMethod(typeof(ZenWeaverV01111Handler), nameof(BeforeBreathingTechniques)));
+    }
+
+    private static bool BeforeBreathingTechniques(ZenWeaver __instance, ref Task __result)
+    {
+        if (!_isActive())
+        {
+            return true;
+        }
+
+        __result = RunHistoricalBreathingTechniques(__instance);
+        return false;
+    }
+
+    private static async Task RunHistoricalBreathingTechniques(ZenWeaver ev)
+    {
+        await PlayerCmd.LoseGold(ev.DynamicVars["BreathingTechniquesCost"].IntValue, ev.Owner!, GoldLossType.Spent);
+        var cards = new CardModel[2];
+        for (int i = 0; i < cards.Length; i++)
+        {
+            cards[i] = ev.Owner!.RunState.CreateCard<Enlightenment>(ev.Owner);
+        }
+        CardCmd.PreviewCardPileAdd(await CardPileCmd.Add(cards, PileType.Deck));
+        object finishedDesc = L10NLookupMethod!.Invoke(ev, new object[] { "ZEN_WEAVER.pages.BREATHING_TECHNIQUES.description" })!;
+        SetEventFinishedMethod!.Invoke(ev, new[] { finishedDesc });
     }
 }

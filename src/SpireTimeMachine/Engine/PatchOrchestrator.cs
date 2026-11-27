@@ -187,6 +187,8 @@ public sealed class PatchOrchestrator
             new DowsingV01111Handler(),
             new ByrdpipV01111Handler(),
             new InfestedPrismV01111Handler(),
+            new DoorsOfLightAndDarkV01111Handler(),
+            new ZenWeaverV01111Handler(),
             // v0.111.1 -> v0.107.1
             new MeatCleaverV01071Handler(),
             new HistoryCourseV01071Handler(),

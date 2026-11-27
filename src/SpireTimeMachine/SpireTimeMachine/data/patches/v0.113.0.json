@@ -312,6 +312,72 @@
           }
         }
       }
+    },
+    {
+      "entityId": "EVENT.WATERLOGGED_SCRIPTORIUM",
+      "className": "WaterloggedScriptorium",
+      "entityKind": "Event",
+      "group": "Act1",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "「扎手海绵」选项花费金币 99→120",
+        "eng": "Prickly Sponge option Gold cost 99→120"
+      },
+      "rollbackTo": {
+        "event": {
+          "canonicalVars": { "PricklySpongeGold": 99 }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.DOORS_OF_LIGHT_AND_DARK",
+      "className": "DoorsOfLightAndDark",
+      "entityKind": "Event",
+      "group": "Act1",
+      "tier": "BehaviorPatch",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "「光之门」由「随机升级 2 张牌」改为「自选升级 1 张牌」",
+        "eng": "Light Door changed from 'Upgrade 2 random cards' to 'Upgrade a card of your choice'"
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.DOORS_OF_LIGHT_AND_DARK@0.111.1",
+        "locOverrides": {
+          "zhs": {
+            "events/DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT.description": "随机[gold]升级[/gold][blue]{Cards}[/blue]张牌。"
+          },
+          "eng": {
+            "events/DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT.description": "[gold]Upgrade[/gold] [blue]{Cards}[/blue] random cards."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "EVENT.ZEN_WEAVER",
+      "className": "ZenWeaver",
+      "entityKind": "Event",
+      "group": "Act2",
+      "tier": "BehaviorPatch",
+      "directions": ["MixedLeansBuff"],
+      "summary": {
+        "zhs": "「呼吸技法」由「支付 50 金币，加入 2 张开悟」改为「支付 25 金币，加入 1 张开悟」",
+        "eng": "Breathing Techniques changed from 'Pay 50 Gold, add 2 Enlightenments' to 'Pay 25 Gold, add 1 Enlightenment'"
+      },
+      "rollbackTo": {
+        "handlerId": "EVENT.ZEN_WEAVER@0.111.1",
+        "event": {
+          "canonicalVars": { "BreathingTechniquesCost": 50 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "events/ZEN_WEAVER.pages.INITIAL.options.BREATHING_TECHNIQUES.description": "支付[red]{BreathingTechniquesCost}[/red][gold]金币[/gold]。将[blue]2[/blue]张[gold]开悟[/gold]加入到你的[gold]牌组[/gold]。"
+          },
+          "eng": {
+            "events/ZEN_WEAVER.pages.INITIAL.options.BREATHING_TECHNIQUES.description": "Pay [red]{BreathingTechniquesCost}[/red] [gold]Gold[/gold]. Add [blue]2[/blue] [gold]Enlightenment[/gold] to your [gold]Deck[/gold]."
+          }
+        }
+      }
     }
   ]
 }

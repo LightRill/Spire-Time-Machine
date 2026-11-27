@@ -114,7 +114,7 @@ public sealed class LocOverlayPatcher
                 continue;
             }
 
-            string defaultTable = InferDefaultTable(snap.EntityId);
+            string defaultTable = InferDefaultTable(snap.EntityId, snap.EntityKind);
             foreach (KeyValuePair<string, Dictionary<string, string>> langPair in locOverrides)
             {
                 string lang = langPair.Key;
@@ -158,7 +158,7 @@ public sealed class LocOverlayPatcher
             return null;
         }
 
-        string defaultTable = InferDefaultTable(snapshot.EntityId);
+        string defaultTable = InferDefaultTable(snapshot.EntityId, snapshot.EntityKind);
         string qualifiedKey = $"{table}/{key}";
 
         foreach (string candidateLang in EnumerateLanguageFallbacks(lang))
@@ -362,7 +362,7 @@ public sealed class LocOverlayPatcher
         }
     }
 
-    private static string InferDefaultTable(string entityId)
+    private static string InferDefaultTable(string entityId, EntityKind entityKind)
     {
         int dot = entityId.IndexOf('.');
         string prefix = dot > 0 ? entityId[..dot].ToUpperInvariant() : string.Empty;
@@ -372,7 +372,7 @@ public sealed class LocOverlayPatcher
             "RELIC" => "relics",
             "MONSTER" => "monsters",
             "POWER" => "powers",
-            "EVENT" => "ancients",
+            "EVENT" => entityKind == EntityKind.Ancient ? "ancients" : "events",
             _ => string.Empty
         };
     }

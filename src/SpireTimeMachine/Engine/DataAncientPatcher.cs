@@ -42,14 +42,14 @@ public sealed class DataAncientPatcher
             {
                 if (ancient.Id != null && registry.GetTimeline(ancient.Id.ToString()) != null)
                 {
-                    DynamicVarsField?.SetValue(ancient, null);
+                    ResetModelCaches(ancient);
                 }
             }
             foreach (EventModel ev in ModelDb.AllEvents)
             {
                 if (ev.Id != null && registry.GetTimeline(ev.Id.ToString()) != null)
                 {
-                    DynamicVarsField?.SetValue(ev, null);
+                    ResetModelCaches(ev);
                 }
             }
         }
@@ -57,6 +57,11 @@ public sealed class DataAncientPatcher
         {
             Log.Warn($"[{ModEntry.ModId}] Skipped canonical ancient/event cache refresh: {ex.Message}");
         }
+    }
+
+    internal static void ResetModelCaches(EventModel ev)
+    {
+        DynamicVarsField?.SetValue(ev, null);
     }
 
     private static void BeforeGetDynamicVars(EventModel __instance, out bool __state)
@@ -71,26 +76,26 @@ public sealed class DataAncientPatcher
             return;
         }
 
-        AncientOverride? ov;
-        if (PreviewOverrideScope.TryGetAncientOverride(__instance, out AncientOverride? previewOv))
+        Dictionary<string, decimal>? canonicalVars;
+        if (PreviewOverrideScope.TryGetEventCanonicalVars(__instance, out Dictionary<string, decimal>? previewVars))
         {
-            ov = previewOv;
+            canonicalVars = previewVars;
         }
         else if (_profiles != null && __instance.Id != null)
         {
-            ov = _profiles.GetActiveSnapshot(__instance.Id.ToString())?.Entry.RollbackTo.Ancient;
+            canonicalVars = _profiles.GetActiveSnapshot(__instance.Id.ToString())?.Entry.RollbackTo.EventCanonicalVars;
         }
         else
         {
-            ov = null;
+            canonicalVars = null;
         }
 
-        if (ov?.CanonicalVars == null || ov.CanonicalVars.Count == 0)
+        if (canonicalVars == null || canonicalVars.Count == 0)
         {
             return;
         }
 
-        foreach (KeyValuePair<string, decimal> kvp in ov.CanonicalVars)
+        foreach (KeyValuePair<string, decimal> kvp in canonicalVars)
         {
             if (__result.TryGetValue(kvp.Key, out DynamicVar? dv))
             {
