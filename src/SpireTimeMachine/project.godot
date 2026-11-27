@@ -1,0 +1,9 @@
+; Engine configuration file.
+; Minimal Godot 4.5.1 project used strictly to package SpireTimeMachine.pck resources.
+
+config_version=5
+
+[application]
+
+config/name="SpireTimeMachine"
+config/features=PackedStringArray("4.5")

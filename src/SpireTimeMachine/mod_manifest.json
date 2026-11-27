@@ -1,0 +1,12 @@
+{
+  "id": "SpireTimeMachine",
+  "name": "Spire Time Machine (尖塔时光机)",
+  "author": "Yu",
+  "description": "Freely roll back card, monster, relic, and ancient balance changes to previous game versions.",
+  "version": "0.6.1",
+  "has_pck": true,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": true,
+  "min_game_version": "0.114.0"
+}

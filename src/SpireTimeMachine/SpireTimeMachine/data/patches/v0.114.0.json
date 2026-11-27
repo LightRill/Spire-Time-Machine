@@ -1,0 +1,1032 @@
+{
+  "patchVersion": "0.114.0",
+  "previousVersion": "0.113.0",
+  "releaseDate": "2026-11-24",
+  "title": {
+    "zhs": "v0.114.0（愚者大规模平衡补丁）",
+    "eng": "v0.114.0 (The Fool Balance Pass)"
+  },
+  "entries": [
+    {
+      "entityId": "CARD.CHO_READY",
+      "className": "ChoReady",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "格挡 8(11)→7(9)，瞄准 3(5)→3(4)",
+        "eng": "Block 8(11)→7(9), Aim 3(5)→3(4)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Block": 8, "AimPower": 3 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Block": 3, "AimPower": 2 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.LULLABY",
+      "className": "Lullaby",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "费用 0→1，格挡 20→12(16)，升级不再获得固有",
+        "eng": "Cost 0→1, Block 20→12(16), upgrade no longer grants Innate"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 0,
+          "canonicalVars": { "LullabyPower": 20 },
+          "replaceUpgrade": true,
+          "upgradeAddKeywords": ["Innate"]
+        }
+      }
+    },
+    {
+      "entityId": "CARD.WAH_CHO_KI",
+      "className": "WahChoKi",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "费用 1→2，伤害与格挡 9(12)→8(10)",
+        "eng": "Cost 1→2, Damage & Block 9(12)→8(10)"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 1,
+          "canonicalVars": { "Damage": 9, "Block": 9 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 3, "Block": 3, "Cards": 1 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.VIOLENT_CHORD",
+      "className": "ViolentChord",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "伤害 9(12)→7(9)",
+        "eng": "Damage 9(12)→7(9)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "ViolentChordPower": 9 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "ViolentChordPower": 3 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.REPEAT_SHOT",
+      "className": "RepeatShot",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "伤害 15(20)→13(16)",
+        "eng": "Damage 15(20)→13(16)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Damage": 15 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 5 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.WAH_HAMMER",
+      "className": "WahHammer",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "升级伤害 12→11（9(12)→9(11)）",
+        "eng": "Upgraded Damage 12→11 (9(12)→9(11))"
+      },
+      "rollbackTo": {
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 3 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SONG_PATH",
+      "className": "SongPath",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "格挡 5(7)→4(6)",
+        "eng": "Block 5(7)→4(6)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "SongPathPower": 5 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.CHO_FIRM",
+      "className": "ChoFirm",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "格挡 6(8)→5(7)",
+        "eng": "Block 6(8)→5(7)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Block": 6 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.VITRIOL",
+      "className": "Vitriol",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "加入悲伤数量 1→2",
+        "eng": "Sadness added 1→2"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Cards": 1 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.BOUNCE",
+      "className": "Bounce",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "拉伸 10(13)→8(11)",
+        "eng": "Stretch 10(13)→8(11)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "StretchPower": 10 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SELF_DEPRECATE",
+      "className": "SelfDeprecate",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "喜悦数量 2(3)→1(2)",
+        "eng": "Joy 2(3)→1(2)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Joy": 2 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.KI_REST",
+      "className": "KiRest",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "获得能量 5(6)→4(5)",
+        "eng": "Energy gain 5(6)→4(5)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Energy": 5 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.THE_EMPEROR",
+      "className": "TheEmperor",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "获得能量 7(9)→3(4)",
+        "eng": "Energy gain 7(9)→3(4)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Energy": 7 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Energy": 2 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.THE_TOWER",
+      "className": "TheTower",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "每层楼伤害 2(3)→1(2)",
+        "eng": "Damage per floor 2(3)→1(2)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "ExtraDamage": 2 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.TEMPERANCE",
+      "className": "Temperance",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "格挡 30(35)→20(25)",
+        "eng": "Block 30(35)→20(25)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Block": 30 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.DEATH",
+      "className": "Death",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "灾厄 75(99)→66(81)",
+        "eng": "Doom 75(99)→66(81)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "DoomPower": 75 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "DoomPower": 24 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.HEAVY_SHOT",
+      "className": "HeavyShot",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["MixedLeansBuff"],
+      "summary": {
+        "zhs": "稀有度 普通→罕见，伤害 20(25)→16(17)，瞄准倍率 2→3(4)",
+        "eng": "Rarity Common→Uncommon, Damage 20(25)→16(17), Aim multiplier 2→3(4)"
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Common",
+          "canonicalVars": { "Damage": 20, "AimMultiplier": 2 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 5 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MELODIC_SHOT",
+      "className": "MelodicShot",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "升级不再减费（改为伤害 12(13)→12(14)）",
+        "eng": "Upgrade no longer reduces cost (damage 12(13)→12(14))"
+      },
+      "rollbackTo": {
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeEnergyCostBy": -1,
+          "upgradeDeltas": { "Damage": 1 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.CHO_BARBS",
+      "className": "ChoBarbs",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["MixedLeansBuff"],
+      "summary": {
+        "zhs": "格挡 7(9)→8(10)，荆棘 3(4)→2(3)",
+        "eng": "Block 7(9)→8(10), Thorns 3(4)→2(3)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Block": 7, "ChoBarbsPower": 3 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.QUIVER",
+      "className": "Quiver",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["MixedLeansBuff"],
+      "summary": {
+        "zhs": "稀有度 稀有→罕见，升级由 +1 箭矢改为获得固有",
+        "eng": "Rarity Rare→Uncommon, upgrade changed from +1 Arrow to Innate"
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Rare",
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Repeat": 1 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ARCHERY",
+      "className": "Archery",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["MixedLeansNerf"],
+      "summary": {
+        "zhs": "稀有度 罕见→稀有，瞄准 4(5)→6(8)",
+        "eng": "Rarity Uncommon→Rare, Aim 4(5)→6(8)"
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Uncommon",
+          "canonicalVars": { "AimPower": 4 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "AimPower": 1 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.UPROOT",
+      "className": "Uproot",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "费用 1→0",
+        "eng": "Cost 1→0"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 1
+        }
+      }
+    },
+    {
+      "entityId": "CARD.EXPLOSIVE_ARROWS",
+      "className": "ExplosiveArrows",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "稀有度 稀有→罕见，伤害 6(8)→8(11)",
+        "eng": "Rarity Rare→Uncommon, Damage 6(8)→8(11)"
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Rare",
+          "canonicalVars": { "ExplosiveArrowsPower": 6 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "ExplosiveArrowsPower": 2 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MOTIF",
+      "className": "Motif",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "稀有度 罕见→稀有（更难抓到，与爆炸箭矢互换）",
+        "eng": "Rarity Uncommon→Rare (harder to draft; swapped with Explosive Arrows)"
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Uncommon"
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ALL_IS_WELL",
+      "className": "AllIsWell",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "升级格挡 5→6（4(5)→4(6)）",
+        "eng": "Upgraded Block 5→6 (4(5)→4(6))"
+      },
+      "rollbackTo": {
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "AllIsWellPower": 1 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SERRATED_ARROWS",
+      "className": "SerratedArrows",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "扎穿增伤 25%(50%)→50%(75%)",
+        "eng": "Impaled extra damage 25%(50%)→50%(75%)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "SerratedArrowsPower": 25 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.CHO_CHORUS",
+      "className": "ChoChorus",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "格挡 12(15)→14(18)",
+        "eng": "Block 12(15)→14(18)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Block": 12 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Block": 3 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.JEST",
+      "className": "Jest",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "格挡 14(18)→15(19)",
+        "eng": "Block 14(18)→15(19)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Block": 14 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SORROWFUL_STRIKE",
+      "className": "SorrowfulStrike",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "加入悲伤数量 2→1",
+        "eng": "Sadness added 2→1"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Cards": 2 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.THE_HERMIT",
+      "className": "TheHermit",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "抽牌 2(3)→3(4)",
+        "eng": "Card draw 2(3)→3(4)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Cards": 2 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.PUNCH_OF_JOY",
+      "className": "PunchOfJoy",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "伤害 13(17)→14(16)，升级变化悲伤 1→2",
+        "eng": "Damage 13(17)→14(16), upgrade transforms 1→2 Sadness"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Damage": 13 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 4 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MYTHIC_FORM",
+      "className": "MythicForm",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "新增虚无词条；升级由「生成的塔罗牌已升级」改为「移除虚无」",
+        "eng": "Added Ethereal; upgrade changed from upgrading generated Tarot cards to removing Ethereal"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.MYTHIC_FORM@0.113.0",
+        "card": {
+          "removeKeywords": ["Ethereal"],
+          "replaceUpgrade": true
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/MYTHIC_FORM.description": "在你的回合开始时，将一张随机{IfUpgraded:show:升级过的|}[gold]塔罗牌[/gold]加入你的[gold]手牌[/gold]。"
+          },
+          "eng": {
+            "cards/MYTHIC_FORM.description": "At the start of your turn, add a random{IfUpgraded:show: Upgraded|} [gold]Tarot[/gold] card into your [gold]Hand[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.WAH_SYMPHONY",
+      "className": "WahSymphony",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "不再计数包含「哇」的牌（原计数「哇」「啾」「叽」）",
+        "eng": "No longer counts “Wah” cards (previously counted Wah, Cho, and Ki)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.WAH_SYMPHONY@0.113.0",
+        "locOverrides": {
+          "zhs": {
+            "cards/WAH_SYMPHONY.description": "对所有敌人造成{CalculatedDamage:diff()}点伤害。\n你的每一张有“哇”、“啾”或“叽”的牌，使造成的伤害增加{ExtraDamage:diff()}点。"
+          },
+          "eng": {
+            "cards/WAH_SYMPHONY.description": "Deal {CalculatedDamage:diff()} damage to ALL enemies.\nDeals {ExtraDamage:diff()} additional damage for ALL your cards containing “Wah”, “Cho”, or “Ki”."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.KI_VERSE",
+      "className": "KiVerse",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "不再额外打出「叽」牌（原对「哇」「啾」「叽」均生效）",
+        "eng": "No longer affects “Ki” cards (previously replayed Wah, Cho, and Ki)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.KI_VERSE@0.113.0",
+        "locOverrides": {
+          "zhs": {
+            "cards/KI_VERSE.description": "本回合你打出的下{KiVersePower:choose(1):一|{:diff()}}张“哇”、“啾”或“叽”牌会被额外打出一次。",
+            "powers/KI_VERSE_POWER.smartDescription": "本回合你打出的下{Amount:choose(1):一张|[blue]{}[/blue]张}“哇”、“啾”或“叽”牌会被额外打出一次。"
+          },
+          "eng": {
+            "cards/KI_VERSE.description": "The next{KiVersePower:plural:| {:diff()}} “Wah”, “Cho”, or “Ki” {KiVersePower:plural:card|cards} you play this turn {KiVersePower:plural:is|are} played an additional time.",
+            "powers/KI_VERSE_POWER.smartDescription": "The next{Amount:plural:| [blue]{}[/blue]} “Wah”, “Cho”, or “Ki” {Amount:plural:card|cards} you play this turn {Amount:plural:is|are} played an additional time."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.THE_HIEROPHANT",
+      "className": "TheHierophant",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "生成的随机无色牌不再在本回合耗能减 1",
+        "eng": "Generated Colorless cards no longer cost 1 less this turn"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.THE_HIEROPHANT@0.113.0",
+        "locOverrides": {
+          "zhs": {
+            "cards/THE_HIEROPHANT.description": "将{Cards:diff()}张随机无色牌加入你的[gold]手牌[/gold]。\n这些牌在本回合的{energyPrefix:energyIcons(1)}耗能减少1。"
+          },
+          "eng": {
+            "cards/THE_HIEROPHANT.description": "Add {Cards:diff()} random Colorless {Cards:plural:card|cards} into your [gold]Hand[/gold].\nThey cost 1 less {energyPrefix:energyIcons(1)} this turn."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.THE_SUN",
+      "className": "TheSun",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "改为向抽牌堆加入 2 张煤灰（原为向弃牌堆加入 1 张）",
+        "eng": "Now puts 2 Soot into Draw Pile instead of 1 into Discard Pile"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.THE_SUN@0.113.0",
+        "locOverrides": {
+          "zhs": {
+            "cards/THE_SUN.description": "抽{Cards:diff()}张牌。\n获得{Energy:energyIcons()}。\n在你的[gold]弃牌堆[/gold]中加入一张[gold]煤灰[/gold]。"
+          },
+          "eng": {
+            "cards/THE_SUN.description": "Draw {Cards:diff()} cards.\nGain {Energy:energyIcons()}.\nAdd a [gold]Soot[/gold] into your [gold]Discard Pile[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.HONING",
+      "className": "Honing",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "箭矢额外伤害 50%→100%（双倍伤害）",
+        "eng": "Arrows bonus damage 50%→100% (double damage)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "HoningPower": 50 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/HONING.description": "[gold]箭矢[/gold]造成{HoningPower:diff()}%额外伤害。"
+          },
+          "eng": {
+            "cards/HONING.description": "[gold]Arrows[/gold] deal {HoningPower:diff()}% additional damage."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MY_SHINIES",
+      "className": "MyShinies",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "DataOnly",
+      "directions": ["MixedLeansNerf"],
+      "summary": {
+        "zhs": "重做：每 20(10) 金币造成 1 点伤害一次（多段） → 造成 2(3) 点伤害，每 25 金币额外命中一次",
+        "eng": "Reworked: 1 dmg per 20(10) Gold (multi-hit) → 2(3) dmg + 1 extra hit per 25 Gold"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Damage": 1, "CalculationBase": 0, "Gold": 20 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Gold": -10 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/MY_SHINIES.description": "你每有{Gold:diff()}[gold]金币[/gold]，就造成{Damage:diff()}点伤害一次。{InCombat:\n（命中{CalculatedHits:diff()}次）|}"
+          },
+          "eng": {
+            "cards/MY_SHINIES.description": "Deal {Damage:diff()} damage for every {Gold:diff()} [gold]Gold[/gold] you have.{InCombat:\n(Hits {CalculatedHits:diff()} {CalculatedHits:plural:time|times})|}"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ARROW_STAB",
+      "className": "ArrowStab",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "FullRework",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "重做：1 费 9(12) 伤+有箭矢回收弃牌堆射击牌 → 2 费 13(15) 伤+6(8) 点瞄准",
+        "eng": "Reworked: 1-cost 9(12) dmg + fetch Shoot card from Discard → 2-cost 13(15) dmg + 6(8) Aim"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.ARROW_STAB@0.113.0",
+        "card": {
+          "energyCost": 1,
+          "canonicalVars": { "Damage": 9 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 3 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/ARROW_STAB.description": "造成{Damage:diff()}点伤害。\n如果你拥有[gold]箭矢[/gold]，则将你[gold]弃牌堆[/gold]中一张可以[gold]发射[/gold]的牌放入你的[gold]手牌[/gold]。"
+          },
+          "eng": {
+            "cards/ARROW_STAB.description": "Deal {Damage:diff()} damage.\nIf you have an [gold]Arrow[/gold], put a card that can [gold]Shoot[/gold] from your [gold]Discard Pile[/gold] into your [gold]Hand[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.TRICK_SHOT",
+      "className": "TrickShot",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "FullRework",
+      "directions": ["MixedLeansBuff"],
+      "summary": {
+        "zhs": "重做：发射箭矢 12(15) 伤并返回手牌 → 12(14) 伤并抽 2(3) 张牌",
+        "eng": "Reworked: Shoot Arrow for 12(15) dmg & return to Hand → 12(14) dmg & draw 2(3)"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.TRICK_SHOT@0.113.0",
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 3 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/TRICK_SHOT.description": "[gold]发射[/gold]一支[gold]箭矢[/gold]造成{Damage:diff()}点伤害并将这张牌返回你的[gold]手牌[/gold]。"
+          },
+          "eng": {
+            "cards/TRICK_SHOT.description": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal {Damage:diff()} damage and return this card to your [gold]Hand[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.HARMONIC_SHIELD",
+      "className": "HarmonicShield",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["MixedLeansBuff"],
+      "summary": {
+        "zhs": "重做：每旋律 5(7) 格挡 → 基础 4(6) 格挡 + 每旋律额外 4(6) 格挡",
+        "eng": "Reworked: 5(7) Block per Melody → 4(6) base Block + 4(6) per Melody"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "CalculationBase": 0, "CalculationExtra": 5 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "CalculationExtra": 2 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/HARMONIC_SHIELD.description": "获得{CalculationExtra:diff()}×你所拥有的[gold]旋律[/gold]种类数点[gold]格挡[/gold]。{InCombat:\n（获得{CalculatedBlock:diff()}点[gold]格挡[/gold]）|}"
+          },
+          "eng": {
+            "cards/HARMONIC_SHIELD.description": "Gain {CalculationExtra:diff()} [gold]Block[/gold] for each [gold]Melody[/gold] you have.{InCombat:\n(Gain {CalculatedBlock:diff()} [gold]Block[/gold])|}"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SIMPLETON",
+      "className": "Simpleton",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["MixedLeansBuff"],
+      "summary": {
+        "zhs": "升级效果由「费用 2→1」改为「每回合打出 1→2 张最低费手牌」",
+        "eng": "Upgrade changed from Cost 2→1 to playing 1→2 least expensive cards"
+      },
+      "rollbackTo": {
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeEnergyCostBy": -1
+        }
+      }
+    },
+    {
+      "entityId": "CARD.TWIN_SHOT",
+      "className": "TwinShot",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["MixedLeansNerf"],
+      "summary": {
+        "zhs": "重做：罕见 3 伤×3(4) 次 → 普通 7(10) 伤×2 次",
+        "eng": "Reworked (Rapid Shot → Twin Shot): Uncommon 3×3(4) → Common 7(10)×2"
+      },
+      "rollbackTo": {
+        "card": {
+          "rarity": "Uncommon",
+          "canonicalVars": { "Damage": 3, "HitCount": 3 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "HitCount": 1 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/TWIN_SHOT.description": "[gold]发射[/gold]一支[gold]箭矢[/gold]造成{Damage:diff()}点伤害{HitCount:diff()}次。"
+          },
+          "eng": {
+            "cards/TWIN_SHOT.description": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal {Damage:diff()} damage {HitCount:diff()} times."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SHOW_OFF",
+      "className": "ShowOff",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "费用 1→0",
+        "eng": "Cost 1→0"
+      },
+      "rollbackTo": {
+        "card": {
+          "energyCost": 1
+        }
+      }
+    },
+    {
+      "entityId": "CARD.FLORESCENCE",
+      "className": "Florescence",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "FullRework",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "重做：0 费消耗所有发射牌生成成长型「全力射击」 → 1 费将手牌中 1 张牌变化为 0 费固定 20(25) 伤「全力射击」",
+        "eng": "Reworked: 0-cost Exhaust all Shoot cards for scaling The Shot → 1-cost Transform a card in Hand into 0-cost 20(25) dmg The Shot"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.FLORESCENCE@0.113.0",
+        "card": {
+          "energyCost": 0,
+          "addKeywords": ["Exhaust"]
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/FLORESCENCE.description": "[gold]消耗[/gold]你的所有[gold]发射[/gold]牌，生成[gold]{IfUpgraded:show:全力射击+|全力射击}[/gold]。",
+            "cards/THE_SHOT.description": "[gold]发射[/gold]一支[gold]箭矢[/gold]造成{ExtraDamage:diff()}×被[gold]怒放[/gold][gold]消耗[/gold]的牌数点伤害。{InCombat:\n（造成{CalculatedDamage:diff()}点伤害）|}"
+          },
+          "eng": {
+            "cards/FLORESCENCE.description": "[gold]Exhaust[/gold] ALL of your cards that [gold]Shoot[/gold] and create [gold]{IfUpgraded:show:The Shot+|The Shot}[/gold].",
+            "cards/THE_SHOT.description": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal {ExtraDamage:diff()} damage for each card [gold]Exhausted[/gold] by [gold]Florescence[/gold].{InCombat:\n(Deals {CalculatedDamage:diff()} damage)|}"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.GROWTH",
+      "className": "Growth",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "FullRework",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "重做：消耗手牌所有悲伤每张获 4(6) 点拉伸 → 获得 8(11) 格挡并将 1 张随机悲伤变化为自身",
+        "eng": "Reworked: Exhaust all Sadness for 4(6) Stretch each → Gain 8(11) Block & Transform 1 random Sadness into a copy of Growth"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.GROWTH@0.113.0",
+        "locOverrides": {
+          "zhs": {
+            "cards/GROWTH.description": "[gold]消耗[/gold]你[gold]手牌[/gold]中的所有[gold]悲伤[/gold]。\n每张被[gold]消耗[/gold]的牌获得{CalculationExtra:diff()}点[gold]拉伸[/gold]。{InCombat:\n（获得{CalculatedStretch:diff()}点[gold]拉伸[/gold]）|}"
+          },
+          "eng": {
+            "cards/GROWTH.description": "[gold]Exhaust[/gold] ALL [gold]Sadness[/gold] in your [gold]Hand[/gold].\nGain {CalculationExtra:diff()} [gold]Stretch[/gold] for each card [gold]Exhausted[/gold].{InCombat:\n(Gains {CalculatedStretch:diff()} [gold]Stretch[/gold])|}"
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.RECALL",
+      "className": "Recall",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "FullRework",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "重做：1(0) 费松脱箭矢并置顶弃牌堆 1 张牌 → 0 费保留·消耗（升级移除消耗）仅松脱箭矢",
+        "eng": "Reworked: 1(0)-cost Dislodge & put Discard card on Draw top → 0-cost Retain/Exhaust (upgrade removes Exhaust) Dislodge only"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.RECALL@0.113.0",
+        "card": {
+          "energyCost": 1,
+          "removeKeywords": ["Exhaust", "Retain"],
+          "replaceUpgrade": true,
+          "upgradeEnergyCostBy": -1
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/RECALL.description": "如果敌人处于[gold]扎穿[/gold]状态，则使箭矢[gold]松脱[/gold]并将你[gold]弃牌堆[/gold]中的一张牌放到你的[gold]抽牌堆[/gold]顶。"
+          },
+          "eng": {
+            "cards/RECALL.description": "If the enemy is [gold]Impaled[/gold], [gold]Dislodge[/gold] and put a card from your [gold]Discard Pile[/gold] on top of your [gold]Draw Pile[/gold]."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.TUNE",
+      "className": "Tune",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "FullRework",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "重做：2(1) 费回合末有叽旋律使下张牌 0 费 → 1 费每次获叽旋律随机升级 1(2) 张手牌",
+        "eng": "Reworked: 2(1)-cost end-of-turn Ki Melody makes next card cost 0 → 1-cost Ki Melody upgrades 1(2) random card(s) in Hand"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.TUNE@0.113.0",
+        "card": {
+          "energyCost": 2,
+          "replaceUpgrade": true,
+          "upgradeEnergyCostBy": -1
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/TUNE.description": "在你的回合结束时，如果你拥有[gold]叽 旋律[/gold]，则你下一张打出的牌{energyPrefix:energyIcons(1)}耗能为0。",
+            "powers/TUNE_POWER.description": "在你的回合结束时，如果你拥有[gold]叽 旋律[/gold]，则你下一张打出的牌耗能为0。",
+            "powers/TUNE_POWER.smartDescription": "在你的回合结束时，如果你拥有[gold]叽 旋律[/gold]，则你下{Amount:choose(1):一张|[blue]{}[/blue]张}打出的牌{energyPrefix:energyIcons(1)}耗能为[blue]0[/blue]。"
+          },
+          "eng": {
+            "cards/TUNE.description": "At the end of your turn, if you have a [gold]Ki Melody[/gold], the next card you play costs 0 {energyPrefix:energyIcons(1)}.",
+            "powers/TUNE_POWER.description": "At the end of your turn, if you have a [gold]Ki Melody[/gold], the next card you play costs 0 energy.",
+            "powers/TUNE_POWER.smartDescription": "At the end of your turn, if you have a [gold]Ki Melody[/gold], the next {Amount:plural:card|[blue]{}[/blue] cards} you play {Amount:plural:costs|cost} [blue]0[/blue] {energyPrefix:energyIcons(1)}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.WAH_KI",
+      "className": "WahKi",
+      "entityKind": "Card",
+      "group": "Fool",
+      "tier": "FullRework",
+      "directions": ["MixedLeansNerf"],
+      "summary": {
+        "zhs": "重做：2(4)×2 伤+下回合 +1 费抽 1 牌 → 3(4)×2 伤+弃牌堆置顶 1 张牌",
+        "eng": "Reworked: 2(4)×2 dmg + next turn +1 Energy & draw 1 → 3(4)×2 dmg + put card from Discard on top of Draw Pile"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.WAH_KI@0.113.0",
+        "card": {
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 2 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/WAH_KI.description": "造成{Damage:diff()}点伤害{HitCount:diff()}次。\n下回合获得{Energy:energyIcons()}并抽{Cards:diff()}张牌。"
+          },
+          "eng": {
+            "cards/WAH_KI.description": "Deal {Damage:diff()} damage {HitCount:diff()} {HitCount:plural:time|times}.\nNext turn, gain {Energy:energyIcons()} and draw {Cards:diff()} {Cards:plural:card|cards}."
+          }
+        }
+      }
+    }
+  ]
+}

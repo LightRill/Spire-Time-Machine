@@ -1,0 +1,24 @@
+# Portable local tools & decompiled reference dumps
+.tools/
+.decompiled/
+
+# Local user-specific paths
+Directory.Build.user.props
+
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.vs/
+TestResults/
+
+# Godot generated files
+.godot/
+*.translation
+*.import
+
+# Packaged outputs
+dist/
+*.pck
+*.zip

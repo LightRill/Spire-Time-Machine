@@ -1,0 +1,256 @@
+{
+  "patchVersion": "0.113.0",
+  "previousVersion": "0.111.1",
+  "releaseDate": "2026-11-12",
+  "title": {
+    "zhs": "v0.113.0（Beta 大更新：先古/怪物/卡牌调整）",
+    "eng": "v0.113.0 (Beta Update: Ancients, Monsters & Cards)"
+  },
+  "entries": [
+    {
+      "entityId": "RELIC.BRILLIANT_SCARF",
+      "className": "BrilliantScarf",
+      "entityKind": "Ancient",
+      "group": "Ancient",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "触发阈值：第 5 张牌→第 6 张牌",
+        "eng": "Every 5th card → 6th card"
+      },
+      "rollbackTo": {
+        "relic": {
+          "canonicalVars": { "Cards": 5 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "relics/BRILLIANT_SCARF.description": "你每回合从你的手牌打出的第[blue]5[/blue]张牌可以被免费打出。"
+          },
+          "eng": {
+            "relics/BRILLIANT_SCARF.description": "The [blue]5th[/blue] card you play from your hand each turn is free."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.TUNNELER",
+      "className": "Tunneler",
+      "entityKind": "Monster",
+      "group": "Act2",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "潜伏攻击伤害 23(A9:26)→24(A9:28)",
+        "eng": "From Below damage 23(A9:26)→24(A9:28)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "intProperties": {
+            "FromBelowDamage": { "base": 23, "ascension": 26, "ascensionLevel": "DeadlyEnemies" }
+          }
+        }
+      }
+    },
+    {
+      "entityId": "MONSTER.AXEBOT",
+      "className": "Axebot",
+      "entityKind": "Monster",
+      "group": "Act2",
+      "tier": "DataOnly",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "生命由区间 70-78(A8:76-86) 改为固定 70(A8:80)",
+        "eng": "HP changed from range 70-78(A8:76-86) to fixed 70(A8:80)"
+      },
+      "rollbackTo": {
+        "monster": {
+          "minInitialHp": { "base": 70, "ascension": 76, "ascensionLevel": "ToughEnemies", "addInstanceProperty": "RespawnMaxHpBonus" },
+          "maxInitialHp": { "base": 78, "ascension": 86, "ascensionLevel": "ToughEnemies", "addInstanceProperty": "RespawnMaxHpBonus" }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SALVO",
+      "className": "Salvo",
+      "entityKind": "Card",
+      "group": "Colorless",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "伤害 12(16)→10(14)",
+        "eng": "Damage 12(16)→10(14)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Damage": 12 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.PHANTOM_BLADES",
+      "className": "PhantomBlades",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "小刀额外伤害 9(12)→8(11)",
+        "eng": "Additional Shiv damage 9(12)→8(11)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "PhantomBladesPower": 9 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MINION_DIVE_BOMB",
+      "className": "MinionDiveBomb",
+      "entityKind": "Card",
+      "group": "Regent",
+      "tier": "DataOnly",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "衍生牌伤害 13(16)→11(13)",
+        "eng": "Minion Dive Bomb damage 13(16)→11(13)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "Damage": 13 },
+          "replaceUpgrade": true,
+          "upgradeDeltas": { "Damage": 3 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.FORGOTTEN_RITUAL",
+      "className": "ForgottenRitual",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "恢复为需本回合消耗过牌才可获得能量（原无条件获得）",
+        "eng": "Reverted to requiring a card Exhausted this turn to gain Energy"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.FORGOTTEN_RITUAL@0.111.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/FORGOTTEN_RITUAL.description": "获得{Energy:energyIcons()}。"
+          },
+          "eng": {
+            "cards/FORGOTTEN_RITUAL.description": "Gain {Energy:energyIcons()}."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.ENLIGHTENMENT",
+      "className": "Enlightenment",
+      "entityKind": "Card",
+      "group": "Event",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "移除[消耗]词条（回调后恢复消耗）",
+        "eng": "Removed Exhaust keyword"
+      },
+      "rollbackTo": {
+        "card": {
+          "addKeywords": ["Exhaust"]
+        }
+      }
+    },
+    {
+      "entityId": "CARD.SPEEDSTER",
+      "className": "Speedster",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "DataOnly",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "抽牌群伤 2(3)→3(4)",
+        "eng": "Damage per card drawn 2(3)→3(4)"
+      },
+      "rollbackTo": {
+        "card": {
+          "canonicalVars": { "SpeedsterPower": 2 }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.EXPERTISE",
+      "className": "Expertise",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerBuff"],
+      "summary": {
+        "zhs": "本回合保留由「仅保留抽到的牌」加强为「保留全部手牌」",
+        "eng": "Retains entire Hand this turn instead of only the cards drawn"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.EXPERTISE@0.111.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/EXPERTISE.description": "抽{Cards:diff()}张牌。\n这些牌在本回合获得[gold]保留[/gold]。"
+          },
+          "eng": {
+            "cards/EXPERTISE.description": "Draw {Cards:diff()} cards.\nThey gain [gold]Retain[/gold] this turn."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.EXPECT_A_FIGHT",
+      "className": "ExpectAFight",
+      "entityKind": "Card",
+      "group": "Ironclad",
+      "tier": "FullRework",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "重做：获得 15(16) 格挡+每点力量额外 5(8) 格挡 → 获得 15(20) 格挡+手牌攻击牌耗能减 1",
+        "eng": "Reworked: 15(16) Block + 5(8) per Strength → 15(20) Block + Attacks in Hand cost 1 less until played"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.EXPECT_A_FIGHT@0.111.1",
+        "locOverrides": {
+          "zhs": {
+            "cards/EXPECT_A_FIGHT.description": "获得{CalculatedBlock:diff()}点[gold]格挡[/gold]。\n你每拥有一点[gold]力量[/gold]，这张牌就额外获得{CalculationExtra:diff()}点[gold]格挡[/gold]。"
+          },
+          "eng": {
+            "cards/EXPECT_A_FIGHT.description": "Gain {CalculatedBlock:diff()} [gold]Block[/gold].\nGains {CalculationExtra:diff()} additional [gold]Block[/gold] for each [gold]Strength[/gold] you have."
+          }
+        }
+      }
+    },
+    {
+      "entityId": "CARD.MEMENTO_MORI",
+      "className": "MementoMori",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "FullRework",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "重做：1 费自选目标 9(11) 伤+本回合每弃牌 +4(5) 伤 → 3 费奇巧对生命最低敌人 19(23) 伤",
+        "eng": "Reworked: 1-cost targeted 9(11) dmg + 4(5) per discard → 3-cost Sly 19(23) dmg to lowest-HP enemy"
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.MEMENTO_MORI@0.111.1",
+        "card": {
+          "energyCost": 1,
+          "removeKeywords": ["Sly"]
+        },
+        "locOverrides": {
+          "zhs": {
+            "cards/MEMENTO_MORI.description": "造成{CalculatedDamage:diff()}点伤害。\n本回合每丢弃过一张牌，则增加{ExtraDamage:diff()}点额外伤害。"
+          },
+          "eng": {
+            "cards/MEMENTO_MORI.description": "Deal {CalculatedDamage:diff()} damage.\nDeals {ExtraDamage:diff()} additional damage for each card discarded this turn."
+          }
+        }
+      }
+    }
+  ]
+}
