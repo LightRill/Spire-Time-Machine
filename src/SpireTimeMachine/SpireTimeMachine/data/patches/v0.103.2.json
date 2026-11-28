@@ -291,7 +291,7 @@
       "group": "Ironclad",
       "tier": "DataOnly",
       "directions": [
-        "MixedLeansNerf"
+        "MixedLeansBuff"
       ],
       "summary": {
         "zhs": "易伤层数 2(3)→3(4)，但新增「消耗」关键词",

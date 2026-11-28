@@ -210,6 +210,7 @@ internal static partial class Program
         Assert(nerfsAndMixed.ContainsKey("CARD.MELODIC_SHOT"), "Mixed nerfs must include Melodic Shot.");
         Assert(nerfsAndMixed.ContainsKey("CARD.ARCHERY"), "PlayerNerf | MixedLeansNerf preset must include CARD.ARCHERY");
         Assert(!nerfsAndMixed.ContainsKey("CARD.HEAVY_SHOT"), "PlayerNerf | MixedLeansNerf must NOT include MixedLeansBuff CARD.HEAVY_SHOT");
+        Assert(!nerfsAndMixed.ContainsKey("CARD.TREMBLE"), "PlayerNerf | MixedLeansNerf must NOT revert MixedLeansBuff CARD.TREMBLE");
 
         Dictionary<string, string> monsterOnly = reg.BuildPresetByDirections(
             ChangeDirection.PlayerNerf,
@@ -218,7 +219,8 @@ internal static partial class Program
         Assert(monsterOnly.ContainsKey("MONSTER.ENTOMANCER"), "Monster-only preset must include MONSTER.ENTOMANCER");
         Assert(!monsterOnly.ContainsKey("CARD.LULLABY"), "Monster-only preset must NOT include cards");
 
-        // Verify all 8 audited entries have the exact user-approved unified classifications
+        // Verify all audited entries have the exact user-approved unified classifications
+        Assert(reg.GetTimeline("CARD.TREMBLE")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "TREMBLE (enemy Vulnerable 2(3)->3(4) + Exhaust) must be MixedLeansBuff");
         Assert(reg.GetTimeline("CARD.HEAVY_SHOT")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "HEAVY_SHOT must be MixedLeansBuff");
         Assert(reg.GetTimeline("CARD.REND")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "REND must be MixedLeansBuff");
         Assert(reg.GetTimeline("CARD.TAUNT")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "TAUNT must be MixedLeansBuff");

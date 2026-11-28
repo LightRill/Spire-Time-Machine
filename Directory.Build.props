@@ -1,7 +1,7 @@
 <Project>
   <Import Project="$(MSBuildThisFileDirectory)Directory.Build.user.props" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.user.props')" />
   <PropertyGroup>
-    <Version>0.14.3</Version>
+    <Version>0.14.4</Version>
     <Deterministic>true</Deterministic>
     <!-- Release validation precedes the local release commit. Do not advertise the previous HEAD as the bundle revision. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
