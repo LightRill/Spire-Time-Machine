@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -14,6 +15,7 @@ using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Multiplayer;
+using MegaCrit.Sts2.Core.Multiplayer.Replay;
 using MegaCrit.Sts2.Core.Multiplayer.Serialization;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -26,7 +28,7 @@ using SpireTimeMachine.Engine.LegacyModels;
 
 public partial class Acceptance
 {
-    private static async Task VerifyDoorEncounters()
+    private async Task VerifyDoorEncounters()
     {
         var profile = PatchOrchestrator.Instance.Profiles;
         foreach (string era in new[] { "0.99.1", "0.103.2" })
@@ -110,7 +112,81 @@ public partial class Acceptance
             }
         }
         GD.Print("PASS native two-player boss cycles, second door break, permanent Exhaust, room/run round trips and Dread");
+        await VerifyDoorTweenLifetime();
+        await VerifyReplayHydratesDeck();
         VerifyRecordedBossHistory();
+    }
+
+    private async Task VerifyDoorTweenLifetime()
+    {
+        var room = new Node2D();
+        AddChild(room);
+        try
+        {
+            foreach (string scenario in new[] { "finished", "freed", "wrongRoom", "killed" })
+            {
+                var owner = new Node2D();
+                var other = new Node2D();
+                room.AddChild(owner);
+                room.AddChild(other);
+                var tween = owner.CreateTween();
+                tween.TweenProperty(owner, "position:x", 10f, scenario is "freed" or "killed" ? 60d : 0.03d);
+                Task<bool> continuation = StmLegacyDoormakerV0991.FinishedInRoom(tween, owner,
+                    scenario == "wrongRoom" ? other : room);
+                if (scenario == "freed") owner.QueueFree();
+                if (scenario == "killed") tween.Kill();
+                for (int frame = 0; frame < 120 && !continuation.IsCompleted; frame++) await WaitUiFrames(1);
+                Check(continuation.IsCompleted && await continuation == (scenario == "finished"),
+                    $"Door animation continuation failed its owner and room check ({scenario})");
+                if (GodotObject.IsInstanceValid(owner) && !owner.IsQueuedForDeletion()) owner.QueueFree();
+                other.QueueFree();
+            }
+        }
+        finally { room.QueueFree(); }
+        GD.Print("PASS native Doormaker tween finished, freed owner, foreign room and killed tween");
+    }
+
+    private static async Task VerifyReplayHydratesDeck()
+    {
+        var orchestrator = PatchOrchestrator.Instance;
+        var profiles = orchestrator.Profiles;
+        var store = (RunBindingStore)AccessTools.Field(typeof(PatchOrchestrator), "_runBindings").GetValue(orchestrator)!;
+        var manager = RunManager.Instance;
+        var party = new[] { Player.CreateForNewRun<Ironclad>(UnlockState.all, 1), Player.CreateForNewRun<Silent>(UnlockState.all, 2) };
+        var run = RunState.CreateForTest(players: party, seed: "STM-RECORDED-DECK");
+        string? key = null;
+        try
+        {
+            manager.SetUpTest(run, new NetSingleplayerGameService(), shouldSave: false);
+            LocalContext.NetId = party[0].NetId;
+            manager.GenerateRooms();
+            var save = manager.ToSave(null);
+            save.Players[0].Deck.Add(new() { Id = ModelDb.Card<Lullaby>().Id, CurrentUpgradeLevel = 1 });
+            manager.CleanUp(false);
+            key = RunBindingStore.Key(RunBindingStore.Group(run.Rng.StringSeed, true, (int)run.GameMode,
+                run.AscensionLevel, party.Select(p => p.NetId)), save.StartTime);
+            var recorded = new Dictionary<string, string> { ["CARD.LULLABY"] = "0.113.0" };
+            Check(await store.Record(key, recorded), "Record the two-player replay binding");
+            profiles.ResetAllToLatest();
+            var restored = RunState.FromSerializable(save);
+            var upgraded = restored.Players[0].Deck.Cards.OfType<Lullaby>().Single();
+            Check(upgraded.Keywords.Contains(CardKeyword.Innate) && profiles.EffectiveFingerprint == "vanilla",
+                "Replay hydration must apply historical Lullaby+ Innate and release its temporary override");
+            manager.SetUpReplay(restored, new CombatReplay { serializableRun = save }, party[0].NetId);
+            Check(profiles.GetActiveSnapshot("CARD.LULLABY")?.TargetVersion == "0.113.0" && profiles.IsLockedByActiveRun,
+                "Native SetUpReplay must reactivate the recording's rules");
+            manager.CleanUp(false);
+            Check(!profiles.IsLockedByActiveRun && profiles.EffectiveFingerprint == "vanilla" && store.Find(key)?.Count == 1,
+                "Native replay cleanup must restore the menu and retain the recording's binding");
+        }
+        finally
+        {
+            manager.CleanUp(false);
+            if (key != null) store.RemoveCompleted(key);
+            await store.WhenIdle;
+            profiles.ResetAllToLatest();
+        }
+        GD.Print("PASS native multiplayer replay hydrates Lullaby+ under recorded rules and restores the menu");
     }
 
     private static void AssertDoorSave(CombatState combat, RunState run, Type expectedMonster)

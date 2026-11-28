@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
@@ -39,6 +38,8 @@ using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.ValueProps;
+
+using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.Engine.Handlers;
 
@@ -910,20 +911,12 @@ public sealed class HazeV01071Handler : IBalanceRollbackHandler
 
 /// <summary>
 /// v0.111.1 -> v0.107.1: Outbreak is a 1-cost Uncommon Power (TargetType.Self). Every 3 times you apply Poison,
-/// deal 11(15) damage to ALL enemies (faithfully replicating removed OutbreakPower via Hook.AfterPowerAmountChanged).
+/// deal 11(15) damage to ALL enemies (restored OutbreakPower).
 /// Verified line-for-line against decompiled v0.107.1 Outbreak.cs &amp; OutbreakPower.cs.
 /// </summary>
 public sealed class OutbreakV01071Handler : IBalanceRollbackHandler
 {
-    private sealed class OutbreakState
-    {
-        public ICombatState? CombatState;
-        public decimal DamageAmount;
-        public int TimesPoisoned;
-    }
-
     private static Func<bool> _isActive = static () => false;
-    private static readonly ConditionalWeakTable<Creature, OutbreakState> States = new();
 
     public string HandlerId => "CARD.OUTBREAK@0.107.1";
     public string EntityId => "CARD.OUTBREAK";
@@ -935,14 +928,9 @@ public sealed class OutbreakV01071Handler : IBalanceRollbackHandler
             AccessTools.PropertyGetter(typeof(CardModel), "TargetType") == null ||
             AccessTools.PropertyGetter(typeof(Outbreak), "CanonicalVars") == null ||
             AccessTools.Method(typeof(Outbreak), "OnUpgrade", Type.EmptyTypes) == null ||
-            AccessTools.Method(typeof(Outbreak), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null ||
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterPowerAmountChanged), new[]
-            {
-                typeof(ICombatState), typeof(PlayerChoiceContext), typeof(PowerModel),
-                typeof(decimal), typeof(Creature), typeof(CardModel)
-            }) == null)
+            AccessTools.Method(typeof(Outbreak), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null)
         {
-            reason = "Missing Outbreak / CardModel / Hook.AfterPowerAmountChanged members for v0.107.1 rollback.";
+            reason = "Missing Outbreak / CardModel members for v0.107.1 rollback.";
             return false;
         }
         reason = null;
@@ -968,13 +956,6 @@ public sealed class OutbreakV01071Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.Method(typeof(Outbreak), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) })!,
             prefix: new HarmonyMethod(typeof(OutbreakV01071Handler), nameof(BeforeOnPlay)));
-        harmony.Patch(
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterPowerAmountChanged), new[]
-            {
-                typeof(ICombatState), typeof(PlayerChoiceContext), typeof(PowerModel),
-                typeof(decimal), typeof(Creature), typeof(CardModel)
-            })!,
-            postfix: new HarmonyMethod(typeof(OutbreakV01071Handler), nameof(AfterHookPowerAmountChanged)));
     }
 
     private static void AfterCardType(CardModel __instance, ref CardType __result)
@@ -1016,68 +997,22 @@ public sealed class OutbreakV01071Handler : IBalanceRollbackHandler
         return false;
     }
 
-    private static bool BeforeOnPlay(Outbreak __instance, ref Task __result)
+    private static bool BeforeOnPlay(Outbreak __instance, PlayerChoiceContext choiceContext, ref Task __result)
     {
         if (!_isActive())
         {
             return true;
         }
 
-        __result = RunHistoricalOnPlay(__instance);
+        __result = RunHistoricalOnPlay(__instance, choiceContext);
         return false;
     }
 
-    private static async Task RunHistoricalOnPlay(Outbreak card)
+    private static async Task RunHistoricalOnPlay(Outbreak card, PlayerChoiceContext choiceContext)
     {
         await CreatureCmd.TriggerAnim(card.Owner.Creature, "PowerUp", card.Owner.Character.PowerUpAnimDelay);
-        OutbreakState state = States.GetOrCreateValue(card.Owner.Creature);
-        if (!ReferenceEquals(state.CombatState, card.CombatState))
-        {
-            state.CombatState = card.CombatState;
-            state.DamageAmount = 0m;
-            state.TimesPoisoned = 0;
-        }
-        state.DamageAmount += card.DynamicVars["OutbreakPower"].BaseValue;
-    }
-
-    private static void AfterHookPowerAmountChanged(
-        ICombatState combatState,
-        PlayerChoiceContext choiceContext,
-        PowerModel power,
-        decimal amount,
-        Creature? applier,
-        ref Task __result)
-    {
-        if (!_isActive() || applier == null || amount <= 0m || power is not PoisonPower)
-        {
-            return;
-        }
-
-        if (!States.TryGetValue(applier, out OutbreakState? state) ||
-            !ReferenceEquals(state.CombatState, combatState) ||
-            state.DamageAmount <= 0m)
-        {
-            return;
-        }
-
-        Task original = __result;
-        __result = RunOutbreakTriggerAfter(original, combatState, choiceContext, applier, state);
-    }
-
-    private static async Task RunOutbreakTriggerAfter(
-        Task original,
-        ICombatState combatState,
-        PlayerChoiceContext choiceContext,
-        Creature applier,
-        OutbreakState state)
-    {
-        await original;
-        state.TimesPoisoned++;
-        if (state.TimesPoisoned >= 3)
-        {
-            await CreatureCmd.Damage(choiceContext, combatState.HittableEnemies, state.DamageAmount, ValueProp.Unpowered, applier, null, null);
-            state.TimesPoisoned %= 3;
-        }
+        await PowerCmd.Apply<StmLegacyOutbreakPower>(choiceContext, card.Owner.Creature,
+            card.DynamicVars["OutbreakPower"].BaseValue, card.Owner.Creature, card);
     }
 }
 

@@ -33,6 +33,9 @@ namespace SpireTimeMachine.Engine.Handlers;
 /// </summary>
 public sealed class MythicFormV01130Handler : IBalanceRollbackHandler
 {
+    private static readonly MethodInfo? GenerationGetter =
+        AccessTools.DeclaredPropertyGetter(typeof(MythicForm), nameof(CardModel.CanBeGeneratedInCombat)) ??
+        AccessTools.DeclaredPropertyGetter(typeof(CardModel), nameof(CardModel.CanBeGeneratedInCombat));
     private static Func<bool> _isActive = static () => false;
     private static readonly ConditionalWeakTable<MythicFormPower, StrongBox<int>> UpgradedStacks = new();
     private static readonly MethodInfo? PowerFlashMethod = AccessTools.Method(typeof(PowerModel), "Flash", Type.EmptyTypes);
@@ -43,9 +46,9 @@ public sealed class MythicFormV01130Handler : IBalanceRollbackHandler
 
     public bool CheckCompatibility(out string? reason)
     {
-        if (AccessTools.Method(typeof(MythicForm), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null)
+        if (GenerationGetter == null || AccessTools.Method(typeof(MythicForm), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null)
         {
-            reason = "Missing MythicForm.OnPlay.";
+            reason = "Missing MythicForm.OnPlay or CanBeGeneratedInCombat.";
             return false;
         }
         if (AccessTools.Method(typeof(MythicFormPower), nameof(MythicFormPower.BeforeHandDraw), new[] { typeof(Player), typeof(PlayerChoiceContext), typeof(ICombatState) }) == null)
@@ -63,9 +66,16 @@ public sealed class MythicFormV01130Handler : IBalanceRollbackHandler
 
         MethodInfo onPlay = AccessTools.Method(typeof(MythicForm), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) })!;
         harmony.Patch(onPlay, prefix: new HarmonyMethod(typeof(MythicFormV01130Handler), nameof(BeforeOnPlay)));
+        harmony.Patch(GenerationGetter!, postfix: new HarmonyMethod(typeof(MythicFormV01130Handler), nameof(AfterGeneration)));
 
         MethodInfo beforeDraw = AccessTools.Method(typeof(MythicFormPower), nameof(MythicFormPower.BeforeHandDraw), new[] { typeof(Player), typeof(PlayerChoiceContext), typeof(ICombatState) })!;
         harmony.Patch(beforeDraw, prefix: new HarmonyMethod(typeof(MythicFormV01130Handler), nameof(BeforeHandDraw)));
+    }
+
+    private static void AfterGeneration(CardModel __instance, ref bool __result)
+    {
+        if (__instance is MythicForm && PreviewOverrideScope.IsVersionActiveFor(__instance, _isActive, "0.113.0"))
+            __result = false;
     }
 
     private static bool BeforeOnPlay(MythicForm __instance, PlayerChoiceContext choiceContext, ref Task __result)
@@ -133,6 +143,48 @@ public sealed class MythicFormV01130Handler : IBalanceRollbackHandler
                 await CardPileCmd.AddGeneratedCardToCombat(created, PileType.Hand, player);
             }
         }
+    }
+}
+
+public sealed class WahChoKiV01130Handler : IBalanceRollbackHandler
+{
+    private static Func<bool> _isActive = static () => false;
+    private static readonly MethodInfo? OnPlay = AccessTools.DeclaredMethod(typeof(WahChoKi), "OnPlay",
+        [typeof(PlayerChoiceContext), typeof(CardPlay)]);
+
+    public string HandlerId => "CARD.WAH_CHO_KI@0.113.0";
+    public string EntityId => "CARD.WAH_CHO_KI";
+    public string TargetVersion => "0.113.0";
+
+    public bool CheckCompatibility(out string? reason)
+    {
+        reason = OnPlay?.ReturnType == typeof(Task) ? null : "Missing WahChoKi.OnPlay(PlayerChoiceContext, CardPlay).";
+        return reason == null;
+    }
+
+    public void Install(Harmony harmony, Func<bool> isActive)
+    {
+        _isActive = isActive;
+        harmony.Patch(OnPlay, prefix: new HarmonyMethod(typeof(WahChoKiV01130Handler), nameof(BeforePlay)));
+    }
+
+    private static bool BeforePlay(WahChoKi __instance, PlayerChoiceContext choiceContext, CardPlay cardPlay, ref Task __result)
+    {
+        if (!_isActive()) return true;
+        __result = Play(__instance, choiceContext, cardPlay);
+        return false;
+    }
+
+    private static async Task Play(WahChoKi card, PlayerChoiceContext context, CardPlay play)
+    {
+        ArgumentNullException.ThrowIfNull(play.Target);
+        await MelodyCmd.PlayMelodyVfx(card.Owner.Creature, CardTag.Wah);
+        await MelodyCmd.PlayMelodyVfx(card.Owner.Creature, CardTag.Cho);
+        await MelodyCmd.PlayMelodyVfx(card.Owner.Creature, CardTag.Ki);
+        await CreatureCmd.GainBlock(card.Owner.Creature, card.DynamicVars.Block, play);
+        await DamageCmd.Attack(card.DynamicVars.Damage.BaseValue).FromCard(card, play).Targeting(play.Target)
+            .WithHitFx("vfx/vfx_attack_blunt").Execute(context);
+        await CardPileCmd.Draw(context, card.DynamicVars.Cards.BaseValue, card.Owner);
     }
 }
 

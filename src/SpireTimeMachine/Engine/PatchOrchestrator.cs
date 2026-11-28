@@ -13,6 +13,7 @@ using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine.Handlers;
+using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.Engine;
 
@@ -39,6 +40,7 @@ public sealed class PatchOrchestrator
     private readonly ContentAvailabilityPatcher _availabilityPatcher = new();
     private readonly LocOverlayPatcher _locOverlayPatcher = new();
     private readonly CardPortraitOverlay _cardPortraitOverlay = new();
+    private readonly HashSet<string> _isolatedModules = new(StringComparer.Ordinal);
 
     private AtomicJsonStore _profileFile = null!;
     private RunBindingStore _runBindings = null!;
@@ -63,7 +65,8 @@ public sealed class PatchOrchestrator
 
         string storagePath = ProjectSettings.GlobalizePath(ProfilePath);
         _profileFile = new AtomicJsonStore(storagePath, json => ProfileManager.ReadProfile(json),
-            error => ReportStorage("profile", error), msg => Log.Warn($"[{ModEntry.ModId}] {msg}"));
+            error => ReportStorage("profile", error), msg => Log.Warn($"[{ModEntry.ModId}] {msg}"),
+            retryFailedUpdates: true);
         _runBindings = new RunBindingStore(Path.Combine(Path.GetDirectoryName(storagePath)!, "run_bindings.json"),
             error => ReportStorage("bindings", error), msg => Log.Warn($"[{ModEntry.ModId}] {msg}"));
 
@@ -72,7 +75,8 @@ public sealed class PatchOrchestrator
             ReadProfileFromUserDir,
             WriteProfileToUserDir,
             IsRunCurrentlyInProgress,
-            Guard.IsHealthy);
+            Guard.IsHealthy,
+            _profileFile.UpdateAsync);
 
         CheckSupportedVersions();
         Profiles.Load();
@@ -89,6 +93,7 @@ public sealed class PatchOrchestrator
         _availabilityPatcher.Install(harmony, Registry, Profiles, Guard);
         _locOverlayPatcher.Install(harmony, Registry, Profiles, Guard);
         _cardPortraitOverlay.Install(harmony, Profiles, Guard);
+        Guard.TryInstall(harmony, "Engine.Power.HistoricalCardPresentation", HistoricalCardPowerPresentation.Install, msg => Log.Error(msg));
 
         // Subscribe cache refresh AFTER LocOverlayPatcher so active loc overrides rebuild before canonical caches refresh.
         Profiles.ProfileChangedWithScope += RefreshCanonicalCachesForScope;
@@ -229,30 +234,43 @@ public sealed class PatchOrchestrator
         }
     }
 
-    private void IsolateFailedModules()
+    internal void IsolateFailedModules()
     {
-        var failures = new List<CompatibilityRecord>(Guard.Records.Values);
-        foreach (var failure in failures)
+        foreach (var module in new List<CompatibilityRecord>(Guard.Records.Values))
         {
-            if (failure.State == CompatibilityState.Healthy || !failure.Key.StartsWith("Engine.", StringComparison.Ordinal)) continue;
+            if (!module.Key.StartsWith("Engine.", StringComparison.Ordinal)) continue;
+            bool failed = module.State != CompatibilityState.Healthy;
+            if (failed) _isolatedModules.Add(module.Key);
+            else if (!_isolatedModules.Remove(module.Key)) continue;
             foreach (var timeline in Registry.AllTimelines)
             foreach (var snap in timeline.Snapshots)
             {
                 var payload = snap.Entry.RollbackTo;
-                bool required = failure.Key switch
+                bool required = module.Key switch
                 {
                     "Engine.Availability.CardPools" => payload.DisableEntity && snap.EntityKind == EntityKind.Card,
                     "Engine.Availability.NeowRelics" => payload.DisableEntity && snap.EntityKind == EntityKind.Ancient,
                     "Engine.Availability.Events" => payload.DisableEntity && snap.EntityKind == EntityKind.Event,
-                    _ when failure.Key.StartsWith("Engine.Card.", StringComparison.Ordinal) => payload.Card != null,
-                    _ when failure.Key.StartsWith("Engine.Monster.", StringComparison.Ordinal) => payload.Monster != null,
-                    _ when failure.Key.StartsWith("Engine.Relic.", StringComparison.Ordinal) => payload.Relic != null,
-                    _ when failure.Key.StartsWith("Engine.Ancient.", StringComparison.Ordinal) => payload.EventCanonicalVars != null,
-                    _ when failure.Key.StartsWith("Engine.Loc.", StringComparison.Ordinal) => payload.LocOverrides != null,
-                    _ when failure.Key.StartsWith("Engine.Preview.", StringComparison.Ordinal) => false,
-                    _ => true
+                    "Engine.Card.PortraitOverlay" => !string.IsNullOrWhiteSpace(payload.Card?.PortraitResPath),
+                    "Engine.Card.CanonicalEnergyCost" => payload.Card?.EnergyCost.HasValue == true,
+                    "Engine.Card.CanonicalStarCost" => payload.Card?.StarCost.HasValue == true,
+                    "Engine.Card.Rarity" => !string.IsNullOrEmpty(payload.Card?.Rarity),
+                    "Engine.Card.DynamicVars" => payload.Card?.CanonicalVars is { Count: > 0 },
+                    "Engine.Card.LocalKeywords" => payload.Card?.AddKeywords is { Count: > 0 } || payload.Card?.RemoveKeywords is { Count: > 0 },
+                    "Engine.Card.UpgradeInternal" => payload.Card?.HasCustomUpgrade == true,
+                    "Engine.Relic.DynamicVars" => payload.Relic?.CanonicalVars is { Count: > 0 },
+                    "Engine.Relic.Rarity" => !string.IsNullOrEmpty(payload.Relic?.Rarity),
+                    "Engine.Ancient.DynamicVars" => payload.EventCanonicalVars is { Count: > 0 },
+                    "Engine.Power.HistoricalCardPresentation" => payload.HandlerId is "CARD.BLADE_OF_INK@0.99.1"
+                        or "CARD.DRUM_OF_BATTLE@0.103.2" or "CARD.OUTBREAK@0.107.1",
+                    "Engine.Loc.LocTableGetRawText" => payload.LocOverrides is { Count: > 0 },
+                    // Raw LocString and description bindings, hover tips and ascension simulation only serve previews.
+                    "Engine.Handshake" or "Engine.RunBindings" => true,
+                    _ => false
                 };
-                if (required) Guard.MarkIncompatible(snap.EntityId, snap.TargetVersion, failure.Key, failure.Message ?? failure.Key);
+                if (!required) continue;
+                if (failed) Guard.MarkIncompatible(snap.EntityId, snap.TargetVersion, module.Key, module.Message ?? module.Key);
+                else Guard.ClearIssue(snap.EntityId, snap.TargetVersion, module.Key);
             }
         }
     }
@@ -304,6 +322,7 @@ public sealed class PatchOrchestrator
             // v0.114.0 -> v0.113.0
             new MythicFormV01130Handler(),
             new WahSymphonyV01130Handler(),
+            new WahChoKiV01130Handler(),
             new KiVerseV01130Handler(),
             new TheHierophantV01130Handler(),
             new TheSunV01130Handler(),
@@ -316,6 +335,7 @@ public sealed class PatchOrchestrator
             new WahKiV01130Handler(),
             // v0.113.0 -> v0.111.1
             new ForgottenRitualV01111Handler(),
+            new SicEmLegacyInstanceHandler(),
             new ExpertiseV01111Handler(),
             new ExpectAFightV01111Handler(),
             new MementoMoriV01111Handler(),
@@ -364,6 +384,7 @@ public sealed class PatchOrchestrator
             new EntrenchV01032Handler(),
             new NeowsFuryV01032Handler(),
             new NightmareV01032Handler(),
+            new NightmareCanBeGeneratedHandler(),
             new GoldAxeV01032Handler(),
             new StratagemV01032Handler(),
             new TagTeamV01032Handler(),
@@ -495,7 +516,7 @@ public sealed class PatchOrchestrator
             logError(message);
         });
         if (installed)
-            foreach (string version in boundVersions) Guard.ResolvePendingHandler(handler.EntityId, version, handler.HandlerId);
+            foreach (string version in boundVersions) Guard.ClearIssue(handler.EntityId, version, handler.HandlerId);
     }
 
     private static bool IsRunCurrentlyInProgress()

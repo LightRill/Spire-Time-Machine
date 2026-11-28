@@ -35,7 +35,7 @@ public sealed class CompatibilityGuard
         try
         {
             action();
-            MarkHealthy(key);
+            ClearIssue(key, version, component);
             return true;
         }
         catch (Exception ex)
@@ -48,6 +48,23 @@ public sealed class CompatibilityGuard
 
     public bool TryInstall(Harmony parent, string key, Action<Harmony> install, Action<string>? logError = null)
         => TryInstall(parent, key, "*", key, install, logError);
+
+    // A concrete getter is installed once, but only snapshots that declare this field depend on it.
+    internal void InstallForSnapshots(Harmony parent, EntityTimeline timeline, string component,
+        Func<VersionSnapshot, bool> dependsOnGetter, Action<Harmony> install, Action<string> logError)
+    {
+        var versions = timeline.Snapshots.Where(dependsOnGetter).Select(snapshot => snapshot.TargetVersion).ToArray();
+        if (versions.Length == 0) return;
+        bool installed = TryInstall(parent, timeline.EntityId, versions[0], component, install, message =>
+        {
+            foreach (string version in versions.Skip(1))
+                MarkIncompatible(timeline.EntityId, version, component, message);
+            logError(message);
+        });
+        if (installed)
+            foreach (string version in versions.Skip(1))
+                ClearIssue(timeline.EntityId, version, component);
+    }
 
     public bool TryInstall(Harmony parent, string entity, string version, string component, Action<Harmony> install, Action<string>? logError = null)
     {
@@ -91,6 +108,15 @@ public sealed class CompatibilityGuard
 
     public void MarkPendingHandler(string key, string handlerId, string version = "*")
         => Record(key, version, handlerId, CompatibilityState.PendingM3Handler, $"Requires handler: {handlerId}");
+
+    internal void ClearIssue(string key, string version, string component)
+    {
+        var scope = new Scope(key.ToUpperInvariant(), version.ToUpperInvariant(), component.ToUpperInvariant());
+        if (_issues.Remove(scope))
+            _records[key] = GetStatus(key);
+        else
+            MarkHealthy(key);
+    }
 
     public void ResolvePendingHandler(string key, string version, string handlerId)
     {

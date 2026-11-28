@@ -31,6 +31,7 @@ internal static partial class Program
         try
         {
             var registry = LoadRealRegistry(patchesDir);
+            TestConcurrentProfileUpdates(registry, Path.Combine(temp.FullName, "shared-profile.json")).GetAwaiter().GetResult();
             string path = Path.Combine(temp.FullName, "profile.json");
             var profile = new ProfileManager(registry, () => null, _ => { });
             var store = new AtomicJsonStore(path, json => { using var doc = JsonDocument.Parse(json); }, profile.ReportStorageError);
@@ -131,6 +132,7 @@ internal static partial class Program
             Assert(profile.EffectiveFingerprint == "vanilla" && new RunBindingStore(bindingsPath, _ => { }).Find(mpKey)?.Count == 0,
                 "A stale client binding is repaired to the rules actually admitted by the handshake");
             manager.CleanUp();
+            TestReadOnlyReplayBindings(secondSession, bindingsPath, manager, profile, oldSelection);
             TestCompletedBindingRetirement(secondSession, bindingsPath, manager, save, key, mpKey);
         }
         finally
@@ -142,6 +144,127 @@ internal static partial class Program
                 if (pair.Value == null) models.Remove(pair.Key); else models[pair.Key] = pair.Value;
             temp.Delete(recursive: true);
         }
+    }
+
+    private static void TestReadOnlyReplayBindings(RunBindingStore store, string path, RunManager manager,
+        ProfileManager profile, IReadOnlyDictionary<string, string> recordedRules)
+    {
+        var menu = new Dictionary<string, string> { ["CARD.LULLABY"] = "0.113.0" };
+        profile.ApplySelection(menu);
+        var menuFingerprint = profile.EffectiveFingerprint;
+        var recordedFingerprint = profile.GetEffectiveFingerprint(recordedRules);
+        Assert(menuFingerprint != recordedFingerprint, "Replay and menu rules must differ");
+        foreach (var (multiplayer, partySize) in new[] { (false, 1), (true, 1), (true, 2) })
+        {
+            var save = new SerializableRun
+            {
+                SerializableRng = new SerializableRunRngSet { Seed = $"replay-{multiplayer}-{partySize}" },
+                StartTime = 912,
+                Players = Enumerable.Range(1, partySize).Select(i => new SerializablePlayer { NetId = (ulong)i }).ToList()
+            };
+            string group = RunBindingStore.Group(save.SerializableRng.Seed!, multiplayer, (int)save.GameMode, 0,
+                save.Players.Select(p => p.NetId));
+            Assert(store.Record(RunBindingStore.Key(group, save.StartTime), recordedRules).Result, "Persist the recorded rules");
+            byte[] primary = File.ReadAllBytes(path), backup = File.ReadAllBytes(path + ".bak");
+            object?[] hydration = [save, null];
+            AccessTools.Method(typeof(RunBindingPatcher), "BeforeDeserialize").Invoke(null, hydration);
+            try
+            {
+                Assert(profile.EffectiveFingerprint == recordedFingerprint, "Deck hydration selects the recording's rules");
+                AccessTools.Method(typeof(RunBindingPatcher), "AfterDeserialize").Invoke(null, [save]);
+            }
+            finally { AccessTools.Method(typeof(RunBindingPatcher), "FinishDeserialization").Invoke(null, [hydration[1]]); }
+            Assert(profile.EffectiveFingerprint == menuFingerprint && !profile.IsLockedByActiveRun,
+                "Playback setup begins after deserialization restores menu rules");
+            var replay = (NetReplayGameService)RuntimeHelpers.GetUninitializedObject(typeof(NetReplayGameService));
+            AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.NetService)).Invoke(manager, [replay]);
+            AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.ShouldSave)).Invoke(manager, [true]);
+            AccessTools.Method(typeof(RunBindingPatcher), "BeforeResume").Invoke(null, [manager, save]);
+            Assert(profile.EffectiveFingerprint == recordedFingerprint && profile.IsLockedByActiveRun,
+                "Replay activates the same read-only rules that hydrated its deck");
+            AccessTools.Method(typeof(RunBindingPatcher), "AfterSave").Invoke(null, [manager, save]);
+            AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.HasRunEnded)).Invoke(manager, [true]);
+            AccessTools.Method(typeof(RunBindingPatcher), "AfterRunEnded").Invoke(null, [manager,
+                new PostRunProgressUpdateResult { run = save, success = true }]);
+            manager.CleanUp();
+            store.WhenIdle.GetAwaiter().GetResult();
+            Assert(profile.EffectiveFingerprint == menuFingerprint && !profile.IsLockedByActiveRun &&
+                primary.SequenceEqual(File.ReadAllBytes(path)) && backup.SequenceEqual(File.ReadAllBytes(path + ".bak")),
+                "Replay cleanup restores the menu and preserves both binding files byte-for-byte");
+            AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.HasRunEnded)).Invoke(manager, [false]);
+        }
+        profile.ResetAllToLatest();
+    }
+
+    private static async Task TestConcurrentProfileUpdates(RollbackRegistry registry, string path)
+    {
+        ProfileManager OpenSession()
+        {
+            ProfileManager session = null!;
+            var file = new AtomicJsonStore(path, json => ProfileManager.ReadProfile(json),
+                error => session.ReportStorageError(error), retryFailedUpdates: true);
+            session = new ProfileManager(registry, file.Read, _ => throw new Exception("Unexpected whole-profile write"),
+                updateStorage: file.UpdateAsync);
+            session.Load();
+            return session;
+        }
+        var first = OpenSession();
+        var second = OpenSession();
+        const string card = "CARD.LULLABY", otherCard = "CARD.FLORESCENCE", otherEvent = "EVENT.MUSEUM_OF_TORTURE";
+        const string cardVersion = "0.113.0", eventVersion = "0.111.1";
+
+        first.SetEntityVersion(card, cardVersion);
+        first.SaveCurrentAsPreset("A", out _);
+        await first.PendingProfileUpdate;
+        second.SaveCurrentAsPreset("B1", out _);
+        await second.PendingProfileUpdate;
+        Assert(second.GetSelectedVersionOrLatest(card) == cardVersion && second.SavedPresets.ContainsKey("A"),
+            "Saving a preset reconciles remote preferences and active snapshots into the stale session");
+        second.SaveCurrentAsPreset("B2", out _);
+        await second.PendingProfileUpdate;
+        var disk = ProfileManager.ReadProfile(File.ReadAllText(path));
+        Assert(disk.SavedPresets.Count == 3 && disk.SavedPresets["A"][card] == cardVersion &&
+            disk.SavedPresets["B1"].Count == 0 && disk.SavedPresets["B2"][card] == cardVersion,
+            "Two sessions opened before either write retain A, B1 and B2 with the selection each user actually saved");
+
+        Parallel.Invoke(() => first.SetEntityVersion(otherCard, cardVersion), () => second.SetEntityVersion(otherEvent, eventVersion));
+        await Task.WhenAll(first.PendingProfileUpdate, second.PendingProfileUpdate);
+        disk = ProfileManager.ReadProfile(File.ReadAllText(path));
+        Assert(disk.SelectedVersionByEntity.Count == 3 && disk.SelectedVersionByEntity[otherCard] == cardVersion &&
+            disk.SelectedVersionByEntity[otherEvent] == eventVersion, "Overlapping single-entity writes merge across file-store instances");
+
+        first.ApplySelection(new Dictionary<string, string> { [card] = RollbackRegistry.LatestVersionToken }, merge: true);
+        await first.PendingProfileUpdate;
+        Assert(first.SelectedVersions.Count == 2 && !first.SelectedVersions.ContainsKey(card),
+            "A selection merge removes only the requested entity from the latest disk document");
+        first.ResetAllToLatest();
+        await first.PendingProfileUpdate;
+        Assert(first.SelectedVersions.Count == 0 && first.SavedPresets.Count == 3, "A reset preserves other sessions' presets");
+        first.SaveCurrentAsPreset("temporary", out _);
+        await first.PendingProfileUpdate;
+        Assert(second.DeleteSavedPreset("temporary"), "A stale session can delete a preset saved by another session");
+        await second.PendingProfileUpdate;
+        Assert(second.SavedPresets.Count == 3 && second.SelectedVersions.Count == 0, "Deleting a preset preserves the latest selection and other presets");
+        second.ImportShareCode(SpireTimeMachine.Core.Models.ProfileShareCode.Encode(
+            new Dictionary<string, string> { [card] = cardVersion }), out _);
+        await second.PendingProfileUpdate;
+        Assert(second.SavedPresets.Count == 3 && second.GetSelectedVersionOrLatest(card) == cardVersion,
+            "Import replaces only the selection");
+
+        Directory.CreateDirectory(path + ".tmp");
+        first.SaveCurrentAsPreset("retry", out _);
+        await first.PendingProfileUpdate;
+        Assert(first.LastStorageError != null && !OpenSession().SavedPresets.ContainsKey("retry"),
+            "A failed atomic write keeps the previously committed disk state");
+        Directory.Delete(path + ".tmp");
+        second.SaveCurrentAsPreset("concurrent", out _);
+        await second.PendingProfileUpdate;
+        first.SetEntityVersion(otherCard, cardVersion);
+        await first.PendingProfileUpdate;
+        disk = ProfileManager.ReadProfile(File.ReadAllText(path));
+        Assert(first.LastStorageError == null && disk.SavedPresets.ContainsKey("retry") && disk.SavedPresets.ContainsKey("concurrent") &&
+            disk.SelectedVersionByEntity.Count == 2 && first.SavedPresets.Count == disk.SavedPresets.Count,
+            "The next successful edit retries unsaved deltas against another session's latest changes");
     }
 
     private static void TestCompletedBindingRetirement(RunBindingStore store, string path, RunManager manager,

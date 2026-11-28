@@ -49,7 +49,8 @@ public sealed class DataRelicPatcher
                 continue;
             }
 
-            guard.TryInstall(harmony, timeline.EntityId, "*", nameof(DataRelicPatcher), scoped =>
+            guard.InstallForSnapshots(harmony, timeline, "Engine.Relic.Rarity",
+                snapshot => !string.IsNullOrEmpty(snapshot.Entry.RollbackTo.Relic?.Rarity), scoped =>
             {
                 Type? relicType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Relics.{timeline.ClassName}");
                 if (relicType == null)
@@ -57,16 +58,12 @@ public sealed class DataRelicPatcher
                     throw new TypeLoadException($"Relic type '{timeline.ClassName}' not found in sts2.dll.");
                 }
 
-                foreach (VersionSnapshot snap in timeline.Snapshots)
+                MethodInfo getter = AccessTools.PropertyGetter(relicType, nameof(RelicModel.Rarity))
+                    ?? throw new MissingMemberException(relicType.FullName, "Rarity");
+                if (!_patchedRarityGetters.Contains(getter))
                 {
-                    RelicOverride? ov = snap.Entry.RollbackTo.Relic;
-                    if (ov == null || string.IsNullOrEmpty(ov.Rarity)) continue;
-
-                    MethodInfo? rarityGetter = relicType.GetProperty("Rarity", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)?.GetGetMethod();
-                    if (rarityGetter != null && _patchedRarityGetters.Add(rarityGetter))
-                    {
-                        scoped.Patch(rarityGetter, postfix: new HarmonyMethod(typeof(DataRelicPatcher), nameof(AfterGetRarity)));
-                    }
+                    scoped.Patch(getter, postfix: new HarmonyMethod(typeof(DataRelicPatcher), nameof(AfterGetRarity)));
+                    _patchedRarityGetters.Add(getter);
                 }
             }, msg => Log.Error(msg));
         }

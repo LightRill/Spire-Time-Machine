@@ -208,6 +208,7 @@ public sealed partial class TimeMachineScreenController
     private string? _cachedMonsterShowcaseEntityId;
     private string? _cachedMonsterShowcaseLanguage;
     private PanelContainer? _cachedMonsterShowcasePanel;
+    private Action? _resumeMonsterShowcaseLoad;
     private PanelContainer? _cachedDoormaker1032Panel;
     private PanelContainer? _cachedDoormaker0991Panel;
     private NTickbox? _cachedUpgradeTickbox;
@@ -1721,6 +1722,7 @@ public sealed partial class TimeMachineScreenController
             _cachedMonsterShowcasePanel.GetParent()?.RemoveChild(_cachedMonsterShowcasePanel);
             _cachedMonsterShowcasePanel.QueueFreeSafely();
         }
+        _resumeMonsterShowcaseLoad = null;
         _cachedMonsterShowcasePanel = null;
         _cachedMonsterShowcaseEntityId = null;
         _cachedMonsterShowcaseLanguage = null;

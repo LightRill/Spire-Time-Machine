@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -338,15 +337,7 @@ public sealed class BegoneV0991Handler : IBalanceRollbackHandler
 /// </summary>
 public sealed class BladeOfInkV0991Handler : IBalanceRollbackHandler
 {
-    private sealed class BladeOfInkState
-    {
-        public ICombatState? CombatState;
-        public int StrengthPerAttack;
-        public int StrengthApplied;
-    }
-
     private static Func<bool> _isActive = static () => false;
-    private static readonly ConditionalWeakTable<Creature, BladeOfInkState> States = new();
 
     public string HandlerId => "CARD.BLADE_OF_INK@0.99.1";
     public string EntityId => "CARD.BLADE_OF_INK";
@@ -357,11 +348,9 @@ public sealed class BladeOfInkV0991Handler : IBalanceRollbackHandler
         if (AccessTools.PropertyGetter(typeof(BladeOfInk), "CanonicalVars") == null ||
             AccessTools.PropertyGetter(typeof(BladeOfInk), "ExtraHoverTips") == null ||
             AccessTools.Method(typeof(BladeOfInk), "OnUpgrade", Type.EmptyTypes) == null ||
-            AccessTools.Method(typeof(BladeOfInk), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null ||
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterCardPlayed), new[] { typeof(ICombatState), typeof(PlayerChoiceContext), typeof(CardPlay) }) == null ||
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterSideTurnEnd), new[] { typeof(ICombatState), typeof(CombatSide), typeof(IEnumerable<Creature>) }) == null)
+            AccessTools.Method(typeof(BladeOfInk), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null)
         {
-            reason = "Missing BladeOfInk / Hook members required for v0.99.1 rollback.";
+            reason = "Missing BladeOfInk members required for v0.99.1 rollback.";
             return false;
         }
         reason = null;
@@ -384,12 +373,6 @@ public sealed class BladeOfInkV0991Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.Method(typeof(BladeOfInk), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) })!,
             prefix: new HarmonyMethod(typeof(BladeOfInkV0991Handler), nameof(BeforeOnPlay)));
-        harmony.Patch(
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterCardPlayed), new[] { typeof(ICombatState), typeof(PlayerChoiceContext), typeof(CardPlay) })!,
-            postfix: new HarmonyMethod(typeof(BladeOfInkV0991Handler), nameof(AfterHookCardPlayed)));
-        harmony.Patch(
-            AccessTools.Method(typeof(Hook), nameof(Hook.AfterSideTurnEnd), new[] { typeof(ICombatState), typeof(CombatSide), typeof(IEnumerable<Creature>) })!,
-            postfix: new HarmonyMethod(typeof(BladeOfInkV0991Handler), nameof(AfterHookSideTurnEnd)));
     }
 
     private static void AfterCanonicalVars(BladeOfInk __instance, ref IEnumerable<DynamicVar> __result)
@@ -422,101 +405,22 @@ public sealed class BladeOfInkV0991Handler : IBalanceRollbackHandler
         return false;
     }
 
-    private static bool BeforeOnPlay(BladeOfInk __instance, ref Task __result)
+    private static bool BeforeOnPlay(BladeOfInk __instance, PlayerChoiceContext choiceContext, ref Task __result)
     {
         if (!_isActive())
         {
             return true;
         }
 
-        __result = RunHistoricalOnPlay(__instance);
+        __result = RunHistoricalOnPlay(__instance, choiceContext);
         return false;
     }
 
-    private static async Task RunHistoricalOnPlay(BladeOfInk card)
+    private static async Task RunHistoricalOnPlay(BladeOfInk card, PlayerChoiceContext choiceContext)
     {
         await CreatureCmd.TriggerAnim(card.Owner.Creature, "Cast", card.Owner.Character.CastAnimDelay);
-        BladeOfInkState state = States.GetOrCreateValue(card.Owner.Creature);
-        if (!ReferenceEquals(state.CombatState, card.CombatState))
-        {
-            state.CombatState = card.CombatState;
-            state.StrengthPerAttack = 0;
-            state.StrengthApplied = 0;
-        }
-        state.StrengthPerAttack += card.DynamicVars.Strength.IntValue;
-    }
-
-    private static void AfterHookCardPlayed(ICombatState combatState, PlayerChoiceContext choiceContext, CardPlay cardPlay, ref Task __result)
-    {
-        if (!_isActive() || cardPlay?.Card?.Owner?.Creature == null || cardPlay.Card.Type != CardType.Attack)
-        {
-            return;
-        }
-
-        Creature owner = cardPlay.Card.Owner.Creature;
-        if (!States.TryGetValue(owner, out BladeOfInkState? state) ||
-            !ReferenceEquals(state.CombatState, combatState) ||
-            state.StrengthPerAttack <= 0)
-        {
-            return;
-        }
-
-        Task original = __result;
-        __result = GrantBladeOfInkStrengthAfter(original, choiceContext, owner, state);
-    }
-
-    private static async Task GrantBladeOfInkStrengthAfter(Task original, PlayerChoiceContext choiceContext, Creature owner, BladeOfInkState state)
-    {
-        await original;
-        int gain = state.StrengthPerAttack;
-        if (gain > 0)
-        {
-            await PowerCmd.Apply<StrengthPower>(choiceContext, owner, gain, owner, null, silent: true);
-            state.StrengthApplied += gain;
-        }
-    }
-
-    private static void AfterHookSideTurnEnd(ICombatState combatState, CombatSide side, IEnumerable<Creature> participants, ref Task __result)
-    {
-        if (!_isActive() || participants == null)
-        {
-            return;
-        }
-
-        List<(Creature Owner, BladeOfInkState State)> toRevert = new();
-        foreach (Creature c in participants)
-        {
-            if (c != null && c.Side == side &&
-                States.TryGetValue(c, out BladeOfInkState? state) &&
-                ReferenceEquals(state.CombatState, combatState) &&
-                (state.StrengthPerAttack > 0 || state.StrengthApplied > 0))
-            {
-                toRevert.Add((c, state));
-            }
-        }
-
-        if (toRevert.Count == 0)
-        {
-            return;
-        }
-
-        Task original = __result;
-        __result = RevertBladeOfInkAfter(original, toRevert);
-    }
-
-    private static async Task RevertBladeOfInkAfter(Task original, List<(Creature Owner, BladeOfInkState State)> entries)
-    {
-        await original;
-        foreach ((Creature owner, BladeOfInkState state) in entries)
-        {
-            int applied = state.StrengthApplied;
-            state.StrengthPerAttack = 0;
-            state.StrengthApplied = 0;
-            if (applied > 0 && owner.IsAlive)
-            {
-                await PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), owner, -applied, owner, null, silent: true);
-            }
-        }
+        await PowerCmd.Apply<StmLegacyBladeOfInkPower>(choiceContext, card.Owner.Creature,
+            card.DynamicVars.Strength.IntValue, card.Owner.Creature, card);
     }
 }
 

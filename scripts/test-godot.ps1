@@ -1,8 +1,9 @@
-param([string]$BundleDir)
+param([string]$BundleDir, [switch]$WithSteamSpine)
 $ErrorActionPreference = 'Stop'
 $repo = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
 $fixture = Join-Path $repo 'tests\SpireTimeMachine.GodotTests'
 $work = Join-Path $repo '.tools\native-tests'
+if ($WithSteamSpine) { $work = Join-Path $repo '.tools\native-tests-spine' }
 $env:APPDATA = Join-Path $work 'appdata'
 $env:LOCALAPPDATA = Join-Path $work 'localappdata'
 $env:NUGET_PACKAGES = Join-Path $repo '.tools\nuget-cache'
@@ -26,6 +27,7 @@ $paths = & dotnet msbuild $modProject -nologo '-getProperty:Sts2GameDir,Portable
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $paths = ($paths -join [Environment]::NewLine | ConvertFrom-Json).Properties
 $env:STM_TEST_GAME = $paths.Sts2GameDir
+$env:STM_TEST_SPINE = if ($WithSteamSpine) { '1' } else { '0' }
 $fixtureProject = Join-Path $fixture 'SpireTimeMachine.GodotTests.csproj'
 & dotnet build $fixtureProject -c Debug -warnaserror --nologo
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

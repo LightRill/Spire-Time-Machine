@@ -52,49 +52,25 @@ public sealed class DataMonsterPatcher
                 continue;
             }
 
-            guard.TryInstall(harmony, timeline.EntityId, "*", nameof(DataMonsterPatcher), scoped =>
+            InstallGetter("MinInitialHp", ov => ov.MinInitialHp != null, isMinHp: true);
+            InstallGetter("MaxInitialHp", ov => ov.MaxInitialHp != null, isMaxHp: true);
+            var properties = timeline.Snapshots
+                .SelectMany(s => s.Entry.RollbackTo.Monster?.IntProperties?.Keys.AsEnumerable() ?? Enumerable.Empty<string>())
+                .Distinct(StringComparer.Ordinal);
+            foreach (string property in properties)
             {
-                Type? monsterType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Monsters.{timeline.ClassName}");
-                if (monsterType == null)
-                {
-                    throw new TypeLoadException($"Monster type '{timeline.ClassName}' not found in sts2.dll.");
-                }
+                InstallGetter(property, ov => ov.IntProperties?.ContainsKey(property) == true);
+            }
 
-                var propsToPatch = new HashSet<string>(StringComparer.Ordinal);
-                bool patchMinHp = false;
-                bool patchMaxHp = false;
-
-                foreach (VersionSnapshot snap in timeline.Snapshots)
-                {
-                    MonsterOverride? ov = snap.Entry.RollbackTo.Monster;
-                    if (ov == null) continue;
-
-                    if (ov.MinInitialHp != null) patchMinHp = true;
-                    if (ov.MaxInitialHp != null) patchMaxHp = true;
-                    if (ov.IntProperties != null)
+            void InstallGetter(string property, Func<MonsterOverride, bool> needed, bool isMinHp = false, bool isMaxHp = false)
+            {
+                guard.InstallForSnapshots(harmony, timeline, $"DataMonsterPatcher.{property}",
+                    snap => snap.Entry.RollbackTo.Monster is { } monster && needed(monster), scoped =>
                     {
-                        foreach (string propName in ov.IntProperties.Keys)
-                        {
-                            propsToPatch.Add(propName);
-                        }
-                    }
-                }
-
-                if (patchMinHp)
-                {
-                    PatchIntProperty(scoped, postfix, monsterType, timeline.EntityId, "MinInitialHp", isMinHp: true, isMaxHp: false);
-                }
-
-                if (patchMaxHp)
-                {
-                    PatchIntProperty(scoped, postfix, monsterType, timeline.EntityId, "MaxInitialHp", isMinHp: false, isMaxHp: true);
-                }
-
-                foreach (string propName in propsToPatch)
-                {
-                    PatchIntProperty(scoped, postfix, monsterType, timeline.EntityId, propName, isMinHp: false, isMaxHp: false);
-                }
-            }, msg => LogErrorSafe(msg));
+                        var monsterType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Monsters.{timeline.ClassName}", throwOnError: true)!;
+                        PatchIntProperty(scoped, postfix, monsterType, timeline.EntityId, property, isMinHp, isMaxHp);
+                    }, LogErrorSafe);
+            }
         }
     }
 
@@ -117,12 +93,12 @@ public sealed class DataMonsterPatcher
             throw new MissingMemberException(monsterType.FullName, propertyName);
         }
 
-        Bindings[getter] = new PatchedPropertyBinding(entityId, propertyName, isMinHp, isMaxHp);
         bool alreadyPatchedByOwner = Harmony.GetPatchInfo(getter)?.Postfixes.Any(p => p.owner == harmony.Id) == true;
         if (!alreadyPatchedByOwner)
         {
             harmony.Patch(getter, postfix: new HarmonyMethod(postfix));
         }
+        Bindings[getter] = new PatchedPropertyBinding(entityId, propertyName, isMinHp, isMaxHp);
     }
 
     private static bool BeforeHasAscension(ref bool __result)

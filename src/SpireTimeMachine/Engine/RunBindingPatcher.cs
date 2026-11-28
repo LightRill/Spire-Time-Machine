@@ -159,7 +159,9 @@ public static class RunBindingPatcher
         if (_canonicalizing) return;
         LobbyServices.TryGetValue(save, out var service);
         // Player.FromSerializable -> CardModel.FromSerializable runs UpgradeInternal while restoring the deck.
-        var selection = ResolveSelection(save, service?.Type ?? NetGameType.Singleplayer, service);
+        var selection = service == null
+            ? FindBindingWithoutLobby(save) ?? _profiles.EffectiveSelectedVersions
+            : ResolveSelection(save, service.Type, service);
         SetDeserializationRules(__state, selection);
     }
 
@@ -181,6 +183,12 @@ public static class RunBindingPatcher
         _canonicalizing = __state.WasCanonicalizing;
         if (__state.Changed) _profiles.SwapRunOverride(__state.Previous);
     }
+
+    // The replay loader hydrates the deck before it creates its network service. A multiplayer
+    // recording can also come from a one-player host, so party size alone cannot identify its key.
+    private static IReadOnlyDictionary<string, string>? FindBindingWithoutLobby(SerializableRun save) =>
+        _store.Find(RunBindingStore.Key(Group(save, false), save.StartTime)) ??
+        _store.Find(RunBindingStore.Key(Group(save, true), save.StartTime));
 
     private static IReadOnlyDictionary<string, string> ResolveSelection(SerializableRun save, NetGameType type, INetGameService? service)
     {
@@ -209,7 +217,15 @@ public static class RunBindingPatcher
     private static void BeforeResume(RunManager __instance, SerializableRun save)
     {
         NetGameType type = __instance.NetService.Type;
-        if (type == NetGameType.Replay) return;
+        if (type == NetGameType.Replay)
+        {
+            var bound = FindBindingWithoutLobby(save);
+            if (bound == null)
+                Log.Warn($"[{ModEntry.ModId}] No local rules binding for this replay. Using the configuration applied during deserialization.");
+            Activate(HydratedRules.TryGetValue(save, out var replayRules) ? replayRules : bound ?? _profiles.EffectiveSelectedVersions);
+            HydratedRules.Remove(save);
+            return;
+        }
         string key = RunBindingStore.Key(Group(save, type is NetGameType.Host or NetGameType.Client), save.StartTime);
         if (_store.Find(key) == null)
             Log.Warn($"[{ModEntry.ModId}] Saved run has no local rules binding; binding the rules used to restore it.");

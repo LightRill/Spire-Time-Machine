@@ -8,9 +8,12 @@ assets/legacy/monsters/doormaker/doormaker_boss_icon_outline.png
 assets/legacy/monsters/doormaker/doormaker_grasp.png
 assets/legacy/monsters/doormaker/doormaker_hunger.png
 assets/legacy/monsters/doormaker/doormaker_scrutiny.png
+assets/legacy/powers/blade_of_ink_power.png
+assets/legacy/powers/drum_of_battle_power.png
 assets/legacy/powers/grapple_power.png
 assets/legacy/powers/grasp_power.png
 assets/legacy/powers/hunger_power.png
+assets/legacy/powers/outbreak_power.png
 assets/legacy/powers/scrutiny_power.png
 data/patches/v0.103.2.json
 data/patches/v0.107.1.json

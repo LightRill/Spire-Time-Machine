@@ -4,12 +4,159 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
 
 namespace SpireTimeMachine.Engine.LegacyModels;
+
+public sealed class StmLegacyBladeOfInkPower : PowerModel
+{
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Counter;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<StrengthPower>()];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("StrengthApplied", 0m)];
+
+    public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner != Owner.Player || cardPlay.Card.Type != CardType.Attack) return;
+        Flash();
+        await PowerCmd.Apply<StrengthPower>(choiceContext, Owner, Amount, Owner, null, silent: true);
+        DynamicVars["StrengthApplied"].BaseValue += Amount;
+        InvokeDisplayAmountChanged();
+    }
+
+    public override async Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (!participants.Contains(Owner)) return;
+        await PowerCmd.Apply<StrengthPower>(choiceContext, Owner, -DynamicVars["StrengthApplied"].BaseValue, Owner, null, silent: true);
+        await PowerCmd.Remove(this);
+    }
+}
+
+public sealed class StmLegacyDrumOfBattlePower : PowerModel
+{
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Counter;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromKeyword(CardKeyword.Exhaust)];
+
+    public override async Task BeforeHandDrawLate(Player player, PlayerChoiceContext choiceContext, ICombatState combatState)
+    {
+        if (player.Creature != Owner) return;
+        Flash();
+        CardPile drawPile = PileType.Draw.GetPile(player);
+        for (int i = 0; i < Amount; i++)
+        {
+            await CardPileCmd.ShuffleIfNecessary(choiceContext, player);
+            if (drawPile.Cards.FirstOrDefault() is { } top)
+                await CardCmd.Exhaust(choiceContext, top);
+        }
+    }
+}
+
+public sealed class StmLegacyOutbreakPower : PowerModel
+{
+    private const int Threshold = 3;
+    private sealed class Data { public int TimesPoisoned; }
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Counter;
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new RepeatVar(Threshold)];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<PoisonPower>()];
+    protected override object InitInternalData() => new Data();
+    public override int DisplayAmount => GetInternalData<Data>().TimesPoisoned;
+
+    public override async Task AfterPowerAmountChanged(PlayerChoiceContext choiceContext, PowerModel power, decimal amount, Creature? applier, CardModel? cardSource)
+    {
+        if (applier != Owner || amount <= 0m || power is not PoisonPower) return;
+        var data = GetInternalData<Data>();
+        data.TimesPoisoned++;
+        if (data.TimesPoisoned >= Threshold)
+        {
+            InvokeDisplayAmountChanged();
+            Flash();
+            await CreatureCmd.Damage(choiceContext, CombatState.HittableEnemies, Amount, ValueProp.Unpowered, Owner);
+            data.TimesPoisoned %= Threshold;
+        }
+        InvokeDisplayAmountChanged();
+    }
+}
+
+internal static class HistoricalCardPowerPresentation
+{
+    private const string IconRoot = "res://SpireTimeMachine/assets/legacy/powers/";
+    private const string MissingPackedIcon = "res://images/atlases/power_atlas.sprites/missing_power.tres";
+
+    internal static void Install(Harmony harmony)
+    {
+        var icon = new HarmonyMethod(typeof(HistoricalCardPowerPresentation), nameof(BeforeIcon));
+        harmony.Patch(AccessTools.PropertyGetter(typeof(PowerModel), nameof(PowerModel.Icon)), prefix: icon);
+        harmony.Patch(AccessTools.PropertyGetter(typeof(PowerModel), nameof(PowerModel.BigIcon)), prefix: icon);
+        harmony.Patch(AccessTools.PropertyGetter(typeof(PowerModel), nameof(PowerModel.PackedIconPath)),
+            postfix: new HarmonyMethod(typeof(HistoricalCardPowerPresentation), nameof(AfterPackedIconPath)));
+
+        // Official 0.99.1 power text.
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_BLADE_OF_INK_POWER.title",
+            "墨之刃",
+            "Blade of Ink");
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_BLADE_OF_INK_POWER.description",
+            "每当你在本回合打出一张攻击牌时，本回合获得[blue]2[/blue]点[gold]力量[/gold]。",
+            "Whenever you play an Attack this turn, gain [blue]2[/blue] [gold]Strength[/gold] this turn.");
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_BLADE_OF_INK_POWER.smartDescription",
+            "每当你在本回合打出一张攻击牌时，本回合获得[blue]{Amount}[/blue]点[gold]力量[/gold]。",
+            "Whenever you play an Attack this turn, gain [blue]{Amount}[/blue] [gold]Strength[/gold] this turn.");
+
+        // Official 0.103.2 power text.
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_DRUM_OF_BATTLE_POWER.title",
+            "战鼓",
+            "Drum of Battle");
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_DRUM_OF_BATTLE_POWER.description",
+            "在你的回合开始时，[gold]消耗[/gold]你[gold]抽牌堆[/gold]顶部的[blue]{Amount}[/blue]张牌。",
+            "At the start of your turn, [gold]Exhaust[/gold] the top {Amount:plural:card|[blue]{}[/blue] cards} of your [gold]Draw Pile[/gold].");
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_DRUM_OF_BATTLE_POWER.smartDescription",
+            "在你的回合开始时，[gold]消耗[/gold]你[gold]抽牌堆[/gold]顶部的[blue]{Amount}[/blue]张牌。",
+            "At the start of your turn, [gold]Exhaust[/gold] the top {Amount:plural:card|[blue]{}[/blue] cards} of your [gold]Draw Pile[/gold].");
+
+        // Official 0.107.1 power text.
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_OUTBREAK_POWER.title",
+            "毒性爆发",
+            "Outbreak");
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_OUTBREAK_POWER.description",
+            "你每给予[gold]中毒[/gold][blue]10[/blue]次时，对所有敌人造成伤害。",
+            "Every [blue]10[/blue] times you apply [gold]Poison[/gold], deal damage to ALL enemies.");
+        LocOverlayPatcher.RegisterCustomEntry("powers", "STM_LEGACY_OUTBREAK_POWER.smartDescription",
+            "你每给予[gold]中毒[/gold][blue]{Repeat}[/blue]次时，对所有敌人造成[blue]{Amount}[/blue]点伤害。",
+            "Every [blue]{Repeat}[/blue] times you apply [gold]Poison[/gold], deal [blue]{Amount}[/blue] damage to ALL enemies.");
+    }
+
+    private static string? IconResource(PowerModel power) => power switch
+    {
+        StmLegacyBladeOfInkPower => IconRoot + "blade_of_ink_power.png",
+        StmLegacyDrumOfBattlePower => IconRoot + "drum_of_battle_power.png",
+        StmLegacyOutbreakPower => IconRoot + "outbreak_power.png",
+        _ => null
+    };
+
+    private static bool BeforeIcon(PowerModel __instance, ref Texture2D __result)
+    {
+        if (IconResource(__instance) is not { } path || CardPortraitOverlay.TryLoadTexture(path) is not { } texture) return true;
+        __result = texture;
+        return false;
+    }
+
+    private static void AfterPackedIconPath(PowerModel __instance, ref string __result)
+    {
+        // Raw historical PNGs are loaded by the Icon hooks. Game preloading also needs a valid atlas
+        // path for those models, including the invisible door revival state.
+        if (__instance is StmLegacyBladeOfInkPower or StmLegacyDrumOfBattlePower or StmLegacyOutbreakPower or
+            StmLegacyGrapplePower or StmHungerPower or StmScrutinyPower or StmGraspPower or StmDoorRevivalPower)
+            __result = MissingPackedIcon;
+    }
+}
 
 public sealed class StmLegacyGrapplePower : PowerModel
 {

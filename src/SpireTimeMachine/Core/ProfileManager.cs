@@ -40,10 +40,14 @@ public sealed class ProfileManager
     private readonly RollbackRegistry _registry;
     private readonly Func<string?> _readStorage;
     private readonly Action<string> _writeStorage;
+    private readonly Func<Func<string?, string>, Task<bool>>? _updateStorage;
     private readonly Func<bool> _isRunInProgress;
     private readonly Func<string, string, bool> _isSnapshotHealthy;
 
-    private UserProfile _profile = new();
+    private volatile UserProfile _profile = new();
+    private readonly object _profileGate = new();
+    private long _revision;
+    internal Task PendingProfileUpdate { get; private set; } = Task.CompletedTask;
     private IReadOnlyDictionary<string, string>? _runOverride;
     private sealed record EffectiveProfile(FrozenDictionary<string, VersionSnapshot> Snapshots,
         FrozenDictionary<string, string> Versions, string Fingerprint);
@@ -73,34 +77,43 @@ public sealed class ProfileManager
     public string Fingerprint => ProfileShareCode.ComputeFingerprint(CurrentSelection);
     public bool IsLockedByActiveRun => _runOverride != null || _isRunInProgress();
 
+    public ProfileManager(RollbackRegistry registry, Func<string?> readStorage, Action<string> writeStorage,
+        Func<bool>? isRunInProgress, Func<string, string, bool>? isSnapshotHealthy)
+        : this(registry, readStorage, writeStorage, isRunInProgress, isSnapshotHealthy, null) { }
+
     public ProfileManager(
         RollbackRegistry registry,
         Func<string?> readStorage,
         Action<string> writeStorage,
         Func<bool>? isRunInProgress = null,
-        Func<string, string, bool>? isSnapshotHealthy = null)
+        Func<string, string, bool>? isSnapshotHealthy = null,
+        Func<Func<string?, string>, Task<bool>>? updateStorage = null)
     {
         _registry = registry;
         _readStorage = readStorage;
         _writeStorage = writeStorage;
+        _updateStorage = updateStorage;
         _isRunInProgress = isRunInProgress ?? (() => false);
         _isSnapshotHealthy = isSnapshotHealthy ?? ((_, _) => true);
     }
 
     public void Load()
     {
-        try
+        lock (_profileGate)
         {
-            string? json = _readStorage();
-            _profile = string.IsNullOrWhiteSpace(json) ? new UserProfile() : ReadProfile(json);
+            ++_revision;
+            try
+            {
+                string? json = _readStorage();
+                _profile = string.IsNullOrWhiteSpace(json) ? new UserProfile() : ReadProfile(json);
+            }
+            catch
+            {
+                // Corrupted config degrades cleanly to vanilla defaults rather than crashing startup.
+                _profile = new UserProfile();
+            }
+            RebuildActiveSnapshots();
         }
-        catch
-        {
-            // Corrupted config degrades cleanly to vanilla defaults rather than crashing startup.
-            _profile = new UserProfile();
-        }
-
-        RebuildActiveSnapshots();
     }
 
     internal static UserProfile ReadProfile(string json)
@@ -169,12 +182,9 @@ public sealed class ProfileManager
         }
 
         string normalizedId = entityId.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(targetVersion) ||
-            string.Equals(targetVersion, RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
-        {
-            _profile.SelectedVersionByEntity.Remove(normalizedId);
-        }
-        else
+        string? version = null;
+        if (!string.IsNullOrWhiteSpace(targetVersion) &&
+            !string.Equals(targetVersion, RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
         {
             string normalizedVersion = VersionComparer.Normalize(targetVersion);
             EntityTimeline? timeline = _registry.GetTimeline(normalizedId);
@@ -182,10 +192,14 @@ public sealed class ProfileManager
             {
                 return ProfileMutationStatus.InvalidInput;
             }
-            _profile.SelectedVersionByEntity[normalizedId] = normalizedVersion;
+            version = normalizedVersion;
         }
 
-        CommitChange(normalizedId);
+        CommitChange(profile =>
+        {
+            if (version == null) profile.SelectedVersionByEntity.Remove(normalizedId);
+            else profile.SelectedVersionByEntity[normalizedId] = version;
+        }, selectionChanged: true, changedEntityId: normalizedId);
         return ProfileMutationStatus.Applied;
     }
 
@@ -196,9 +210,7 @@ public sealed class ProfileManager
             return ProfileMutationStatus.BlockedByActiveRun;
         }
 
-        var next = merge
-            ? new Dictionary<string, string>(_profile.SelectedVersionByEntity, StringComparer.OrdinalIgnoreCase)
-            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var updates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (KeyValuePair<string, string> kvp in selection)
         {
@@ -207,19 +219,26 @@ public sealed class ProfileManager
 
             if (string.Equals(normalizedVersion, RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
             {
-                next.Remove(normalizedId);
+                updates[normalizedId] = RollbackRegistry.LatestVersionToken;
                 continue;
             }
 
             EntityTimeline? timeline = _registry.GetTimeline(normalizedId);
             if (timeline != null && timeline.FindByTargetVersion(normalizedVersion) != null)
             {
-                next[normalizedId] = normalizedVersion;
+                updates[normalizedId] = normalizedVersion;
             }
         }
 
-        _profile.SelectedVersionByEntity = next;
-        CommitChange();
+        CommitChange(profile =>
+        {
+            if (!merge) profile.SelectedVersionByEntity.Clear();
+            foreach (var (id, version) in updates)
+            {
+                if (version == RollbackRegistry.LatestVersionToken) profile.SelectedVersionByEntity.Remove(id);
+                else profile.SelectedVersionByEntity[id] = version;
+            }
+        }, selectionChanged: true);
         return ProfileMutationStatus.Applied;
     }
 
@@ -230,30 +249,36 @@ public sealed class ProfileManager
             return ProfileMutationStatus.BlockedByActiveRun;
         }
 
-        _profile.SelectedVersionByEntity.Clear();
-        CommitChange();
+        CommitChange(profile => profile.SelectedVersionByEntity.Clear(), selectionChanged: true);
         return ProfileMutationStatus.Applied;
     }
 
     public string ExportShareCode()
     {
-        return ProfileShareCode.Encode(CurrentSelection);
+        return ProfileShareCode.Encode(CurrentSelection, _registry);
     }
+
+    public string ExportLegacyShareCode() => ProfileShareCode.Encode(CurrentSelection);
 
     public ProfileMutationStatus ImportShareCode(string shareCode, out string? error)
         => ImportShareCode(shareCode, out _, out error);
 
     public ProfileMutationStatus ImportShareCode(string shareCode, out ProfileImportResult result, out string? error)
+        => ImportShareCode(shareCode, out result, out error, out _);
+
+    public ProfileMutationStatus ImportShareCode(string shareCode, out ProfileImportResult result, out string? error,
+        out ShareCodeErrorKind kind)
     {
         result = new ProfileImportResult(0, Array.Empty<string>(), Array.Empty<string>());
         error = null;
         if (IsLockedByActiveRun)
         {
             error = "Cannot import configuration while a run is in progress.";
+            kind = ShareCodeErrorKind.LockedInRun;
             return ProfileMutationStatus.BlockedByActiveRun;
         }
 
-        if (!ProfileShareCode.TryDecode(shareCode, out Dictionary<string, string> decoded, out error))
+        if (!ProfileShareCode.TryDecode(shareCode, _registry, out Dictionary<string, string> decoded, out error, out kind))
         {
             return ProfileMutationStatus.InvalidInput;
         }
@@ -269,6 +294,11 @@ public sealed class ProfileManager
         ProfileMutationStatus status = ApplySelection(decoded);
         if (status == ProfileMutationStatus.Applied)
             result = new ProfileImportResult(ActiveRollbackCount, unknown, isolated);
+        else if (status == ProfileMutationStatus.BlockedByActiveRun)
+        {
+            error = "Cannot import configuration while a run is in progress.";
+            kind = ShareCodeErrorKind.LockedInRun;
+        }
         return status;
     }
 
@@ -298,8 +328,7 @@ public sealed class ProfileManager
             }
         }
 
-        _profile.SavedPresets[trimmed] = snapshot;
-        Save();
+        CommitChange(profile => profile.SavedPresets[trimmed] = snapshot);
         return ProfileMutationStatus.Applied;
     }
 
@@ -325,12 +354,15 @@ public sealed class ProfileManager
     public bool DeleteSavedPreset(string presetName)
     {
         string trimmed = (presetName ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(trimmed) || !_profile.SavedPresets.Remove(trimmed))
+        if (trimmed.Length is 0 or > 40) return false;
+        if (!_profile.SavedPresets.ContainsKey(trimmed))
         {
-            return false;
+            // A second open session may have just created this preset.
+            if (_updateStorage == null) return false;
+            string? json = _readStorage();
+            if (json == null || !ReadProfile(json).SavedPresets.ContainsKey(trimmed)) return false;
         }
-
-        Save();
+        CommitChange(profile => profile.SavedPresets.Remove(trimmed));
         return true;
     }
 
@@ -343,11 +375,19 @@ public sealed class ProfileManager
         out string remoteFingerprint,
         out List<ProfileDiffEntry> diffs,
         out string? error)
+        => CompareWithShareCode(shareCode, out remoteFingerprint, out diffs, out error, out _);
+
+    public bool CompareWithShareCode(
+        string shareCode,
+        out string remoteFingerprint,
+        out List<ProfileDiffEntry> diffs,
+        out string? error,
+        out ShareCodeErrorKind kind)
     {
         remoteFingerprint = string.Empty;
         diffs = new List<ProfileDiffEntry>();
 
-        if (!ProfileShareCode.TryDecode(shareCode, out Dictionary<string, string> decoded, out error))
+        if (!ProfileShareCode.TryDecode(shareCode, _registry, out Dictionary<string, string> decoded, out error, out kind))
         {
             return false;
         }
@@ -380,12 +420,70 @@ public sealed class ProfileManager
         return true;
     }
 
-    private void CommitChange(string? changedEntityId = null)
+    private void CommitChange(Action<UserProfile> change, bool selectionChanged = false, string? changedEntityId = null)
     {
-        RebuildActiveSnapshots();
-        Save();
-        ProfileChanged?.Invoke();
-        ProfileChangedWithScope?.Invoke(changedEntityId);
+        lock (_profileGate)
+        {
+            var next = new UserProfile
+            {
+                SchemaVersion = _profile.SchemaVersion,
+                SelectedVersionByEntity = new(_profile.SelectedVersionByEntity, StringComparer.OrdinalIgnoreCase),
+                SavedPresets = new(_profile.SavedPresets, StringComparer.OrdinalIgnoreCase)
+            };
+            change(next);
+            _profile = next;
+            if (selectionChanged) RebuildActiveSnapshots();
+            if (_updateStorage != null)
+                PendingProfileUpdate = PersistChange(change, ++_revision);
+            else
+            {
+                try { _writeStorage(JsonSerializer.Serialize(next, WriteOptions)); }
+                catch (Exception ex) { ReportStorageError(ex.Message); }
+            }
+        }
+        if (selectionChanged)
+        {
+            ProfileChanged?.Invoke();
+            ProfileChangedWithScope?.Invoke(changedEntityId);
+        }
+    }
+
+    private async Task PersistChange(Action<UserProfile> change, long revision)
+    {
+        UserProfile? merged = null;
+        try
+        {
+            bool saved = await _updateStorage!(json =>
+            {
+                merged = string.IsNullOrWhiteSpace(json) ? new UserProfile() : ReadProfile(json);
+                change(merged);
+                return JsonSerializer.Serialize(merged, WriteOptions);
+            });
+            if (!saved || merged == null) return;
+        }
+        catch (Exception ex)
+        {
+            ReportStorageError(ex.Message);
+            return;
+        }
+
+        // Resume on the caller's game context. An older completion must not replace newer local edits.
+        bool refresh;
+        lock (_profileGate)
+        {
+            if (revision != _revision) return;
+            var previous = _profile.SelectedVersionByEntity;
+            var current = merged.SelectedVersionByEntity;
+            refresh = _runOverride == null && (previous.Count != current.Count ||
+                current.Any(pair => previous.GetValueOrDefault(pair.Key) != pair.Value));
+            _profile = merged;
+            if (refresh) RebuildActiveSnapshots();
+        }
+        if (refresh)
+        {
+            ProfileChanged?.Invoke();
+            ProfileChangedWithScope?.Invoke(null);
+        }
     }
 
     public void RebuildActiveSnapshots()
@@ -439,10 +537,4 @@ public sealed class ProfileManager
         return previous;
     }
 
-    private void Save()
-    {
-        string json = JsonSerializer.Serialize(_profile, WriteOptions);
-        try { _writeStorage(json); }
-        catch (Exception ex) { ReportStorageError(ex.Message); }
-    }
 }

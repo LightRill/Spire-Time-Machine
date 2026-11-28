@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
@@ -25,6 +24,8 @@ using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
 using MegaCrit.Sts2.Core.ValueProps;
+
+using SpireTimeMachine.Engine.LegacyModels;
 
 namespace SpireTimeMachine.Engine.Handlers;
 
@@ -408,14 +409,7 @@ public sealed class ConflagrationV01032Handler : IBalanceRollbackHandler
 /// </summary>
 public sealed class DrumOfBattleV01032Handler : IBalanceRollbackHandler
 {
-    private sealed class DrumState
-    {
-        public ICombatState? CombatState;
-        public int Stacks;
-    }
-
     private static Func<bool> _isActive = static () => false;
-    private static readonly ConditionalWeakTable<Creature, DrumState> States = new();
 
     public string HandlerId => "CARD.DRUM_OF_BATTLE@0.103.2";
     public string EntityId => "CARD.DRUM_OF_BATTLE";
@@ -427,10 +421,9 @@ public sealed class DrumOfBattleV01032Handler : IBalanceRollbackHandler
             AccessTools.PropertyGetter(typeof(DrumOfBattle), "CanonicalVars") == null ||
             AccessTools.Method(typeof(DrumOfBattle), "OnUpgrade", Type.EmptyTypes) == null ||
             AccessTools.Method(typeof(DrumOfBattle), "OnPlay", new[] { typeof(PlayerChoiceContext), typeof(CardPlay) }) == null ||
-            AccessTools.Method(typeof(DrumOfBattle), nameof(DrumOfBattle.AfterCardExhausted), new[] { typeof(PlayerChoiceContext), typeof(CardModel), typeof(bool) }) == null ||
-            AccessTools.Method(typeof(Hook), nameof(Hook.BeforeHandDraw), new[] { typeof(ICombatState), typeof(Player), typeof(PlayerChoiceContext) }) == null)
+            AccessTools.Method(typeof(DrumOfBattle), nameof(DrumOfBattle.AfterCardExhausted), new[] { typeof(PlayerChoiceContext), typeof(CardModel), typeof(bool) }) == null)
         {
-            reason = "Missing DrumOfBattle / CardModel / Hook.BeforeHandDraw members for v0.103.2 rollback.";
+            reason = "Missing DrumOfBattle / CardModel members for v0.103.2 rollback.";
             return false;
         }
         reason = null;
@@ -456,9 +449,6 @@ public sealed class DrumOfBattleV01032Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.Method(typeof(DrumOfBattle), nameof(DrumOfBattle.AfterCardExhausted), new[] { typeof(PlayerChoiceContext), typeof(CardModel), typeof(bool) })!,
             prefix: new HarmonyMethod(typeof(DrumOfBattleV01032Handler), nameof(BeforeAfterCardExhausted)));
-        harmony.Patch(
-            AccessTools.Method(typeof(Hook), nameof(Hook.BeforeHandDraw), new[] { typeof(ICombatState), typeof(Player), typeof(PlayerChoiceContext) })!,
-            postfix: new HarmonyMethod(typeof(DrumOfBattleV01032Handler), nameof(AfterHookBeforeHandDraw)));
     }
 
     private static void AfterCardType(CardModel __instance, ref CardType __result)
@@ -506,13 +496,8 @@ public sealed class DrumOfBattleV01032Handler : IBalanceRollbackHandler
     private static async Task RunHistoricalOnPlay(DrumOfBattle card, PlayerChoiceContext choiceContext)
     {
         await CardPileCmd.Draw(choiceContext, card.DynamicVars.Cards.BaseValue, card.Owner);
-        DrumState state = States.GetOrCreateValue(card.Owner.Creature);
-        if (!ReferenceEquals(state.CombatState, card.CombatState))
-        {
-            state.CombatState = card.CombatState;
-            state.Stacks = 0;
-        }
-        state.Stacks += card.DynamicVars["DrumOfBattlePower"].IntValue;
+        await PowerCmd.Apply<StmLegacyDrumOfBattlePower>(choiceContext, card.Owner.Creature,
+            card.DynamicVars["DrumOfBattlePower"].BaseValue, card.Owner.Creature, card);
     }
 
     private static bool BeforeAfterCardExhausted(ref Task __result)
@@ -524,39 +509,6 @@ public sealed class DrumOfBattleV01032Handler : IBalanceRollbackHandler
 
         __result = Task.CompletedTask;
         return false;
-    }
-
-    private static void AfterHookBeforeHandDraw(ICombatState combatState, Player player, PlayerChoiceContext playerChoiceContext, ref Task __result)
-    {
-        if (!_isActive() || player?.Creature == null)
-        {
-            return;
-        }
-
-        if (!States.TryGetValue(player.Creature, out DrumState? state) ||
-            !ReferenceEquals(state.CombatState, combatState) ||
-            state.Stacks <= 0)
-        {
-            return;
-        }
-
-        Task original = __result;
-        __result = RunDrumExhaustAfter(original, player, playerChoiceContext, state.Stacks);
-    }
-
-    private static async Task RunDrumExhaustAfter(Task original, Player player, PlayerChoiceContext choiceContext, int stacks)
-    {
-        await original;
-        CardPile drawPile = PileType.Draw.GetPile(player);
-        for (int i = 0; i < stacks; i++)
-        {
-            await CardPileCmd.ShuffleIfNecessary(choiceContext, player);
-            CardModel? topCard = drawPile.Cards.FirstOrDefault();
-            if (topCard != null)
-            {
-                await CardCmd.Exhaust(choiceContext, topCard);
-            }
-        }
     }
 }
 
@@ -1167,7 +1119,7 @@ public sealed class NightmareV01032Handler : IBalanceRollbackHandler
 
     public bool CheckCompatibility(out string? reason)
     {
-        if (SetCard?.ReturnType != typeof(void) || InitializeData?.ReturnType != typeof(object) ||
+        if (NightmareCanBeGeneratedHandler.Getter == null || SetCard?.ReturnType != typeof(void) || InitializeData?.ReturnType != typeof(object) ||
             InternalDataField?.FieldType != typeof(object) || InternalDataField.IsInitOnly || InternalDataField.IsStatic ||
             SelectedCard?.FieldType != typeof(CardModel) || SelectedCard.IsInitOnly)
         {
@@ -1185,7 +1137,12 @@ public sealed class NightmareV01032Handler : IBalanceRollbackHandler
         harmony.Patch(
             SetCard!,
             prefix: new HarmonyMethod(typeof(NightmareV01032Handler), nameof(BeforeSetSelectedCard)));
+        harmony.Patch(NightmareCanBeGeneratedHandler.Getter!,
+            postfix: new HarmonyMethod(typeof(NightmareV01032Handler), nameof(AfterGeneration)));
     }
+
+    private static void AfterGeneration(Nightmare __instance, ref bool __result) =>
+        __result |= PreviewOverrideScope.IsVersionActiveFor(__instance, _isActive, "0.103.2");
 
     private static bool BeforeSetSelectedCard(NightmarePower __instance, CardModel card)
     {
@@ -1211,6 +1168,30 @@ public sealed class NightmareV01032Handler : IBalanceRollbackHandler
         title.StringValue = cardTitle;
         return false;
     }
+}
+
+public sealed class NightmareCanBeGeneratedHandler : IBalanceRollbackHandler
+{
+    internal static readonly MethodInfo? Getter = AccessTools.DeclaredPropertyGetter(typeof(Nightmare), nameof(CardModel.CanBeGeneratedInCombat));
+    private static Func<bool> _isActive = static () => false;
+    public string HandlerId => "CARD.NIGHTMARE@0.107.1";
+    public string EntityId => "CARD.NIGHTMARE";
+    public string TargetVersion => "0.107.1";
+
+    public bool CheckCompatibility(out string? reason)
+    {
+        reason = Getter == null ? "Missing Nightmare.CanBeGeneratedInCombat." : null;
+        return reason == null;
+    }
+
+    public void Install(Harmony harmony, Func<bool> isActive)
+    {
+        _isActive = isActive;
+        harmony.Patch(Getter!, postfix: new HarmonyMethod(typeof(NightmareCanBeGeneratedHandler), nameof(AfterGeneration)));
+    }
+
+    private static void AfterGeneration(Nightmare __instance, ref bool __result) =>
+        __result |= PreviewOverrideScope.IsVersionActiveFor(__instance, _isActive, "0.107.1");
 }
 
 /// <summary>

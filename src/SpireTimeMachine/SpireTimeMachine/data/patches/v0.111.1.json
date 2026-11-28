@@ -8,6 +8,19 @@
   },
   "entries": [
     {
+      "entityId": "CARD.NIGHTMARE",
+      "className": "Nightmare",
+      "entityKind": "Card",
+      "group": "Silent",
+      "tier": "BehaviorPatch",
+      "directions": ["PlayerNerf"],
+      "summary": {
+        "zhs": "梦魇不再能在战斗中随机生成。",
+        "eng": "Nightmare can no longer be generated during combat."
+      },
+      "rollbackTo": { "handlerId": "CARD.NIGHTMARE@0.107.1" }
+    },
+    {
       "entityId": "RELIC.SIGNET_RING",
       "className": "SignetRing",
       "entityKind": "Ancient",
@@ -515,10 +528,12 @@
         "handlerId": "CARD.TRACKING@0.107.1",
         "locOverrides": {
           "zhs": {
-            "cards/TRACKING.description": "对[gold]虚弱[/gold]状态的敌人，你所造成的攻击伤害翻倍。"
+            "cards/TRACKING.description": "对[gold]虚弱[/gold]状态的敌人，你所造成的攻击伤害翻倍。",
+            "powers/TRACKING_POWER.description": "[gold]虚弱[/gold]的敌人从你的攻击牌中额外受到[blue]100%[/blue]伤害。"
           },
           "eng": {
-            "cards/TRACKING.description": "[gold]Weak[/gold] enemies take double damage from Attacks."
+            "cards/TRACKING.description": "[gold]Weak[/gold] enemies take double damage from Attacks.",
+            "powers/TRACKING_POWER.description": "[gold]Weak[/gold] enemies take [blue]100%[/blue] more damage from your Attacks."
           }
         }
       }
@@ -846,6 +861,14 @@
       "rollbackTo": {
         "card": {
           "canonicalVars": { "StrengthPower": 2 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/DEMON_FORM_POWER.description": "在你的回合开始时，获得[blue]2[/blue]点[gold]力量[/gold]。"
+          },
+          "eng": {
+            "powers/DEMON_FORM_POWER.description": "At the start of your turn, gain [blue]2[/blue] [gold]Strength[/gold]."
+          }
         }
       }
     },
@@ -1693,10 +1716,12 @@
         },
         "locOverrides": {
           "zhs": {
-            "relics/BEAUTIFUL_BRACELET.description": "拾起时，从你的[gold]牌组[/gold]中选择[blue]{Cards}[/blue]张牌，[gold]附魔[/gold]：[purple]迅捷[/purple][blue]3[/blue]。"
+            "relics/BEAUTIFUL_BRACELET.description": "拾起时，从你的[gold]牌组[/gold]中选择[blue]{Cards}[/blue]张牌，[gold]附魔[/gold]：[purple]迅捷[/purple][blue]3[/blue]。",
+            "relics/BEAUTIFUL_BRACELET.eventDescription": "从你的[gold]牌组[/gold]中选择[blue]{Cards}[/blue]张牌，[gold]附魔[/gold]：[purple]迅捷{Swift}[/purple]。"
           },
           "eng": {
-            "relics/BEAUTIFUL_BRACELET.description": "Upon pickup, choose [blue]{Cards}[/blue] {Cards:plural:card|cards} in your [gold]Deck[/gold]. [gold]Enchant[/gold] them with [purple]Swift[/purple] [blue]3[/blue]."
+            "relics/BEAUTIFUL_BRACELET.description": "Upon pickup, choose [blue]{Cards}[/blue] {Cards:plural:card|cards} in your [gold]Deck[/gold]. [gold]Enchant[/gold] them with [purple]Swift[/purple] [blue]3[/blue].",
+            "relics/BEAUTIFUL_BRACELET.eventDescription": "Choose [blue]{Cards}[/blue] {Cards:plural:card|cards} in your [gold]Deck[/gold]. [gold]Enchant[/gold] them with [purple]Swift {Swift}[/purple]."
           }
         }
       }
@@ -1739,10 +1764,12 @@
         "handlerId": "RELIC.DISTINGUISHED_CAPE@0.107.1",
         "locOverrides": {
           "zhs": {
-            "relics/DISTINGUISHED_CAPE.description": "拾起时，失去[red]9[/red]点最大生命值。将[blue]{Cards}[/blue]张[gold]灵体[/gold]加入你的[gold]牌组[/gold]。"
+            "relics/DISTINGUISHED_CAPE.description": "拾起时，失去[red]9[/red]点最大生命值。将[blue]{Cards}[/blue]张[gold]灵体[/gold]加入你的[gold]牌组[/gold]。",
+            "relics/DISTINGUISHED_CAPE.eventDescription": "失去[red]9[/red]点最大生命值。将[blue]{Cards}[/blue]张[gold]灵体[/gold]加入你的[gold]牌组[/gold]。"
           },
           "eng": {
-            "relics/DISTINGUISHED_CAPE.description": "Upon pickup, lose [blue]9[/blue] Max HP. Add [blue]{Cards}[/blue] [gold]{Cards:plural:Apparition|Apparitions}[/gold] to your [gold]Deck[/gold]."
+            "relics/DISTINGUISHED_CAPE.description": "Upon pickup, lose [blue]9[/blue] Max HP. Add [blue]{Cards}[/blue] [gold]{Cards:plural:Apparition|Apparitions}[/gold] to your [gold]Deck[/gold].",
+            "relics/DISTINGUISHED_CAPE.eventDescription": "Lose [red]9[/red] Max HP. Add [blue]{Cards}[/blue] [gold]{Cards:plural:Apparition|Apparitions}[/gold] to your [gold]Deck[/gold]."
           }
         }
       }
@@ -1762,10 +1789,12 @@
         "handlerId": "RELIC.SERE_TALON@0.107.1",
         "locOverrides": {
           "zhs": {
-            "relics/SERE_TALON.description": "拾起时，将[blue]{Curses}[/blue]张随机[red]诅咒[/red]牌和[blue]{Wishes}[/blue]张[purple]许愿[/purple]加入你的[gold]牌组[/gold]。"
+            "relics/SERE_TALON.description": "拾起时，将[blue]{Curses}[/blue]张随机[red]诅咒[/red]牌和[blue]{Wishes}[/blue]张[purple]许愿[/purple]加入你的[gold]牌组[/gold]。",
+            "relics/SERE_TALON.eventDescription": "将[blue]{Curses}[/blue]张随机[red]诅咒[/red]牌，和[blue]{Wishes}[/blue]张[purple]许愿[/purple]加入你的[gold]牌组[/gold]。"
           },
           "eng": {
-            "relics/SERE_TALON.description": "Upon pickup, add [blue]{Curses}[/blue] random [red]Curses[/red] and [blue]{Wishes}[/blue] [purple]Wishes[/purple] to your [gold]Deck[/gold]."
+            "relics/SERE_TALON.description": "Upon pickup, add [blue]{Curses}[/blue] random [red]Curses[/red] and [blue]{Wishes}[/blue] [purple]Wishes[/purple] to your [gold]Deck[/gold].",
+            "relics/SERE_TALON.eventDescription": "Add [blue]{Curses}[/blue] random [red]Curses[/red] and [blue]{Wishes}[/blue] [purple]Wishes[/purple] to your [gold]Deck[/gold]."
           }
         }
       }

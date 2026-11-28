@@ -1,19 +1,28 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Afflictions;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Multiplayer;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.TestSupport;
+using MegaCrit.Sts2.Core.Unlocks;
 using SpireTimeMachine.Engine;
+using SpireTimeMachine.Core.Models;
 
 public partial class Acceptance
 {
@@ -24,6 +33,9 @@ public partial class Acceptance
         try
         {
             TestMode.IsOn = true;
+            profiles.ResetAllToLatest();
+            VerifyCombatGeneration();
+            await VerifyMorphicGrove();
             profiles.ResetAllToLatest();
             var run = RunState.CreateForTest(seed: "STM-H2");
             var player = run.Players[0];
@@ -86,5 +98,62 @@ public partial class Acceptance
             profiles.ResetAllToLatest();
             TestMode.IsOn = previousTestMode;
         }
+    }
+
+    private static void VerifyCombatGeneration()
+    {
+        var runtime = PatchOrchestrator.Instance;
+        foreach (string pin in new[] { "0.99.1", "0.103.2", "0.107.1", "0.111.1", "0.113.0", "latest" })
+        {
+            if (pin == "latest") runtime.Profiles.ResetAllToLatest();
+            else runtime.Profiles.ApplySelection(runtime.Registry.BuildPresetPinToVersion(pin));
+            CardModel nightmare = ModelDb.Card<Nightmare>(), mythic = ModelDb.Card<MythicForm>(), control = ModelDb.Card<Inflame>();
+            var candidates = CardFactory.FilterForCombat([nightmare, mythic, control]).ToArray();
+            Check(candidates.Contains(nightmare) == (pin is "0.99.1" or "0.103.2" or "0.107.1"),
+                $"Nightmare combat generation mismatch at {pin}");
+            Check(candidates.Contains(mythic) == (pin == "latest") && candidates.Contains(control),
+                $"MythicForm or unrelated combat generation mismatch at {pin}");
+        }
+        Check(runtime.Registry.GetTimeline("CARD.PUNCH_OF_JOY")!.Snapshots.Single().Directions == ChangeDirection.MixedLeansBuff,
+            "Punch of Joy must use the mixed, beneficial direction");
+        GD.Print("PASS native CardFactory.FilterForCombat Nightmare/Mythic Form across six epochs and Punch of Joy direction");
+    }
+
+    private static async Task VerifyMorphicGrove()
+    {
+        foreach (bool historical in new[] { true, false })
+        {
+            var profiles = PatchOrchestrator.Instance.Profiles;
+            profiles.SetEntityVersion("EVENT.MORPHIC_GROVE", historical ? "0.99.1" : "latest");
+            var player = Player.CreateForNewRun<Ironclad>(UnlockState.all, 1);
+            var run = RunState.CreateForTest(players: [player], seed: "STM-MORPHIC");
+            RunManager.Instance.SetUpTest(run, new NetSingleplayerGameService(), shouldSave: false);
+            try
+            {
+                var ev = (MorphicGrove)ModelDb.Event<MorphicGrove>().ToMutable();
+                var deck = PileType.Deck.GetPile(player);
+                deck.Clear(silent: true);
+                player.Gold = 150;
+                for (int n = 0; n <= 2; n++)
+                {
+                    Check(ev.IsShared != historical && ev.IsAllowed(run) == (historical || n == 2),
+                        $"Morphic Grove historical={historical}, transformable cards={n}");
+                    if (n < 2) deck.AddInternal(run.CreateCard<StrikeIronclad>(player), silent: true);
+                }
+                player.Gold = 99;
+                Check(!ev.IsAllowed(run), "Morphic Grove admitted a player with only 99 gold");
+                player.Gold = 150;
+                await ev.BeginEvent(player, null, isPreFinished: false);
+                var originals = deck.Cards.ToArray();
+                int niche = run.Rng.Niche.ToSerializable().counter, eventRng = ev.Rng.ToSerializable().counter;
+                await ev.CurrentOptions.Single(o => o.TextKey.EndsWith(".GROUP", StringComparison.Ordinal)).Chosen();
+                Check(ev.IsFinished && player.Gold == (historical ? 50 : 0) && deck.Cards.Count == 2 &&
+                    !originals.Intersect(deck.Cards).Any(), "Morphic Grove failed to transform both selected cards or charge the proper price");
+                Check((run.Rng.Niche.ToSerializable().counter > niche) == historical &&
+                    (ev.Rng.ToSerializable().counter > eventRng) != historical, "Morphic Grove used the wrong epoch's RNG");
+            }
+            finally { RunManager.Instance.CleanUp(graceful: false); }
+        }
+        GD.Print("PASS native Morphic Grove 0/1/2 cards, 99/150 Gold, voting, group transformations and epoch-specific RNG");
     }
 }

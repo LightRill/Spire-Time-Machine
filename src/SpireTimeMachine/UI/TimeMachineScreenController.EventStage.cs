@@ -28,6 +28,7 @@ using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Core.Models;
 using SpireTimeMachine.Engine;
+using SpireTimeMachine.Engine.Handlers;
 
 namespace SpireTimeMachine.UI;
 
@@ -357,8 +358,15 @@ public sealed partial class TimeMachineScreenController
                 : "出现条件：所有玩家均无事件宠物，且当前生命高于本事件的生命损失。",
             ZenWeaver => english ? $"Each player needs at least {ev.DynamicVars["EmotionalAwarenessCost"].IntValue} Gold for this event to appear."
                 : $"出现条件：每名玩家至少有 {ev.DynamicVars["EmotionalAwarenessCost"].IntValue} 金币。",
-            WaterloggedScriptorium => english ? "Each player needs at least 55 Gold for this event to appear."
-                : "出现条件：每名玩家至少有 55 金币。",
+            WaterloggedScriptorium => english
+                ? $"Each player needs at least {WaterloggedScriptoriumV0991Handler.RequiredGold(snapshot?.TargetVersion)} Gold for this event to appear."
+                : $"出现条件：每名玩家至少有 {WaterloggedScriptoriumV0991Handler.RequiredGold(snapshot?.TargetVersion)} 金币。",
+            MorphicGrove when snapshot?.TargetVersion == "0.99.1" => english
+                ? "Each player needs at least 100 Gold. Players choose independently."
+                : "每名玩家至少有 100 金币。玩家各自选择。",
+            MorphicGrove => english
+                ? "Each player needs at least 100 Gold and two transformable cards. The party votes together."
+                : "每名玩家至少有 100 金币和两张可变化的牌。全队投票选择。",
             RoundTeaParty when snapshot?.TargetVersion == "0.99.1" => english ? "This event has no minimum HP requirement." : "此版本没有最低生命要求。",
             RoundTeaParty => english ? "Each player needs at least 12 HP for this event to appear." : "出现条件：每名玩家至少有 12 点生命。",
             _ => null

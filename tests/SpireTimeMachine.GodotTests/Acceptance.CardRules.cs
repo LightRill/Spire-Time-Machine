@@ -55,6 +55,7 @@ public partial class Acceptance
             loop.SetUpCombat(combat);
             var turn = AccessTools.Field(typeof(CombatManager), "_turnState").GetValue(loop)!;
             AccessTools.Property(turn.GetType(), "IsInProgress").SetValue(turn, true);
+            await VerifyWahChoKiThorns(combat, first, target);
             await VerifyRitualRules(combat, first, other);
             await VerifyScrapeDraw(combat, target, first);
             await VerifyGrantedCardCosts(combat, first);
@@ -78,6 +79,7 @@ public partial class Acceptance
             LocalContext.NetId = null;
         }
         GD.Print("PASS native Forgotten Ritual epochs, Scrape local/global draw, three energy/star grants, solo/party tea threshold");
+        await VerifySicEmOsty();
     }
 
     private static async Task VerifyRitualRules(CombatState combat, Player first, Player other)

@@ -58,6 +58,8 @@ public partial class Acceptance
                     await VerifyPowerScaling<ArtifactPower>(players[0].Creature, enemy, linear);
                     await VerifyPowerScaling<SlipperyPower>(players[0].Creature, enemy, linear);
                     await VerifyPowerScaling<SkittishPower>(players[0].Creature, enemy, skittish);
+                    if (count == 1)
+                        await VerifyLegacyCardPowers(fight, players[0], enemy);
                     if (count == 2)
                     {
                         await VerifyQuietusArrowLifetime(fight, enemy, players[0], players[1]);

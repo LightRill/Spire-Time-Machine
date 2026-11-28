@@ -51,18 +51,23 @@
       "className": "WahChoKi",
       "entityKind": "Card",
       "group": "Fool",
-      "tier": "DataOnly",
+      "tier": "BehaviorPatch",
       "directions": ["PlayerNerf"],
       "summary": {
-        "zhs": "费用 1→2，伤害与格挡 9(12)→8(10)",
-        "eng": "Cost 1→2, Damage & Block 9(12)→8(10)"
+        "zhs": "费用 1→2，伤害与格挡 9(12)→8(10)，格挡从攻击前移到攻击后",
+        "eng": "Cost 1→2, Damage and Block 9(12)→8(10). Block moved from before the attack to after it."
       },
       "rollbackTo": {
+        "handlerId": "CARD.WAH_CHO_KI@0.113.0",
         "card": {
           "energyCost": 1,
           "canonicalVars": { "Damage": 9, "Block": 9 },
           "replaceUpgrade": true,
           "upgradeDeltas": { "Damage": 3, "Block": 3, "Cards": 1 }
+        },
+        "locOverrides": {
+          "eng": { "cards/WAH_CHO_KI.description": "Gain {Block:diff()} [gold]Block[/gold].\nDeal {Damage:diff()} damage.\nDraw {Cards:diff()} {Cards:plural:card|cards}." },
+          "zhs": { "cards/WAH_CHO_KI.description": "获得{Block:diff()}点[gold]格挡[/gold]。\n造成{Damage:diff()}点伤害。\n抽{Cards:diff()}张牌。" }
         }
       }
     },
@@ -82,6 +87,14 @@
           "canonicalVars": { "ViolentChordPower": 9 },
           "replaceUpgrade": true,
           "upgradeDeltas": { "ViolentChordPower": 3 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/VIOLENT_CHORD_POWER.description": "每当你获得[gold]哇 旋律[/gold]时，对所有敌人造成[blue]9[/blue]点伤害。"
+          },
+          "eng": {
+            "powers/VIOLENT_CHORD_POWER.description": "Whenever you gain a [gold]Wah Melody[/gold], deal [blue]9[/blue] damage to ALL enemies."
+          }
         }
       }
     },
@@ -136,6 +149,14 @@
       "rollbackTo": {
         "card": {
           "canonicalVars": { "SongPathPower": 5 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/SONG_PATH_POWER.description": "每当你获得[gold]啾 旋律[/gold]时，获得[blue]5[/blue]点[gold]格挡[/gold]。"
+          },
+          "eng": {
+            "powers/SONG_PATH_POWER.description": "Whenever you gain a [gold]Cho Melody[/gold], gain [blue]5[/blue] [gold]Block[/gold]."
+          }
         }
       }
     },
@@ -388,6 +409,14 @@
           "canonicalVars": { "AimPower": 4 },
           "replaceUpgrade": true,
           "upgradeDeltas": { "AimPower": 1 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/ARCHERY_POWER.description": "在你的回合开始时，获得[blue]4[/blue]点[gold]瞄准[/gold]。"
+          },
+          "eng": {
+            "powers/ARCHERY_POWER.description": "At the start of your turn, gain [blue]4[/blue] [gold]Aim[/gold]."
+          }
         }
       }
     },
@@ -425,6 +454,14 @@
           "canonicalVars": { "ExplosiveArrowsPower": 6 },
           "replaceUpgrade": true,
           "upgradeDeltas": { "ExplosiveArrowsPower": 2 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/EXPLOSIVE_ARROWS_POWER.description": "每当你[gold]扎穿[/gold]一名敌人时，对所有敌人造成[blue]6[/blue]点伤害。"
+          },
+          "eng": {
+            "powers/EXPLOSIVE_ARROWS_POWER.description": "Whenever you [gold]Impale[/gold] an enemy, deal [blue]6[/blue] damage to ALL enemies."
+          }
         }
       }
     },
@@ -556,7 +593,7 @@
       "entityKind": "Card",
       "group": "Fool",
       "tier": "DataOnly",
-      "directions": ["PlayerBuff"],
+      "directions": ["MixedLeansBuff"],
       "summary": {
         "zhs": "伤害 13(17)→14(16)，升级变化悲伤数量 1→2",
         "eng": "Damage 13(17)→14(16), upgrade transforms 1→2 Sadness"
@@ -577,8 +614,8 @@
       "tier": "BehaviorPatch",
       "directions": ["PlayerNerf"],
       "summary": {
-        "zhs": "新增「虚无」词条；升级由「生成的塔罗牌已升级」改为「移除虚无」",
-        "eng": "Added Ethereal; upgrade changed from upgrading generated Tarot cards to removing Ethereal"
+        "zhs": "现在可在战斗中随机生成。新增「虚无」，升级由「生成的塔罗牌已升级」改为「移除虚无」。",
+        "eng": "Now eligible for combat generation. Added Ethereal. Upgrading removes Ethereal instead of upgrading generated Tarot cards."
       },
       "rollbackTo": {
         "handlerId": "CARD.MYTHIC_FORM@0.113.0",
@@ -635,11 +672,13 @@
         "locOverrides": {
           "zhs": {
             "cards/KI_VERSE.description": "本回合你打出的下{KiVersePower:choose(1):一|{:diff()}}张“哇”、“啾”或“叽”牌会被额外打出一次。",
-            "powers/KI_VERSE_POWER.smartDescription": "本回合你打出的下{Amount:choose(1):一张|[blue]{}[/blue]张}“哇”、“啾”或“叽”牌会被额外打出一次。"
+            "powers/KI_VERSE_POWER.smartDescription": "本回合你打出的下{Amount:choose(1):一张|[blue]{}[/blue]张}“哇”、“啾”或“叽”牌会被额外打出一次。",
+            "powers/KI_VERSE_POWER.description": "本回合你打出的下一张“哇”、“啾”或“叽”牌会被额外打出一次。"
           },
           "eng": {
             "cards/KI_VERSE.description": "The next{KiVersePower:plural:| {:diff()}} “Wah”, “Cho”, or “Ki” {KiVersePower:plural:card|cards} you play this turn {KiVersePower:plural:is|are} played an additional time.",
-            "powers/KI_VERSE_POWER.smartDescription": "The next{Amount:plural:| [blue]{}[/blue]} “Wah”, “Cho”, or “Ki” {Amount:plural:card|cards} you play this turn {Amount:plural:is|are} played an additional time."
+            "powers/KI_VERSE_POWER.smartDescription": "The next{Amount:plural:| [blue]{}[/blue]} “Wah”, “Cho”, or “Ki” {Amount:plural:card|cards} you play this turn {Amount:plural:is|are} played an additional time.",
+            "powers/KI_VERSE_POWER.description": "The next “Wah”, “Cho”, or “Ki” card you play this turn is played an additional time."
           }
         }
       }
@@ -707,10 +746,12 @@
         },
         "locOverrides": {
           "zhs": {
-            "cards/HONING.description": "[gold]箭矢[/gold]造成{HoningPower:diff()}%额外伤害。"
+            "cards/HONING.description": "[gold]箭矢[/gold]造成{HoningPower:diff()}%额外伤害。",
+            "powers/HONING_POWER.description": "[gold]箭矢[/gold]造成[blue]50%[/blue]额外伤害。"
           },
           "eng": {
-            "cards/HONING.description": "[gold]Arrows[/gold] deal {HoningPower:diff()}% additional damage."
+            "cards/HONING.description": "[gold]Arrows[/gold] deal {HoningPower:diff()}% additional damage.",
+            "powers/HONING_POWER.description": "[gold]Arrows[/gold] deal [blue]50%[/blue] additional damage."
           }
         }
       }

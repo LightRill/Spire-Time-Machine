@@ -11,13 +11,18 @@ public sealed class AtomicJsonStore
     private readonly Action<string> _validate;
     private readonly Action<string?> _reportWrite;
     private readonly Action<string>? _warn;
+    private readonly bool _retryFailedUpdates;
     private readonly object _gate = new();
     private readonly List<Func<string?, string>> _updates = new();
     private TaskCompletionSource<bool>? _batch;
     private Task _worker = Task.CompletedTask;
     private bool _running;
 
-    public AtomicJsonStore(string path, Action<string> validate, Action<string?> reportWrite, Action<string>? warn = null)
+    public AtomicJsonStore(string path, Action<string> validate, Action<string?> reportWrite, Action<string>? warn)
+        : this(path, validate, reportWrite, warn, false) { }
+
+    public AtomicJsonStore(string path, Action<string> validate, Action<string?> reportWrite, Action<string>? warn = null,
+        bool retryFailedUpdates = false)
     {
         _path = Path.GetFullPath(path);
         string identity = OperatingSystem.IsWindows() ? _path.ToUpperInvariant() : _path;
@@ -25,6 +30,7 @@ public sealed class AtomicJsonStore
         _validate = validate;
         _reportWrite = reportWrite;
         _warn = warn;
+        _retryFailedUpdates = retryFailedUpdates;
     }
 
     public Task WhenIdle { get { lock (_gate) return _worker; } }
@@ -33,7 +39,7 @@ public sealed class AtomicJsonStore
 
     public Task<bool> WriteAsync(string json) => UpdateAsync(_ => json);
 
-    // A binding update merges with the latest file while holding the cross-process writer lock.
+    // Each update receives its predecessor's result under the cross-process writer lock.
     public Task<bool> UpdateAsync(Func<string?, string> update)
     {
         lock (_gate)
@@ -70,7 +76,13 @@ public sealed class AtomicJsonStore
 
             string? error = null;
             try { Commit(updates); }
-            catch (Exception ex) { error = $"{Path.GetFileName(_path)}: {ex.Message}"; }
+            catch (Exception ex)
+            {
+                error = $"{Path.GetFileName(_path)}: {ex.Message}";
+                // Keep unsaved profile edits in order. A new edit triggers the next attempt.
+                if (_retryFailedUpdates && ex is IOException or UnauthorizedAccessException)
+                    lock (_gate) _updates.InsertRange(0, updates);
+            }
             try { _reportWrite(error); }
             catch (Exception ex) { Warn($"Failed to report storage status: {ex.Message}"); }
             finally { batch.SetResult(error == null); }

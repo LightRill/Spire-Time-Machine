@@ -12,6 +12,8 @@ namespace SpireTimeMachine;
 public static class ModEntry
 {
     public const string ModId = "SpireTimeMachine";
+    // Increment when historical gameplay changes without a corresponding manifest change.
+    public const int GameplayBehaviorRevision = 2;
     public static string ModVersion { get; } = typeof(ModEntry).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 

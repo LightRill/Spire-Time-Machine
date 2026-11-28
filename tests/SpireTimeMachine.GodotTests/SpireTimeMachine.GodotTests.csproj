@@ -9,6 +9,7 @@
   <ItemGroup>
     <Reference Include="SpireTimeMachine" HintPath="$(BundleDir)/SpireTimeMachine.dll" Private="true" />
     <Reference Include="sts2" HintPath="$(Sts2DataDir)/sts2.dll" />
+    <Reference Include="Steamworks.NET" HintPath="$(Sts2DataDir)/Steamworks.NET.dll" />
     <Reference Include="0Harmony" HintPath="$(Sts2DataDir)/0Harmony.dll" />
   </ItemGroup>
   <!-- A different bundle may carry the same assembly identity, size and timestamp. Refresh the Godot shadow copy. -->

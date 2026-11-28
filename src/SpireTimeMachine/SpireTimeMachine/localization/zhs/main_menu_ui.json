@@ -18,6 +18,15 @@
   "STM_SCREEN.PRESET_SAVE_CURRENT": "保存当前配置为预设…",
   "STM_SCREEN.PRESET_MANAGE_CUSTOM": "管理自定义预设…",
   "STM_SCREEN.COPY_CODE": "复制联机配置码",
+  "STM_SCREEN.COPY_LEGACY_CODE": "复制旧版兼容码 (STM1)",
+  "STM_SCREEN.SHARE_ERROR_EMPTY": "剪贴板为空，请先复制联机配置码。",
+  "STM_SCREEN.SHARE_ERROR_TOO_LONG": "剪贴板文字过长，请只复制联机配置码。",
+  "STM_SCREEN.SHARE_ERROR_FORMAT": "请复制完整的联机配置码，包含开头的 STM2: 或 STM1:。",
+  "STM_SCREEN.SHARE_ERROR_MANIFEST": "此联机配置码使用的补丁清单与本地不同。请双方安装同一份尖塔时光机安装包。",
+  "STM_SCREEN.SHARE_ERROR_CHECKSUM": "联机配置码校验失败，请重新复制完整的配置码。",
+  "STM_SCREEN.SHARE_ERROR_BUDGET": "此联机配置码包含的数据超出支持的范围。",
+  "STM_SCREEN.SHARE_ERROR_PAYLOAD": "联机配置码的数据不完整或无效，请对方重新复制。",
+  "STM_SCREEN.SHARE_ERROR_LOCKED": "对局进行中已锁定配置修改，请返回主菜单后再导入。",
   "STM_SCREEN.IMPORT_CODE": "从剪贴板导入联机码",
   "STM_SCREEN.COMPARE_CODE": "比对剪贴板联机码差异",
   "STM_SCREEN.MODAL_SAVE_PRESET_TITLE": "保存当前配置为预设",
@@ -66,5 +75,6 @@
   "STM_SCREEN.BADGE_MIXED_NEUTRAL": "中性",
   "STM_SCREEN.BADGE_MIXED_BUFF": "较有利",
   "STM_SCREEN.BADGE_BUFF": "有利",
-  "STM_SCREEN.BADGE_INCOMPATIBLE": "不兼容"
+  "STM_SCREEN.BADGE_INCOMPATIBLE": "不兼容",
+  "STM_NET_ERROR.BODY": "{body}"
 }

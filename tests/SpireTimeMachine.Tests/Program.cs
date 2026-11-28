@@ -91,6 +91,7 @@ internal static partial class Program
             ("Doormaker_HistoryAndTransactionalInstall", () => TestDoormakerHistoryAndInstall(patchesDir)),
             ("Stage3_DoormakerBossAndLegacyEncounters", () => TestStage3DoormakerAndEncounters(repoRoot, patchesDir)),
             ("ContentAvailability_AddedContentToggles", () => TestContentAvailabilityAddedToggles(patchesDir)),
+            ("Exhaustive_LocalizationAndArchiveParityGuard", () => TestExhaustiveLocalizationGuard(repoRoot, patchesDir)),
         };
         string? filter = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         var selected = cases.Where(c => filter == null || string.Equals(c.Name, filter, StringComparison.Ordinal)).ToArray();

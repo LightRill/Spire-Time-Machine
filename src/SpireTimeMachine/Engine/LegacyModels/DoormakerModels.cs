@@ -21,6 +21,7 @@ using MegaCrit.Sts2.Core.MonsterMoves.Intents;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using MegaCrit.Sts2.Core.Nodes.Audio;
 using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
 
@@ -58,6 +59,7 @@ public static class LegacyDoormakerAssets
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOOR.moves.DRAMATIC_OPEN.title", "戏剧性打开", "Dramatic Open");
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOOR.moves.DOOR_SLAM.title", "摔门", "Door Slam");
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOOR.moves.ENFORCE.title", "强制执行", "Enforce");
+        LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOOR.moves.DEAD.title", "死亡", "Dead");
 
         // Monsters: StmLegacyDoormakerV0991 (v0.99.1 Doormaker)
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V0991.name", "门扉缔造者", "Doormaker");
@@ -67,15 +69,16 @@ public static class LegacyDoormakerAssets
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V0991.moves.WHAT_IS_IT.speakLine2", "你还在这里做什么！！", "What are you still doing here!!");
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V0991.moves.WHAT_IS_IT.deadDoorSpeakLine", "我的门！！！！！！", "MY DOOR!!!!!!");
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V0991.moves.GET_BACK_IN.title", "回去", "Get Back In");
+        LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V0991.moves.BEAM.title", "光束", "Beam");
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V0991.moves.GET_BACK_IN.deadDoorSpeakLine", "你给我等着瞧……", "I'll get you someday...");
 
         // Monsters: StmLegacyDoormakerV1032 (v0.103.2 3-Phase Doormaker)
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.name", "门扉缔造者", "Doormaker");
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.moves.DRAMATIC_OPEN.title", "戏剧性开启", "Dramatic Open");
         LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.moves.DRAMATIC_OPEN.speakLine", "我饥饿……", "I hunger...");
-        LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.moves.HUNGER_MOVE.title", "饥饿", "Hunger");
-        LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.moves.SCRUTINY_MOVE.title", "细看", "Scrutiny");
-        LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.moves.GRASP_MOVE.title", "紧握", "Grasp");
+        LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.moves.HUNGER.title", "饥饿", "Hunger");
+        LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.moves.SCRUTINY.title", "细看", "Scrutiny");
+        LocOverlayPatcher.RegisterCustomEntry("monsters", "STM_LEGACY_DOORMAKER_V1032.moves.GRASP.title", "紧握", "Grasp");
 
         // Powers (official v0.103.2 + v0.99.1 text verbatim)
         LocOverlayPatcher.RegisterCustomEntry("powers", "STM_HUNGER_POWER.title", "饥饿", "Hunger");
@@ -987,17 +990,27 @@ public sealed class StmLegacyDoormakerV0991 : MonsterModel
         }
     }
 
-    private static async Task RemoveCreatureWhenDone(NCreature creatureNode, Tween tween)
+    internal static async Task<bool> FinishedInRoom(Tween tween, Node owner, Node room)
     {
-        await tween.ToSignal(tween, Tween.SignalName.Finished);
-        NCombatRoom.Instance?.RemoveCreatureNode(creatureNode);
+        return await tween.AwaitFinished(owner) == TweenOutcome.Finished &&
+            GodotObject.IsInstanceValid(owner) && !owner.IsQueuedForDeletion() &&
+            GodotObject.IsInstanceValid(room) && !room.IsQueuedForDeletion() && room.IsAncestorOf(owner);
+    }
+
+    private static async Task<bool> FinishedInCombat(Tween tween, NCreature owner, NCombatRoom room) =>
+        await FinishedInRoom(tween, owner, room) && room == NCombatRoom.Instance && room.GetCreatureNode(owner.Entity) == owner;
+
+    private static async Task RemoveCreatureWhenDone(NCombatRoom room, NCreature creatureNode, Tween tween)
+    {
+        if (!await FinishedInCombat(tween, creatureNode, room)) return;
+        room.RemoveCreatureNode(creatureNode);
         creatureNode.QueueFreeSafely();
     }
 
     private async Task AnimOut()
     {
-        NCreature? nCreature = NCombatRoom.Instance?.GetCreatureNode(Creature);
-        if (nCreature != null)
+        var room = NCombatRoom.Instance;
+        if (room?.GetCreatureNode(Creature) is { } nCreature)
         {
             Vector2 scale = nCreature.Visuals.Body.Scale;
             nCreature.SetIsInteractable(false, changeVisibilityImmediately: false);
@@ -1007,7 +1020,7 @@ public sealed class StmLegacyDoormakerV0991 : MonsterModel
             tween.Parallel().TweenProperty(nCreature.Visuals.Body, "modulate", Colors.Black, 0.25).From(Colors.White);
             tween.Parallel().TweenProperty(nCreature.Visuals.Body, "modulate", Colors.Transparent, 0.25).From(Colors.Black)
                 .SetDelay(0.25);
-            _ = TaskHelper.RunSafely(RemoveCreatureWhenDone(nCreature, tween));
+            _ = TaskHelper.RunSafely(RemoveCreatureWhenDone(room, nCreature, tween));
             await Cmd.CustomScaledWait(0.2f, 0.6f);
         }
     }
@@ -1028,9 +1041,9 @@ public sealed class StmLegacyDoormakerV0991 : MonsterModel
 
     public async Task AnimIn()
     {
-        NCreature? nCreature = NCombatRoom.Instance?.GetCreatureNode(Creature);
+        var room = NCombatRoom.Instance;
         NRunMusicController.Instance?.UpdateMusicParameter(MusicTrackName, 1f);
-        if (nCreature != null)
+        if (room?.GetCreatureNode(Creature) is { } nCreature)
         {
             Vector2 scale = nCreature.Visuals.Body.Scale;
             if (nCreature.Visuals.Body is Sprite2D sprite)
@@ -1047,15 +1060,14 @@ public sealed class StmLegacyDoormakerV0991 : MonsterModel
             tween.Parallel().TweenProperty(nCreature.Visuals.Body, "modulate", Colors.Black, 0.25).From(Colors.Transparent);
             tween.Parallel().TweenProperty(nCreature.Visuals.Body, "modulate", Colors.White, 0.25).From(Colors.Black)
                 .SetDelay(0.25);
-            _ = TaskHelper.RunSafely(PlayLineAfterAnimIn(tween));
+            _ = TaskHelper.RunSafely(PlayLineAfterAnimIn(room, nCreature, tween));
             await Cmd.CustomScaledWait(0.2f, 0.6f);
         }
     }
 
-    private async Task PlayLineAfterAnimIn(Tween tween)
+    private async Task PlayLineAfterAnimIn(NCombatRoom room, NCreature creatureNode, Tween tween)
     {
-        await tween.ToSignal(tween, Tween.SignalName.Finished);
-        if (Creature.CombatState == null)
+        if (!await FinishedInCombat(tween, creatureNode, room) || Creature.CombatState == null)
         {
             return;
         }

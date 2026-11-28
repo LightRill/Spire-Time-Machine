@@ -615,6 +615,14 @@
           "upgradeDeltas": {
             "SpeedsterPower": 1
           }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/SPEEDSTER_POWER.description": "每当你在回合中抽到一张牌时，对所有敌人造成[blue]1[/blue]点伤害。"
+          },
+          "eng": {
+            "powers/SPEEDSTER_POWER.description": "Whenever you draw a card during your turn, deal [blue]1[/blue] damage to ALL enemies."
+          }
         }
       }
     },
@@ -2742,10 +2750,12 @@
         },
         "locOverrides": {
           "zhs": {
-            "monsters/SKULKING_COLONY.moves.SUPER_CRAB.title": "超级蟹"
+            "monsters/SKULKING_COLONY.moves.SUPER_CRAB.title": "超级蟹",
+            "monsters/SKULKING_COLONY.moves.SMASH.title": "重击"
           },
           "eng": {
-            "monsters/SKULKING_COLONY.moves.SUPER_CRAB.title": "Super Crab"
+            "monsters/SKULKING_COLONY.moves.SUPER_CRAB.title": "Super Crab",
+            "monsters/SKULKING_COLONY.moves.SMASH.title": "Smash"
           }
         }
       }

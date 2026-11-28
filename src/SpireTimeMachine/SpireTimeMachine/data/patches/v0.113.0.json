@@ -8,6 +8,21 @@
   },
   "entries": [
     {
+      "entityId": "CARD.SIC_EM",
+      "className": "SicEm",
+      "entityKind": "Card",
+      "group": "Necrobinder",
+      "tier": "BehaviorPatch",
+      "directions": ["MixedNeutral"],
+      "summary": {
+        "zhs": "多人施加到同一敌人的层数原先合并，仅首位施加者的奥斯提获得全部召唤。此后各自叠加并召唤。",
+        "eng": "Stacks on one enemy previously combined for the first applier’s Osty. Each player now stacks and triggers Summon separately."
+      },
+      "rollbackTo": {
+        "handlerId": "CARD.SIC_EM@0.111.1"
+      }
+    },
+    {
       "entityId": "RELIC.BRILLIANT_SCARF",
       "className": "BrilliantScarf",
       "entityKind": "Ancient",
@@ -100,6 +115,14 @@
       "rollbackTo": {
         "card": {
           "canonicalVars": { "PhantomBladesPower": 9 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/PHANTOM_BLADES_POWER.description": "[gold]小刀[/gold]获得[gold]保留[/gold]。\n你每回合打出的第一张[gold]小刀[/gold]伤害增加[blue]9[/blue]。"
+          },
+          "eng": {
+            "powers/PHANTOM_BLADES_POWER.description": "[gold]Shivs[/gold] gain [gold]Retain[/gold].\nThe first [gold]Shiv[/gold] you play each turn deals [blue]9[/blue] additional damage."
+          }
         }
       }
     },
@@ -176,6 +199,14 @@
       "rollbackTo": {
         "card": {
           "canonicalVars": { "SpeedsterPower": 2 }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/SPEEDSTER_POWER.description": "每当你在回合中抽到一张牌时，对所有敌人造成[blue]1[/blue]点伤害。"
+          },
+          "eng": {
+            "powers/SPEEDSTER_POWER.description": "Whenever you draw a card during your turn, deal [blue]1[/blue] damage to ALL enemies."
+          }
         }
       }
     },

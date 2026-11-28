@@ -843,6 +843,8 @@ public sealed class MorphicGroveV0991Handler : IBalanceRollbackHandler
     public bool CheckCompatibility(out string? reason)
     {
         if (AccessTools.PropertyGetter(typeof(MorphicGrove), "CanonicalVars") == null ||
+            AccessTools.DeclaredMethod(typeof(MorphicGrove), nameof(MorphicGrove.IsAllowed), [typeof(IRunState)]) == null ||
+            AccessTools.DeclaredPropertyGetter(typeof(MorphicGrove), nameof(MorphicGrove.IsShared)) == null ||
             AccessTools.Method(typeof(MorphicGrove), "Group", Type.EmptyTypes) == null ||
             SetEventFinishedMethod == null || L10NLookupMethod == null)
         {
@@ -863,6 +865,22 @@ public sealed class MorphicGroveV0991Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.Method(typeof(MorphicGrove), "Group", Type.EmptyTypes)!,
             prefix: new HarmonyMethod(typeof(MorphicGroveV0991Handler), nameof(BeforeGroup)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(MorphicGrove), nameof(MorphicGrove.IsAllowed), [typeof(IRunState)])!,
+            prefix: new HarmonyMethod(typeof(MorphicGroveV0991Handler), nameof(BeforeIsAllowed)));
+        harmony.Patch(AccessTools.DeclaredPropertyGetter(typeof(MorphicGrove), nameof(MorphicGrove.IsShared))!,
+            postfix: new HarmonyMethod(typeof(MorphicGroveV0991Handler), nameof(AfterIsShared)));
+    }
+
+    private static bool BeforeIsAllowed(MorphicGrove __instance, IRunState runState, ref bool __result)
+    {
+        if (!PreviewOverrideScope.IsVersionActiveFor(__instance, _isActive, "0.99.1")) return true;
+        __result = runState.Players.All(p => p.Gold >= __instance.DynamicVars.Gold.BaseValue);
+        return false;
+    }
+
+    private static void AfterIsShared(MorphicGrove __instance, ref bool __result)
+    {
+        if (PreviewOverrideScope.IsVersionActiveFor(__instance, _isActive, "0.99.1")) __result = false;
     }
 
     private static void AfterCanonicalVars(MorphicGrove __instance, ref IEnumerable<DynamicVar> __result)
@@ -897,7 +915,7 @@ public sealed class MorphicGroveV0991Handler : IBalanceRollbackHandler
             player: ev.Owner!)).ToList();
         foreach (CardModel card in cards)
         {
-            await CardCmd.TransformToRandom(card, ev.Rng, CardPreviewStyle.EventLayout);
+            await CardCmd.TransformToRandom(card, ev.Owner!.RunState.Rng.Niche, CardPreviewStyle.EventLayout);
         }
 
         object desc = L10NLookupMethod!.Invoke(ev, new object[] { "MORPHIC_GROVE.pages.GROUP.description" })!;
@@ -972,6 +990,8 @@ public sealed class SpiritGrafterV0991Handler : IBalanceRollbackHandler
 public sealed class WaterloggedScriptoriumV0991Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
+    private const int HistoricalGold = 65;
+    internal static int RequiredGold(string? targetVersion) => targetVersion == "0.99.1" ? HistoricalGold : 55;
 
     public string HandlerId => "EVENT.WATERLOGGED_SCRIPTORIUM@0.99.1";
     public string EntityId => "EVENT.WATERLOGGED_SCRIPTORIUM";
@@ -1004,7 +1024,7 @@ public sealed class WaterloggedScriptoriumV0991Handler : IBalanceRollbackHandler
             return true;
         }
 
-        __result = runState.Players.All(p => p.Gold >= 65);
+        __result = runState.Players.All(p => p.Gold >= HistoricalGold);
         return false;
     }
 }

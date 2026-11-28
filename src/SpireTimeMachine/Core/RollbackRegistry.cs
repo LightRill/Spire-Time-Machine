@@ -1,5 +1,7 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,6 +22,7 @@ public sealed class VersionSnapshot
 
     /// <summary>The patch that introduced the change being undone (e.g. "0.114.0").</summary>
     public required string IntroducedInPatch { get; init; }
+    internal string PatchSupportedGameVersions { get; init; } = "*";
 
     /// <summary>The historical version state restored when this snapshot is selected (e.g. "0.113.0").</summary>
     public required string TargetVersion { get; init; }
@@ -70,7 +73,7 @@ public sealed class EntityTimeline
 /// </summary>
 public sealed class RollbackRegistry
 {
-    public string ManifestDigest { get; private set; } = Convert.ToHexString(SHA256.HashData(Array.Empty<byte>()))[..8];
+    public string ManifestDigest { get; private set; } = ComputeManifestDigest([], ModEntry.GameplayBehaviorRevision);
 
     public const string LatestVersionToken = "latest";
 
@@ -83,9 +86,16 @@ public sealed class RollbackRegistry
 
     private readonly List<PatchFile> _patchFiles = new();
     private readonly Dictionary<string, EntityTimeline> _timelinesByEntity = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _canonicalEntityIndices = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<PatchFile> PatchFiles => _patchFiles;
     public IReadOnlyDictionary<string, EntityTimeline> TimelinesByEntity => _timelinesByEntity;
+    public IReadOnlyList<EntityTimeline> CanonicalTimelines { get; private set; } = Array.Empty<EntityTimeline>();
+    public IReadOnlyDictionary<string, int> CanonicalEntityIndices => _canonicalEntityIndices;
+    public IReadOnlyList<int[]> ShareCodeBasePresets { get; private set; } = Array.Empty<int[]>();
+    private volatile ShareCodeCodecTable? _codecTable;
+    internal ShareCodeCodecTable? CodecTable => _codecTable;
+    public uint ShareCodeTableHash => _codecTable?.TableHash ?? 0;
 
     public IEnumerable<EntityTimeline> AllTimelines => _timelinesByEntity.Values;
 
@@ -145,6 +155,7 @@ public sealed class RollbackRegistry
                     EntityKind = entry.EntityKind,
                     Group = entry.Group,
                     IntroducedInPatch = file.PatchVersion,
+                    PatchSupportedGameVersions = file.SupportedGameVersions,
                     TargetVersion = file.PreviousVersion,
                     ReleaseDate = file.ReleaseDate,
                     Tier = entry.Tier,
@@ -166,13 +177,7 @@ public sealed class RollbackRegistry
             }
         }
 
-        // JSON encodes field boundaries unambiguously; display language and file enumeration order are irrelevant.
-        var manifestRows = grouped.Values.SelectMany(rows => rows)
-            .OrderBy(s => s.IntroducedInPatch, StringComparer.Ordinal)
-            .ThenBy(s => s.EntityId, StringComparer.Ordinal)
-            .ThenBy(s => s.TargetVersion, StringComparer.Ordinal)
-            .Select(s => new { s.IntroducedInPatch, s.EntityId, s.TargetVersion, s.IsDisabledInVersion, s.Entry.RollbackTo.HandlerId });
-        ManifestDigest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifestRows))))[..8];
+        ManifestDigest = ComputeManifestDigest(grouped.Values.SelectMany(rows => rows), ModEntry.GameplayBehaviorRevision);
 
         foreach (KeyValuePair<string, List<VersionSnapshot>> kvp in grouped)
         {
@@ -189,6 +194,149 @@ public sealed class RollbackRegistry
                 Snapshots = snapshots
             };
         }
+
+        RebuildShareCodeTable();
+    }
+
+    internal static string ComputeManifestDigest(IEnumerable<VersionSnapshot> snapshots, int behaviorRevision)
+    {
+        static IEnumerable<string> Keywords(List<string>? names) =>
+            (names ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+
+        static IEnumerable<KeyValuePair<string, T>> Entries<T>(Dictionary<string, T>? values) =>
+            (values ?? []).OrderBy(pair => pair.Key, StringComparer.Ordinal);
+
+        // Decimal values with different JSON scales can represent the same game value.
+        static IEnumerable<KeyValuePair<string, string>> Vars(Dictionary<string, decimal>? values) =>
+            Entries(values).Select(pair => KeyValuePair.Create(pair.Key,
+                pair.Value.ToString("G29", CultureInfo.InvariantCulture)));
+
+        var rows = snapshots.OrderBy(s => s.IntroducedInPatch, StringComparer.Ordinal)
+            .ThenBy(s => s.EntityId, StringComparer.Ordinal)
+            .ThenBy(s => s.TargetVersion, StringComparer.Ordinal)
+            .Select(s =>
+            {
+                var payload = s.Entry.RollbackTo;
+                var card = payload.Card;
+                return new
+                {
+                    s.IntroducedInPatch, s.EntityId, s.TargetVersion, s.ClassName, s.EntityKind,
+                    s.PatchSupportedGameVersions, s.Entry.SupportedGameVersions, s.IsDisabledInVersion, payload.HandlerId,
+                    Card = new
+                    {
+                        EnergyCost = card?.EnergyCost, StarCost = card?.StarCost, Rarity = card?.Rarity,
+                        AddKeywords = Keywords(card?.AddKeywords), RemoveKeywords = Keywords(card?.RemoveKeywords),
+                        CanonicalVars = Vars(card?.CanonicalVars), ReplaceUpgrade = card?.ReplaceUpgrade ?? false,
+                        UpgradeDeltas = Vars(card?.UpgradeDeltas), UpgradeEnergyCostBy = card?.UpgradeEnergyCostBy,
+                        UpgradeStarCostBy = card?.UpgradeStarCostBy, UpgradeAddKeywords = Keywords(card?.UpgradeAddKeywords),
+                        UpgradeRemoveKeywords = Keywords(card?.UpgradeRemoveKeywords)
+                    },
+                    Monster = new
+                    {
+                        MinInitialHp = payload.Monster?.MinInitialHp, MaxInitialHp = payload.Monster?.MaxInitialHp,
+                        IntProperties = Entries(payload.Monster?.IntProperties)
+                    },
+                    Relic = new { Rarity = payload.Relic?.Rarity, CanonicalVars = Vars(payload.Relic?.CanonicalVars) },
+                    Ancient = Vars(payload.Ancient?.CanonicalVars),
+                    Event = Vars(payload.Event?.CanonicalVars)
+                };
+            });
+        byte[] canonical = JsonSerializer.SerializeToUtf8Bytes(new { behaviorRevision, rows });
+        return Convert.ToHexString(SHA256.HashData(canonical))[..8];
+    }
+
+    private void RebuildShareCodeTable()
+    {
+        EntityTimeline[] ordered = _timelinesByEntity.Values
+            .OrderBy(t => t.EntityId, StringComparer.Ordinal)
+            .ToArray();
+        CanonicalTimelines = ordered;
+
+        _canonicalEntityIndices.Clear();
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            _canonicalEntityIndices[ordered[i].EntityId] = i;
+        }
+
+        // Canonical built-in preset vectors used by compact STM2 delta encoding (max 64 presets).
+        const ChangeDirection nerfOnly = ChangeDirection.PlayerNerf;
+        const ChangeDirection nerfPlusMixed = ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf;
+
+        int[] ToStateVector(IReadOnlyDictionary<string, string>? sel)
+        {
+            var vec = new int[ordered.Length];
+            if (sel == null) return vec;
+            foreach (KeyValuePair<string, string> kvp in sel)
+            {
+                if (!_canonicalEntityIndices.TryGetValue(kvp.Key, out int idx)) continue;
+                string normalizedVer = VersionComparer.Normalize(kvp.Value);
+                IReadOnlyList<VersionSnapshot> snaps = ordered[idx].Snapshots;
+                for (int s = 0; s < snaps.Count; s++)
+                {
+                    if (string.Equals(snaps[s].TargetVersion, normalizedVer, StringComparison.OrdinalIgnoreCase))
+                    {
+                        vec[idx] = s + 1;
+                        break;
+                    }
+                }
+            }
+            return vec;
+        }
+
+        var presets = new List<int[]>
+        {
+            new int[ordered.Length], // 0: vanilla (latest)
+            ToStateVector(BuildPresetByDirections(nerfOnly)),
+            ToStateVector(BuildPresetByDirections(nerfPlusMixed)),
+            ToStateVector(BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Card || t.EntityId == "RELIC.CROSSBOW")),
+            ToStateVector(BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Card || t.EntityId == "RELIC.CROSSBOW")),
+            ToStateVector(BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Monster)),
+            ToStateVector(BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Monster)),
+            ToStateVector(BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Relic || t.EntityKind == EntityKind.Ancient)),
+            ToStateVector(BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Relic || t.EntityKind == EntityKind.Ancient)),
+            ToStateVector(BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Event)),
+            ToStateVector(BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Event))
+        };
+
+        var seenPinVersions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (PatchFile pf in _patchFiles)
+        {
+            if (presets.Count >= 64) break;
+            if (!string.IsNullOrWhiteSpace(pf.PreviousVersion) && seenPinVersions.Add(pf.PreviousVersion))
+            {
+                presets.Add(ToStateVector(BuildPresetPinToVersion(pf.PreviousVersion)));
+            }
+        }
+        ShareCodeBasePresets = presets;
+
+        // Hash the exact entity order, snapshot order, and built-in preset vectors so STM2 never mis-decodes across releases.
+        var sb = new StringBuilder();
+        sb.Append("STM2-TABLE-V1\n");
+        foreach (EntityTimeline tl in ordered)
+        {
+            sb.Append(tl.EntityId).Append('=');
+            for (int s = 0; s < tl.Snapshots.Count; s++)
+            {
+                if (s > 0) sb.Append(',');
+                sb.Append(tl.Snapshots[s].TargetVersion);
+            }
+            sb.Append('\n');
+        }
+        sb.Append("PRESETS\n");
+        foreach (int[] vec in presets)
+        {
+            for (int i = 0; i < vec.Length; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append(vec[i]);
+            }
+            sb.Append('\n');
+        }
+
+        byte[] hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+        var table = new ShareCodeCodecTable(BinaryPrimitives.ReadUInt32LittleEndian(hashBytes), ordered, presets);
+        ProfileShareCode.RegisterTable(this, table);
+        _codecTable = table;
     }
 
     public EntityTimeline? GetTimeline(string entityId)

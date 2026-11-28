@@ -100,33 +100,19 @@ public sealed class DataCardPatcher
                 continue;
             }
 
-            guard.TryInstall(harmony, timeline.EntityId, "*", nameof(DataCardPatcher), scoped =>
+            InstallGetter("CanonicalStarCost", nameof(AfterGetCanonicalStarCost), ov => ov.StarCost.HasValue);
+            InstallGetter("CanonicalEnergyCost", nameof(AfterGetCanonicalEnergyCost), ov => ov.EnergyCost.HasValue);
+            InstallGetter("Rarity", nameof(AfterGetRarity), ov => !string.IsNullOrEmpty(ov.Rarity));
+
+            void InstallGetter(string property, string postfix, Func<CardOverride, bool> needed)
             {
-                Type? cardType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Cards.{timeline.ClassName}");
-                if (cardType == null)
-                {
-                    throw new TypeLoadException($"Card type '{timeline.ClassName}' not found in sts2.dll.");
-                }
-
-                foreach (VersionSnapshot snap in timeline.Snapshots)
-                {
-                    CardOverride? ov = snap.Entry.RollbackTo.Card;
-                    if (ov == null) continue;
-
-                    if (ov.StarCost.HasValue)
+                guard.InstallForSnapshots(harmony, timeline, $"DataCardPatcher.{property}",
+                    snap => snap.Entry.RollbackTo.Card is { } card && needed(card), scoped =>
                     {
-                        PatchSubclassGetterIfOverridden(scoped, cardType, "CanonicalStarCost", nameof(AfterGetCanonicalStarCost));
-                    }
-                    if (ov.EnergyCost.HasValue)
-                    {
-                        PatchSubclassGetterIfOverridden(scoped, cardType, "CanonicalEnergyCost", nameof(AfterGetCanonicalEnergyCost));
-                    }
-                    if (!string.IsNullOrEmpty(ov.Rarity))
-                    {
-                        PatchSubclassGetterIfOverridden(scoped, cardType, "Rarity", nameof(AfterGetRarity));
-                    }
-                }
-            }, msg => Log.Error(msg));
+                        var cardType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Cards.{timeline.ClassName}", throwOnError: true)!;
+                        PatchSubclassGetterIfOverridden(scoped, cardType, property, postfix);
+                    }, msg => Log.Error(msg));
+            }
         }
     }
 
@@ -134,9 +120,10 @@ public sealed class DataCardPatcher
     {
         PropertyInfo? prop = cardType.GetProperty(propName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
         MethodInfo? getter = prop?.GetGetMethod(nonPublic: true);
-        if (getter != null && _patchedOverrides.Add(getter))
+        if (getter != null && !_patchedOverrides.Contains(getter))
         {
             harmony.Patch(getter, postfix: new HarmonyMethod(typeof(DataCardPatcher), postfixMethodName));
+            _patchedOverrides.Add(getter);
         }
     }
 

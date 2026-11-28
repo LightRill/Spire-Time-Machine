@@ -226,6 +226,14 @@
           "canonicalVars": {
             "JuggernautPower": 5
           }
+        },
+        "locOverrides": {
+          "zhs": {
+            "powers/JUGGERNAUT_POWER.description": "每当你获得[gold]格挡[/gold]时，对随机敌人造成[blue]5[/blue]点伤害。"
+          },
+          "eng": {
+            "powers/JUGGERNAUT_POWER.description": "Whenever you gain [gold]Block[/gold], deal [blue]5[/blue] damage to a random enemy."
+          }
         }
       }
     },
@@ -733,7 +741,7 @@
       "className": "SicEm",
       "entityKind": "Card",
       "group": "Necrobinder",
-      "tier": "DataOnly",
+      "tier": "BehaviorPatch",
       "directions": [
         "PlayerBuff"
       ],
@@ -742,6 +750,7 @@
         "eng": "Summon-on-hit amount 2(3)→3(4)"
       },
       "rollbackTo": {
+        "handlerId": "CARD.SIC_EM@0.111.1",
         "card": {
           "canonicalVars": {
             "SicEmPower": 2
@@ -1051,10 +1060,12 @@
         "handlerId": "RELIC.SCROLL_BOXES@0.103.2",
         "locOverrides": {
           "zhs": {
-            "relics/SCROLL_BOXES.description": "拾起时，失去所有[gold]金币[/gold]，并从[blue]2[/blue]个卡牌包中选择[blue]1包[/blue]加入你的[gold]牌组[/gold]。"
+            "relics/SCROLL_BOXES.description": "拾起时，失去所有[gold]金币[/gold]，并从[blue]2[/blue]个卡牌包中选择[blue]1包[/blue]加入你的[gold]牌组[/gold]。",
+            "relics/SCROLL_BOXES.eventDescription": "[red]失去[/red]所有金币，并从[blue]2[/blue]个卡牌包中选择[blue]1包[/blue]加入你的[gold]牌组[/gold]。"
           },
           "eng": {
-            "relics/SCROLL_BOXES.description": "Upon pickup, lose all [gold]Gold[/gold] and choose [blue]1[/blue] of [blue]2[/blue] packs of cards to add to your [gold]Deck[/gold]."
+            "relics/SCROLL_BOXES.description": "Upon pickup, lose all [gold]Gold[/gold] and choose [blue]1[/blue] of [blue]2[/blue] packs of cards to add to your [gold]Deck[/gold].",
+            "relics/SCROLL_BOXES.eventDescription": "[red]Lose[/red] all Gold. Choose [blue]1[/blue] of [blue]2[/blue] packs of cards to add to your [gold]Deck[/gold]."
           }
         }
       }
@@ -1221,6 +1232,10 @@
       },
       "rollbackTo": {
         "handlerId": "MONSTER.SKULKING_COLONY@0.103.2",
+        "locOverrides": {
+          "zhs": { "monsters/SKULKING_COLONY.moves.SMASH.title": "重击" },
+          "eng": { "monsters/SKULKING_COLONY.moves.SMASH.title": "Smash" }
+        },
         "monster": {
           "minInitialHp": {
             "base": 70,

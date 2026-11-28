@@ -38,7 +38,20 @@ public partial class Acceptance : Node
             };
             Check(ProjectSettings.LoadResourcePack(Path.Combine(game, "SlayTheSpire2.pck")), "game PCK");
             Check(ProjectSettings.LoadResourcePack(pack), "Mod PCK");
+            if (System.Environment.GetEnvironmentVariable("STM_TEST_SPINE") == "1")
+            {
+                string library = Path.Combine(game, "libspine_godot.windows.template_release.x86_64.dll").Replace('\\', '/');
+                Check(File.Exists(library), $"Steam Spine library was not found at {library}");
+                const string descriptor = "user://steam_spine.gdextension";
+                File.WriteAllText(ProjectSettings.GlobalizePath(descriptor),
+                    "[configuration]\nentry_symbol=\"spine_godot_library_init\"\ncompatibility_minimum=\"4.1\"\n" +
+                    $"[libraries]\nwindows.x86_64=\"{library}\"\n");
+                var status = GDExtensionManager.LoadExtension(descriptor);
+                Check(ClassDB.ClassExists("SpineSkeletonDataResource"), $"Steam Spine registration failed ({status})");
+            }
             InitializeMod(bundle);
+            var bridge = typeof(Node).Assembly.GetType("Godot.Bridge.ScriptManagerBridge", throwOnError: true)!;
+            AccessTools.Method(bridge, "LookupScriptsInAssembly").Invoke(null, [typeof(ModelDb).Assembly]);
             VerifyHandshake();
             MegaCrit.Sts2.Core.TestSupport.TestMode.IsOn = true;
             MegaCrit.Sts2.Core.Saves.SaveManager.Instance.InitPrefsDataForTest();
@@ -51,6 +64,7 @@ public partial class Acceptance : Node
             await VerifyHistoricalRelics();
             await VerifyHistoricalPowers();
             VerifyMechanicsAndVisibility();
+            await VerifyExhaustiveCatalogSweep();
             await VerifyNativeScreen();
             await VerifyFrameUploads();
             GD.Print("STM_NATIVE_OK");
@@ -172,6 +186,14 @@ public partial class Acceptance : Node
         try
         {
             Check(Connect(allLatest, PeerVersionInfo.LocalDefault()), "Identical vanilla profiles did not connect");
+            var previousRelease = allLatest;
+            previousRelease.gameplayAffectingMods = [$"{ModEntry.ModId}-0.14.0+cfg:vanilla:m{runtime.Registry.ManifestDigest}"];
+            Check(!Connect(allLatest, previousRelease) && !Connect(previousRelease, allLatest),
+                "The native handshake must reject v0.14.0 and the current release even when both advertise identical rules");
+            // Gameplay token captured from the published v0.14.0 ZIP by the pre-release audit.
+            previousRelease.gameplayAffectingMods = ["SpireTimeMachine-0.14.0+cfg:8201D62F:mF7477B02"];
+            Check(!Connect(allLatest, previousRelease) && !Connect(previousRelease, allLatest),
+                "The gameplay token from the published v0.14.0 ZIP must be refused in both directions");
             string id = "CARD.LULLABY";
             string target = runtime.Registry.GetTimeline(id)!.Snapshots[0].TargetVersion;
             runtime.Profiles.SetEntityVersion(id, target);
@@ -201,7 +223,7 @@ public partial class Acceptance : Node
             Check(originalMods.SequenceEqual([modName]) && ModManager.GetGameplayRelevantModNameList()!.SequenceEqual(originalMods) &&
                 ModManager.GetNonGameplayRelevantModNameList()!.SequenceEqual(originalCosmetics),
                 "Handshake annotations escaped into the native mod lists");
-            GD.Print("PASS native handshake (equal, different card, equal-version different entities, disabled card, manifest only, reconnect, clean mod lists)");
+            GD.Print("PASS native handshake (equal, v0.14.0 rejected both ways, different card, equal-version different entities, disabled card, manifest only, reconnect, clean mod lists)");
         }
         finally
         {

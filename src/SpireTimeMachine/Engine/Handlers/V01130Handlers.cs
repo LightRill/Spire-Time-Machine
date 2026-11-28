@@ -12,6 +12,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
@@ -33,6 +34,33 @@ using MegaCrit.Sts2.Core.ValueProps;
 using ByrdpipRelic = MegaCrit.Sts2.Core.Models.Relics.Byrdpip;
 
 namespace SpireTimeMachine.Engine.Handlers;
+
+public sealed class SicEmLegacyInstanceHandler : IBalanceRollbackHandler
+{
+    private static Func<bool> _isActive = static () => false;
+    private static readonly MethodInfo? Getter = AccessTools.DeclaredPropertyGetter(typeof(SicEmPower), nameof(SicEmPower.InstanceType));
+
+    public string HandlerId => "CARD.SIC_EM@0.111.1";
+    public string EntityId => "CARD.SIC_EM";
+    public string TargetVersion => "0.111.1";
+
+    public bool CheckCompatibility(out string? reason)
+    {
+        reason = Getter?.ReturnType == typeof(PowerInstanceType) ? null : "Missing SicEmPower.InstanceType getter.";
+        return reason == null;
+    }
+
+    public void Install(Harmony harmony, Func<bool> isActive)
+    {
+        _isActive = isActive;
+        harmony.Patch(Getter, postfix: new HarmonyMethod(typeof(SicEmLegacyInstanceHandler), nameof(AfterInstanceType)));
+    }
+
+    private static void AfterInstanceType(ref PowerInstanceType __result)
+    {
+        if (_isActive()) __result = PowerInstanceType.None;
+    }
+}
 
 /// <summary>
 /// v0.113.0 -> v0.111.1: Forgotten Ritual no longer requires a card to have been Exhausted this turn.

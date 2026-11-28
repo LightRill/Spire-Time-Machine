@@ -50,8 +50,6 @@ public partial class Acceptance
     private async Task VerifyNativeScreen()
     {
         VerifyScopedEventRefresh();
-        var bridge = typeof(Node).Assembly.GetType("Godot.Bridge.ScriptManagerBridge", throwOnError: true)!;
-        AccessTools.Method(bridge, "LookupScriptsInAssembly").Invoke(null, [typeof(ModelDb).Assembly]);
         var hotkeys = new NHotkeyManager();
         var singleton = AccessTools.Property(typeof(NHotkeyManager), "InstanceForTest");
         var previousManager = singleton.GetValue(null);
@@ -89,6 +87,11 @@ public partial class Acceptance
             stack.RemoveChild(root);
             viewport.AddChild(root);
             root.Visible = true;
+            var shareMenu = ScreenField<MenuButton>(screen, "_shareMenuButton").GetPopup();
+            int legacyIndex = shareMenu.GetItemIndex(3);
+            Check(shareMenu.GetItemId(0) == 0 && legacyIndex > 0 &&
+                shareMenu.GetItemText(legacyIndex) == (lang == "eng" ? "Copy Legacy Code (STM1)" : "复制旧版兼容码 (STM1)"),
+                $"{lang}: missing localized legacy export or incorrect default co-op action");
             var back = ScreenField<NBackButton>(screen, "_backButton");
             Check(back.IsNodeReady(), "The native menu back button did not enter the scene tree");
             back.Enable();

@@ -317,6 +317,8 @@ public sealed class NutritiousSoupV01032Handler : IBalanceRollbackHandler
 public sealed class ScrollBoxesV01032Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
+    private static readonly MethodInfo? RelicOptionMethod =
+        AccessTools.DeclaredMethod(typeof(AncientEventModel), "RelicOption", new[] { typeof(RelicModel), typeof(string) });
 
     public string HandlerId => "RELIC.SCROLL_BOXES@0.103.2";
     public string EntityId => "RELIC.SCROLL_BOXES";
@@ -326,9 +328,10 @@ public sealed class ScrollBoxesV01032Handler : IBalanceRollbackHandler
     {
         if (AccessTools.Method(typeof(ScrollBoxes), nameof(ScrollBoxes.AfterObtained), Type.EmptyTypes) == null ||
             AccessTools.PropertyGetter(typeof(Neow), "PositiveOptions") == null ||
-            AccessTools.PropertyGetter(typeof(Neow), "CurseOptions") == null)
+            AccessTools.PropertyGetter(typeof(Neow), "CurseOptions") == null ||
+            RelicOptionMethod == null)
         {
-            reason = "Missing ScrollBoxes / Neow option pool members for v0.103.2 rollback.";
+            reason = "Missing ScrollBoxes / Neow option pool or AncientEventModel.RelicOption members for v0.103.2 rollback.";
             return false;
         }
         reason = null;
@@ -395,16 +398,9 @@ public sealed class ScrollBoxesV01032Handler : IBalanceRollbackHandler
         List<EventOption> list = __result.ToList();
         if (!list.Any(o => o.Relic is ScrollBoxes))
         {
-            MethodInfo? relicOptionMethod = typeof(AncientEventModel)
-                .GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
-                .FirstOrDefault(m => m.Name == "RelicOption" && m.IsGenericMethodDefinition && m.GetParameters().Length == 2);
-            if (relicOptionMethod != null)
+            if (RelicOptionMethod?.Invoke(__instance, new object[] { ModelDb.Relic<ScrollBoxes>().ToMutable(), "INITIAL" }) is EventOption opt)
             {
-                MethodInfo closed = relicOptionMethod.MakeGenericMethod(typeof(ScrollBoxes));
-                if (closed.Invoke(__instance, new object?[] { "INITIAL", null }) is EventOption opt)
-                {
-                    list.Add(opt);
-                }
+                list.Add(opt);
             }
         }
         __result = list;

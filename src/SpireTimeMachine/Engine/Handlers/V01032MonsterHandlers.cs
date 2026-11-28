@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
@@ -132,6 +133,16 @@ public sealed class DecimillipedeV0991Handler : IBalanceRollbackHandler
         harmony.Patch(
             AccessTools.PropertyGetter(typeof(DecimillipedeSegment), nameof(DecimillipedeSegment.MaxInitialHp))!,
             postfix: new HarmonyMethod(typeof(DecimillipedeV0991Handler), nameof(AfterMaxInitialHp)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(MonsterModel), "GetBestiaryMoveName", [typeof(string)]),
+            postfix: new HarmonyMethod(typeof(DecimillipedeV0991Handler), nameof(AfterBestiaryMoveName)));
+    }
+
+    private static void AfterBestiaryMoveName(MonsterModel __instance, string moveId, ref LocString __result)
+    {
+        // The game ships one localized move list for all three segments, under the base model ID.
+        if (__instance is not DecimillipedeSegment || __result.Exists()) return;
+        var shared = new LocString("monsters", $"DECIMILLIPEDE_SEGMENT.moves.{moveId}.title");
+        if (shared.Exists()) __result = shared;
     }
 
     private static void AfterMinInitialHp(DecimillipedeSegment __instance, ref int __result)

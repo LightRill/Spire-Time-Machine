@@ -6,6 +6,7 @@ using Godot;
 using MegaCrit.Sts2.addons.mega_text;
 using MegaCrit.Sts2.Core.Assets;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Relics;
@@ -22,6 +23,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
+using MegaCrit.Sts2.Core.Nodes.Vfx.Backgrounds;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 using SpireTimeMachine.Core;
@@ -177,7 +179,7 @@ public sealed partial class TimeMachineScreenController
         leftCol.AddThemeConstantOverride("separation", 8);
         cardsRow.AddChild(leftCol);
         leftCol.AddChild(CreateActiveSideCaption(activeSnapshot, lang));
-        leftCol.AddChild(CreateMonsterDossierCard(timeline, activeStats, compareAgainst: null, allTrackedProps, hasHpChanges, isActiveSide: true, lang));
+        leftCol.AddChild(CreateMonsterDossierCard(timeline, activeSnapshot, activeStats, compareAgainst: null, allTrackedProps, hasHpChanges, isActiveSide: true, lang));
 
         var midArrow = new VBoxContainer
         {
@@ -199,7 +201,7 @@ public sealed partial class TimeMachineScreenController
         rightCol.AddThemeConstantOverride("separation", 8);
         cardsRow.AddChild(rightCol);
         rightCol.AddChild(CreatePreviewSideCaption(previewSnapshot, isSameVersion, lang));
-        rightCol.AddChild(CreateMonsterDossierCard(timeline, previewStats, compareAgainst: activeStats, allTrackedProps, hasHpChanges, isActiveSide: false, lang));
+        rightCol.AddChild(CreateMonsterDossierCard(timeline, previewSnapshot, previewStats, compareAgainst: activeStats, allTrackedProps, hasHpChanges, isActiveSide: false, lang));
 
         // Unified Patch History Timeline Box (with unambiguous per-transition 5-tier badges!)
         content.AddChild(CreatePatchHistoryPanel(timeline, lang));
@@ -217,6 +219,7 @@ public sealed partial class TimeMachineScreenController
 
     private Control CreateMonsterDossierCard(
         EntityTimeline timeline,
+        VersionSnapshot? snapshot,
         MonsterStatBundle stats,
         MonsterStatBundle? compareAgainst,
         List<string> trackedProps,
@@ -273,7 +276,7 @@ public sealed partial class TimeMachineScreenController
                 }
 
                 string label = TranslateMonsterProperty(propName, lang);
-                string valueText = cur.CustomText ?? FormatBaseAndAsc(cur.BaseVal, cur.AscVal);
+                string valueText = cur.CustomText ?? FormatBaseAndAsc(cur.BaseVal, cur.AscVal, timeline, snapshot, propName);
 
                 Color valColor = SoftCream;
                 if (compareAgainst != null && compareAgainst.Props.TryGetValue(propName, out var prev))
@@ -768,8 +771,35 @@ public sealed partial class TimeMachineScreenController
     /// clipped, auto-scaled showcase banner above the monster stat dossiers so players can
     /// immediately recognize each enemy at a glance.
     /// </summary>
+    private const string KaiserCrabSetupScenePath = "res://scenes/creature_visuals/kaiser_crab_boss_setup.tscn";
+
     private static readonly PropertyInfo? MonsterVisualsPathProp =
         typeof(MonsterModel).GetProperty("VisualsPath", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    internal static bool IsKaiserCrabClawMonster(string? className) =>
+        string.Equals(className, "Rocket", StringComparison.Ordinal) ||
+        string.Equals(className, "Crusher", StringComparison.Ordinal);
+
+    internal static string? ResolveMonsterShowcaseScenePath(MonsterModel canonical, string? className) =>
+        IsKaiserCrabClawMonster(className)
+            ? KaiserCrabSetupScenePath
+            : MonsterVisualsPathProp?.GetValue(canonical) as string;
+
+    private static bool RequiresSpine(string scenePath)
+    {
+        // Imported dependencies may contain a resource UID and a fallback path separated by "::".
+        foreach (string dependency in ResourceLoader.GetDependencies(scenePath))
+        foreach (string part in dependency.Split("::", StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.Equals("SpineSkeletonDataResource", StringComparison.OrdinalIgnoreCase) ||
+                part.EndsWith("_skel_data.tres", StringComparison.OrdinalIgnoreCase) ||
+                part.EndsWith("_skeleton_data.tres", StringComparison.OrdinalIgnoreCase) ||
+                part.EndsWith("_skel.tres", StringComparison.OrdinalIgnoreCase) ||
+                part.EndsWith("_spine_data.tres", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 
     private void TryAddMonsterVisualShowcase(VBoxContainer parent, EntityTimeline timeline, VersionSnapshot? previewSnapshot, string lang)
     {
@@ -794,19 +824,20 @@ public sealed partial class TimeMachineScreenController
             }
             else
             {
-                cachedPanel = BuildDoormakerLegacyShowcase(isV0991, lang);
+                cachedPanel = BuildDoormakerLegacyShowcase(isV0991);
                 parent.AddChild(cachedPanel);
             }
             return;
         }
 
-        // Reuse the already-instantiated Spine NCreature showcase when toggling preview versions on the same monster!
+        // Reuse the already-instantiated Spine showcase when toggling preview versions on the same monster!
         if (_cachedMonsterShowcasePanel != null &&
             GodotObject.IsInstanceValid(_cachedMonsterShowcasePanel) &&
             string.Equals(_cachedMonsterShowcaseEntityId, timeline.EntityId, StringComparison.OrdinalIgnoreCase))
         {
             _cachedMonsterShowcasePanel.GetParent()?.RemoveChild(_cachedMonsterShowcasePanel);
             parent.AddChild(_cachedMonsterShowcasePanel);
+            _resumeMonsterShowcaseLoad?.Invoke();
             return;
         }
 
@@ -824,10 +855,12 @@ public sealed partial class TimeMachineScreenController
                 return;
             }
 
-            string? visualsPath = MonsterVisualsPathProp?.GetValue(canonical) as string;
+            bool isKaiserCrab = IsKaiserCrabClawMonster(timeline.ClassName);
+            bool isRocket = string.Equals(timeline.ClassName, "Rocket", StringComparison.Ordinal);
+            string? visualsPath = ResolveMonsterShowcaseScenePath(canonical, timeline.ClassName);
             // The stock Mono editor can display dossiers and sprite scenes without the game's Spine extension.
             if (!ClassDB.ClassExists("SpineSkeletonDataResource") && !string.IsNullOrEmpty(visualsPath) &&
-                ResourceLoader.GetDependencies(visualsPath).Any(path => path.EndsWith("_skel_data.tres", StringComparison.OrdinalIgnoreCase)))
+                (isKaiserCrab || RequiresSpine(visualsPath)))
             {
                 return;
             }
@@ -858,23 +891,37 @@ public sealed partial class TimeMachineScreenController
                 var loadingLbl = CreateLabel(lang == "eng" ? "Loading visual..." : "加载模型中...", 13, MutedCream);
                 center.AddChild(loadingLbl);
 
-                int capturedRev = _stageRevision;
-                string capturedEntityId = timeline.EntityId;
-                _assetLoader.RequestResource<PackedScene>(
-                    visualsPath,
-                    () => GodotObject.IsInstanceValid(showcasePanel) &&
-                          GodotObject.IsInstanceValid(center) &&
-                          string.Equals(_cachedMonsterShowcaseEntityId, capturedEntityId, StringComparison.OrdinalIgnoreCase) &&
-                          (_stageRevision == capturedRev || showcasePanel.IsInsideTree()),
-                    loadedScene =>
-                    {
-                        if (!GodotObject.IsInstanceValid(center)) return;
-                        if (GodotObject.IsInstanceValid(loadingLbl)) loadingLbl.QueueFree();
-                        if (loadedScene != null)
-                        {
-                            MountMonsterCreatureIntoCenter(center, canonical, capturedEntityId);
-                        }
-                    });
+                void Complete(PackedScene? scene)
+                {
+                    if (GodotObject.IsInstanceValid(loadingLbl) && !loadingLbl.IsQueuedForDeletion()) loadingLbl.QueueFree();
+                    // NCreature.SetupForBestiary and the crab's Spine tracks require _Ready to have run.
+                    if (scene != null && !showcasePanel.IsInsideTree()) return;
+                    _resumeMonsterShowcaseLoad = null;
+                    if (scene == null) return;
+                    if (isKaiserCrab) MountKaiserCrabIntoCenter(center, scene, isRocket, timeline.EntityId);
+                    else MountMonsterCreatureIntoCenter(center, canonical, timeline.EntityId);
+                }
+                bool IsPending() => _resumeMonsterShowcaseLoad != null &&
+                    _cachedMonsterShowcasePanel == showcasePanel && GodotObject.IsInstanceValid(center);
+                void Request()
+                {
+                    if (PreloadManager.Cache.ContainsKey(visualsPath)) Complete(PreloadManager.Cache.GetScene(visualsPath));
+                    else _assetLoader.RequestResource<PackedScene>(visualsPath, IsPending, Complete);
+                }
+                _resumeMonsterShowcaseLoad = Request;
+                Request();
+                return;
+            }
+
+            if (isKaiserCrab)
+            {
+                PackedScene? setupScene = !string.IsNullOrWhiteSpace(visualsPath) && PreloadManager.Cache.ContainsKey(visualsPath)
+                    ? PreloadManager.Cache.GetScene(visualsPath)
+                    : ResourceLoader.Load<PackedScene>(KaiserCrabSetupScenePath);
+                if (setupScene != null)
+                {
+                    MountKaiserCrabIntoCenter(center, setupScene, isRocket, timeline.EntityId);
+                }
                 return;
             }
 
@@ -883,6 +930,45 @@ public sealed partial class TimeMachineScreenController
         catch (Exception ex)
         {
             Log.Warn($"[{ModEntry.ModId}] Could not render monster visual for {timeline.EntityId}: {ex.Message}");
+        }
+    }
+
+    private static void MountKaiserCrabIntoCenter(CenterContainer center, PackedScene setupScene, bool isRocket, string entityId)
+    {
+        try
+        {
+            // Rocket and Crusher have empty hidden NCreature scenes because both claws share
+            // KaiserCrabBoss's Spine background scene (just like NBestiaryLayoutKaiserCrab).
+            var bg = setupScene.Instantiate<NKaiserCrabBossBackground>(PackedScene.GenEditState.Disabled);
+            if (bg == null)
+            {
+                return;
+            }
+
+            const float canvasW = 540f;
+            const float canvasH = 190f;
+            const float fitScale = 0.20f;
+            var canvas = new Control
+            {
+                CustomMinimumSize = new Vector2(canvasW, canvasH),
+                ClipContents = false,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            center.AddChild(canvas);
+
+            // Add into tree first so NKaiserCrabBossBackground._Ready() starts idle_loop tracks,
+            // then unhide it (since _Ready() calls SetVisible(false) by default).
+            canvas.AddChild(bg);
+            bg.SetVisible(true);
+            bg.Scale = Vector2.One * fitScale;
+
+            // Frame the crab carapace together with the matching giant claw (Rocket = right arm, Crusher = left arm).
+            Vector2 focusLocal = isRocket ? new Vector2(1550f, 300f) : new Vector2(360f, 300f);
+            bg.Position = new Vector2(canvasW * 0.5f, canvasH * 0.5f) - focusLocal * fitScale;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModEntry.ModId}] Could not mount Kaiser Crab visual for {entityId}: {ex.Message}");
         }
     }
 
@@ -955,7 +1041,7 @@ public sealed partial class TimeMachineScreenController
         }
     }
 
-    private static PanelContainer BuildDoormakerLegacyShowcase(bool isV0991, string lang)
+    private static PanelContainer BuildDoormakerLegacyShowcase(bool isV0991)
     {
         var showcasePanel = new PanelContainer
         {
@@ -976,74 +1062,35 @@ public sealed partial class TimeMachineScreenController
         row.AddThemeConstantOverride("separation", 10);
         showcasePanel.AddChild(row);
 
-        (string Path, string? PowerIcon, string Label)[] panels = isV0991
-            ? new (string, string?, string)[]
+        string[] portraitPaths = isV0991
+            ? new[]
             {
-                (LegacyDoormakerAssets.DoorClosedResPath, null, lang == "eng" ? "Door 155(165)" : "门扉 155(165)"),
-                (LegacyDoormakerAssets.DoormakerScrutinyResPath, null, lang == "eng" ? "Form 1 · Who's there?" : "形态一 · 谁在那里"),
-                (LegacyDoormakerAssets.DoormakerHungerResPath, null, lang == "eng" ? "Form 2 · You again?" : "形态二 · 又是你"),
-                (LegacyDoormakerAssets.DoormakerGraspResPath, null, lang == "eng" ? "Form 3 · 489(512)" : "形态三 · 489(512)")
+                LegacyDoormakerAssets.DoorClosedResPath,
+                LegacyDoormakerAssets.DoormakerScrutinyResPath,
+                LegacyDoormakerAssets.DoormakerHungerResPath,
+                LegacyDoormakerAssets.DoormakerGraspResPath
             }
-            : new (string, string?, string)[]
+            : new[]
             {
-                (LegacyDoormakerAssets.DoorClosedResPath, null, lang == "eng" ? "T1 Door (∞)" : "T1 闭门 (∞)"),
-                (LegacyDoormakerAssets.DoormakerHungerResPath, LegacyDoormakerAssets.HungerPowerIconResPath, lang == "eng" ? "Hunger · Exhaust" : "饥饿 · 吞噬消耗"),
-                (LegacyDoormakerAssets.DoormakerScrutinyResPath, LegacyDoormakerAssets.ScrutinyPowerIconResPath, lang == "eng" ? "Scrutiny · No Draw" : "细看 · 禁额外抽"),
-                (LegacyDoormakerAssets.DoormakerGraspResPath, LegacyDoormakerAssets.GraspPowerIconResPath, lang == "eng" ? "Grasp · -1 Energy" : "紧握 · 沉重-1能")
+                LegacyDoormakerAssets.DoorClosedResPath,
+                LegacyDoormakerAssets.DoormakerHungerResPath,
+                LegacyDoormakerAssets.DoormakerScrutinyResPath,
+                LegacyDoormakerAssets.DoormakerGraspResPath
             };
 
-        foreach (var item in panels)
+        foreach (string path in portraitPaths)
         {
-            var col = new VBoxContainer
-            {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                CustomMinimumSize = Vector2.Zero,
-                Alignment = BoxContainer.AlignmentMode.Center,
-                ClipContents = true
-            };
-            col.AddThemeConstantOverride("separation", 6);
-            row.AddChild(col);
-
             var texRect = new TextureRect
             {
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                SizeFlagsVertical = Control.SizeFlags.ExpandFill,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                CustomMinimumSize = new Vector2(0f, 152f),
+                CustomMinimumSize = new Vector2(0f, 180f),
                 MouseFilter = Control.MouseFilterEnum.Ignore
             };
-            CardPortraitOverlay.AssignTextureAsync(texRect, item.Path);
-            col.AddChild(texRect);
-
-            var capRow = new HBoxContainer
-            {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                CustomMinimumSize = Vector2.Zero,
-                Alignment = BoxContainer.AlignmentMode.Center
-            };
-            capRow.AddThemeConstantOverride("separation", 4);
-            col.AddChild(capRow);
-
-            if (!string.IsNullOrEmpty(item.PowerIcon))
-            {
-                var pIcon = new TextureRect
-                {
-                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                    CustomMinimumSize = new Vector2(18f, 18f),
-                    MouseFilter = Control.MouseFilterEnum.Ignore
-                };
-                CardPortraitOverlay.AssignTextureAsync(pIcon, item.PowerIcon);
-                capRow.AddChild(pIcon);
-            }
-
-            var capLbl = CreateLabel(item.Label, 12, SoftCream);
-            capLbl.HorizontalAlignment = HorizontalAlignment.Center;
-            capLbl.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            capLbl.ClipText = true;
-            capLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            capLbl.CustomMinimumSize = Vector2.Zero;
-            capRow.AddChild(capLbl);
+            CardPortraitOverlay.AssignTextureAsync(texRect, path);
+            row.AddChild(texRect);
         }
 
         return showcasePanel;
@@ -1061,12 +1108,16 @@ public sealed partial class TimeMachineScreenController
         return "—";
     }
 
-    private static string FormatBaseAndAsc(int? baseVal, int? ascVal)
+    private static string FormatBaseAndAsc(int? baseVal, int? ascVal, EntityTimeline timeline, VersionSnapshot? snapshot, string property)
     {
         if (!baseVal.HasValue && !ascVal.HasValue) return "—";
         if (baseVal.HasValue && ascVal.HasValue && baseVal.Value != ascVal.Value)
         {
-            return $"{baseVal.Value}  (A9: {ascVal.Value})";
+            string? Threshold(VersionSnapshot? row) => row?.Entry.RollbackTo.Monster?.IntProperties?.GetValueOrDefault(property)?.AscensionLevel;
+            string? level = Threshold(snapshot) ?? timeline.Snapshots.Select(Threshold).FirstOrDefault(name => name != null);
+            return Enum.TryParse(level, out AscensionLevel threshold)
+                ? $"{baseVal.Value}  (A{(int)threshold}: {ascVal.Value})"
+                : $"{baseVal.Value}  ({ascVal.Value})";
         }
         return $"{baseVal ?? ascVal}";
     }
