@@ -39,6 +39,8 @@ public static class LegacyDoormakerAssets
     public const string DoormakerGraspResPath = "res://SpireTimeMachine/assets/legacy/monsters/doormaker/doormaker_grasp.png";
     public const string DoormakerBossIconResPath = "res://SpireTimeMachine/assets/legacy/monsters/doormaker/doormaker_boss_icon.png";
     public const string DoormakerBossIconOutlineResPath = "res://SpireTimeMachine/assets/legacy/monsters/doormaker/doormaker_boss_icon_outline.png";
+    public const string DoormakerRoomIconResPath = "res://images/ui/run_history/doormaker_boss.png";
+    public const string DoormakerRoomIconOutlineResPath = "res://images/ui/run_history/doormaker_boss_outline.png";
 
     public const string HungerPowerIconResPath = "res://SpireTimeMachine/assets/legacy/powers/hunger_power.png";
     public const string ScrutinyPowerIconResPath = "res://SpireTimeMachine/assets/legacy/powers/scrutiny_power.png";

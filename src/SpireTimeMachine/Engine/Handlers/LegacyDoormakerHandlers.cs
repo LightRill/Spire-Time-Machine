@@ -5,6 +5,7 @@ using System.Reflection;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Monsters;
@@ -12,7 +13,9 @@ using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
 using SpireTimeMachine.Core;
 using SpireTimeMachine.Engine.LegacyModels;
 
@@ -40,10 +43,17 @@ public static class DoormakerRollbackCoordinator
     private static Func<bool>? _dreadOverrideForTests;
     private static bool _installed;
     [ThreadStatic] private static DoormakerMode? _historyMode;
+    [ThreadStatic] private static bool _preloadingHistoryAssets;
 
     private static readonly FieldInfo? BossEncounterField = AccessTools.Field(typeof(NBossMapPoint), "_bossEncounter");
     private static readonly FieldInfo? PlaceholderImageField = AccessTools.Field(typeof(NBossMapPoint), "_placeholderImage");
     private static readonly FieldInfo? PlaceholderOutlineField = AccessTools.Field(typeof(NBossMapPoint), "_placeholderOutline");
+    private static readonly FieldInfo? HistoryEntryRunField = AccessTools.Field(typeof(NMapPointHistoryEntry), "_runHistory");
+    private static readonly FieldInfo? HistoryEntryDataField = AccessTools.Field(typeof(NMapPointHistoryEntry), "_entry");
+    private static readonly MethodInfo? GetRoomIconPathMethod = AccessTools.Method(typeof(ImageHelper), nameof(ImageHelper.GetRoomIconPath), [typeof(MapPointType), typeof(RoomType), typeof(ModelId)]);
+    private static readonly MethodInfo? GetRoomIconOutlinePathMethod = AccessTools.Method(typeof(ImageHelper), nameof(ImageHelper.GetRoomIconOutlinePath), [typeof(MapPointType), typeof(RoomType), typeof(ModelId)]);
+    private static readonly MethodInfo? HistoryEntryReadyMethod = AccessTools.Method(typeof(NMapPointHistoryEntry), nameof(NMapPointHistoryEntry._Ready), Type.EmptyTypes);
+    private static readonly MethodInfo? HistoryEntryAssetPathsMethod = AccessTools.Method(typeof(NMapPointHistoryEntry), "GetAssetPaths", Type.EmptyTypes);
     private static readonly string[] V0991Slots = { "doormaker", "door" };
 
     public static void SetDreadOverrideForTests(Func<bool>? provider) => _dreadOverrideForTests = provider;
@@ -96,6 +106,9 @@ public static class DoormakerRollbackCoordinator
             AccessTools.Method(typeof(NBossMapPoint), nameof(NBossMapPoint._Ready), Type.EmptyTypes) == null ||
             BossEncounterField?.FieldType != typeof(EncounterModel) || PlaceholderImageField?.FieldType != typeof(TextureRect) ||
             PlaceholderOutlineField?.FieldType != typeof(TextureRect) ||
+            GetRoomIconPathMethod == null || GetRoomIconOutlinePathMethod == null ||
+            HistoryEntryReadyMethod == null || HistoryEntryAssetPathsMethod == null ||
+            HistoryEntryRunField?.FieldType != typeof(RunHistory) || HistoryEntryDataField?.FieldType != typeof(MapPointHistoryEntry) ||
             AccessTools.Method(typeof(NRunHistory), nameof(NRunHistory.GetDeathQuote), [typeof(RunHistory), typeof(ModelId), typeof(GameOverType)]) == null ||
             AccessTools.Method(typeof(NRunHistory), "LoadDeathQuote", [typeof(RunHistory), typeof(ModelId)]) == null)
         {
@@ -189,6 +202,19 @@ public static class DoormakerRollbackCoordinator
         harmony.Patch(
             AccessTools.Method(typeof(NBossMapPoint), nameof(NBossMapPoint._Ready), Type.EmptyTypes)!,
             postfix: new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(AfterBossMapPointReady)));
+        harmony.Patch(
+            GetRoomIconPathMethod!,
+            postfix: new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(AfterGetRoomIconPath)));
+        harmony.Patch(
+            GetRoomIconOutlinePathMethod!,
+            postfix: new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(AfterGetRoomIconOutlinePath)));
+        harmony.Patch(
+            HistoryEntryReadyMethod!,
+            prefix: new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(BeforeHistoryEntryReady)),
+            finalizer: new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(AfterHistoryEntryReady)));
+        harmony.Patch(
+            HistoryEntryAssetPathsMethod!,
+            postfix: new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(AfterHistoryEntryGetAssetPaths)));
         var prefix = new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(BeforeHistoryText));
         var finalizer = new HarmonyMethod(typeof(DoormakerRollbackCoordinator), nameof(AfterHistoryText));
         harmony.Patch(AccessTools.Method(typeof(NRunHistory), nameof(NRunHistory.GetDeathQuote), [typeof(RunHistory), typeof(ModelId), typeof(GameOverType)]),
@@ -197,21 +223,88 @@ public static class DoormakerRollbackCoordinator
             prefix: prefix, finalizer: finalizer);
     }
 
+    private static DoormakerMode ResolveRecordedRoomMode(GameMode gameMode, IEnumerable<MapPointRoomHistoryEntry>? rooms)
+    {
+        if (gameMode == GameMode.Dread || rooms == null) return DoormakerMode.None;
+        ModelId aeonglassEncounter = ModelDb.GetId<AeonglassBoss>();
+        var room = rooms.LastOrDefault(r => r.ModelId == aeonglassEncounter);
+        if (room == null) return DoormakerMode.None;
+        if (room.MonsterIds.Any(id => id == ModelDb.GetId<StmLegacyDoor>() || id == ModelDb.GetId<StmLegacyDoormakerV0991>()))
+            return DoormakerMode.V0991DoorAndDoormaker;
+        if (room.MonsterIds.Contains(ModelDb.GetId<StmLegacyDoormakerV1032>()))
+            return DoormakerMode.V1032ThreePhase;
+        return DoormakerMode.None;
+    }
+
     internal static void BeforeHistoryText(RunHistory history, out DoormakerMode? __state)
     {
         __state = _historyMode;
-        _historyMode = DoormakerMode.None;
-        if (history.GameMode == GameMode.Dread || history.KilledByEncounter != ModelDb.GetId<AeonglassBoss>()) return;
-        var room = history.MapPointHistory.SelectMany(act => act).SelectMany(point => point.Rooms)
-            .LastOrDefault(r => r.ModelId == history.KilledByEncounter);
-        if (room == null) return;
-        if (room.MonsterIds.Any(id => id == ModelDb.GetId<StmLegacyDoor>() || id == ModelDb.GetId<StmLegacyDoormakerV0991>()))
-            _historyMode = DoormakerMode.V0991DoorAndDoormaker;
-        else if (room.MonsterIds.Contains(ModelDb.GetId<StmLegacyDoormakerV1032>()))
-            _historyMode = DoormakerMode.V1032ThreePhase;
+        _historyMode = history.KilledByEncounter == ModelDb.GetId<AeonglassBoss>()
+            ? ResolveRecordedRoomMode(history.GameMode, history.MapPointHistory.SelectMany(act => act).SelectMany(point => point.Rooms))
+            : DoormakerMode.None;
     }
 
     internal static void AfterHistoryText(DoormakerMode? __state) => _historyMode = __state;
+
+    internal static void BeforeHistoryEntryReady(NMapPointHistoryEntry __instance, out DoormakerMode? __state)
+    {
+        __state = _historyMode;
+        var history = HistoryEntryRunField?.GetValue(__instance) as RunHistory;
+        var entry = HistoryEntryDataField?.GetValue(__instance) as MapPointHistoryEntry;
+        _historyMode = history != null ? ResolveRecordedRoomMode(history.GameMode, entry?.Rooms) : DoormakerMode.None;
+    }
+
+    internal static void AfterHistoryEntryReady(DoormakerMode? __state) => _historyMode = __state;
+
+    private static bool HasBuiltInRoomIcon(string resPath)
+    {
+        if (!ModEntry.IsLiveGodotRuntime) return true;
+        try { return ResourceLoader.Exists(resPath); }
+        catch { return false; }
+    }
+
+    private static void AfterGetRoomIconPath(MapPointType mapPointType, RoomType roomType, ModelId? modelId, ref string? __result)
+        => RewriteRoomIconPath(modelId, LegacyDoormakerAssets.DoormakerRoomIconResPath, ref __result);
+
+    private static void AfterGetRoomIconOutlinePath(MapPointType mapPointType, RoomType roomType, ModelId? modelId, ref string? __result)
+        => RewriteRoomIconPath(modelId, LegacyDoormakerAssets.DoormakerRoomIconOutlineResPath, ref __result);
+
+    private static void RewriteRoomIconPath(ModelId? modelId, string replacementPath, ref string? result)
+    {
+        if (_preloadingHistoryAssets || result == null || modelId != ModelDb.GetId<AeonglassBoss>())
+        {
+            return;
+        }
+        if ((_historyMode ?? GetActiveMode()) == DoormakerMode.None)
+        {
+            return;
+        }
+        if (HasBuiltInRoomIcon(replacementPath))
+        {
+            result = replacementPath;
+        }
+    }
+
+    private static void AfterHistoryEntryGetAssetPaths(ref IEnumerable<string> __result)
+    {
+        if (__result == null) return;
+        bool previous = _preloadingHistoryAssets;
+        _preloadingHistoryAssets = true;
+        List<string> paths;
+        try
+        {
+            paths = __result.ToList();
+        }
+        finally
+        {
+            _preloadingHistoryAssets = previous;
+        }
+        if (!paths.Contains(LegacyDoormakerAssets.DoormakerRoomIconResPath) && HasBuiltInRoomIcon(LegacyDoormakerAssets.DoormakerRoomIconResPath))
+            paths.Add(LegacyDoormakerAssets.DoormakerRoomIconResPath);
+        if (!paths.Contains(LegacyDoormakerAssets.DoormakerRoomIconOutlineResPath) && HasBuiltInRoomIcon(LegacyDoormakerAssets.DoormakerRoomIconOutlineResPath))
+            paths.Add(LegacyDoormakerAssets.DoormakerRoomIconOutlineResPath);
+        __result = paths;
+    }
 
     private static string? ResolveDynamicEncounterLoc(string table, string key, string lang)
     {

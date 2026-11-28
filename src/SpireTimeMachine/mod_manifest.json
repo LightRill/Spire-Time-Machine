@@ -3,7 +3,7 @@
   "name": "Spire Time Machine",
   "author": "Rill",
   "description": "Restore historical cards, monsters, relics, ancients, events, powers and potions, including classic removed content.",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "has_pck": true,
   "has_dll": true,
   "dependencies": [],

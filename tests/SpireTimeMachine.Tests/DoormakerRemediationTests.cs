@@ -1,9 +1,12 @@
 using System.Reflection;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using SpireTimeMachine.Core;
@@ -73,25 +76,51 @@ internal static partial class Program
             }
             var vanilla = History(GameMode.Standard, ModelDb.GetId<Aeonglass>());
             var dread = History(GameMode.Dread, ModelDb.GetId<StmLegacyDoor>());
+            ModelId aeonglassBossId = ModelDb.GetId<AeonglassBoss>();
+            ModelId queenBossId = ModelDb.GetId<QueenBoss>();
+            const string vanillaIcon = "res://images/ui/run_history/aeonglass_boss.png";
+            const string vanillaOutline = "res://images/ui/run_history/aeonglass_boss_outline.png";
+            Assert(ImageHelper.GetRoomIconPath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == LegacyDoormakerAssets.DoormakerRoomIconResPath &&
+                   ImageHelper.GetRoomIconOutlinePath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == LegacyDoormakerAssets.DoormakerRoomIconOutlineResPath,
+                "Active Doormaker must rewrite top-bar boss icon and outline paths");
+            Assert(ImageHelper.GetRoomIconPath(MapPointType.Boss, RoomType.Boss, queenBossId) == "res://images/ui/run_history/queen_boss.png",
+                "Other bosses must keep their own top-bar icon path");
+            DoormakerRollbackCoordinator.SetDreadOverrideForTests(() => true);
+            Assert(ImageHelper.GetRoomIconPath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == vanillaIcon &&
+                   ImageHelper.GetRoomIconOutlinePath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == vanillaOutline,
+                "Dread mode must preserve vanilla Aeonglass top-bar icon paths");
+            DoormakerRollbackCoordinator.SetDreadOverrideForTests(() => false);
             foreach (var legacy in new[] {ModelDb.GetId<StmLegacyDoor>(), ModelDb.GetId<StmLegacyDoormakerV0991>(), ModelDb.GetId<StmLegacyDoormakerV1032>()})
             {
                 enabled = false;
+                Assert(ImageHelper.GetRoomIconPath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == vanillaIcon,
+                    "Disabled Doormaker must restore vanilla Aeonglass top-bar icon path");
                 DoormakerRollbackCoordinator.BeforeHistoryText(History(GameMode.Standard, legacy), out var outer);
                 try
                 {
                     Assert(Text("title") == "The Doormaker" && Text("loss")?.Contains("{encounter}") == true, "Recorded legacy room must override today's vanilla rule");
+                    Assert(ImageHelper.GetRoomIconPath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == LegacyDoormakerAssets.DoormakerRoomIconResPath &&
+                           ImageHelper.GetRoomIconOutlinePath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == LegacyDoormakerAssets.DoormakerRoomIconOutlineResPath,
+                        "Recorded legacy history scope must return Doormaker room icon paths");
                     enabled = true;
                     foreach (var history in new[] {vanilla, dread, History(GameMode.Standard)})
                     {
                         DoormakerRollbackCoordinator.BeforeHistoryText(history, out var inner);
-                        try { Assert(Text("title") == null && Text("loss") == null, "Modern, dread and old records without evidence keep the vanilla text"); }
+                        try
+                        {
+                            Assert(Text("title") == null && Text("loss") == null, "Modern, dread and old records without evidence keep the vanilla text");
+                            Assert(ImageHelper.GetRoomIconPath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == vanillaIcon &&
+                                   ImageHelper.GetRoomIconOutlinePath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == vanillaOutline,
+                                "Modern, dread and old records without evidence keep vanilla Aeonglass icon paths");
+                        }
                         finally { DoormakerRollbackCoordinator.AfterHistoryText(inner); }
                         Assert(Text("title") == "The Doormaker", "Nested history scope must restore the outer record");
                     }
                 }
                 finally { DoormakerRollbackCoordinator.AfterHistoryText(outer); }
                 enabled = false;
-                Assert(Text("title") == null, "History context must not leak back to the live encounter");
+                Assert(Text("title") == null && ImageHelper.GetRoomIconPath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == vanillaIcon,
+                    "History context must not leak back to the live encounter");
             }
             enabled = true;
             CompatibilityGuard.UninstallOwnerTree(first);
@@ -101,7 +130,9 @@ internal static partial class Program
             Assert(Text("title") == "The Doormaker" && OriginalPrefixes() == initial + 1,
                 "An independent owner keeps the coordinator alive");
             CompatibilityGuard.UninstallOwnerTree(independent);
-            Assert(Text("title") == null && OriginalPrefixes() == initial, "Final owner removal must withdraw hooks and provider");
+            Assert(Text("title") == null && OriginalPrefixes() == initial &&
+                   ImageHelper.GetRoomIconPath(MapPointType.Boss, RoomType.Boss, aeonglassBossId) == vanillaIcon,
+                "Final owner removal must withdraw hooks and provider");
         }
         finally
         {
