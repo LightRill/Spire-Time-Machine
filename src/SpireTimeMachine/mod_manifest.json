@@ -1,9 +1,9 @@
 {
   "id": "SpireTimeMachine",
-  "name": "Spire Time Machine (尖塔时光机)",
-  "author": "Yu",
+  "name": "Spire Time Machine",
+  "author": "Rill",
   "description": "Restore historical cards, monsters, relics, ancients, events, powers and potions, including classic removed content.",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "has_pck": true,
   "has_dll": true,
   "dependencies": [],

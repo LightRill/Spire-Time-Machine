@@ -1,11 +1,11 @@
-# 尖塔时光机 · Spire Time Machine v0.14.1
+# 尖塔时光机 · Spire Time Machine v0.14.2
 
 《杀戮尖塔 2》的平衡回调模组。在主菜单选择「时光回溯」（Time Machine），可以逐项还原卡牌、怪物、遗物、先古和事件的历史改动。「机制」页收录能力和药水规则。此版使用游戏原生模组系统，在 Windows 版游戏 `v0.114.0` 上验收。五份补丁清单收录了 398 条变动记录，每个条目可选的历史版本见其预览下拉框。
 
 ## 安装与升级
 
 1. 退出游戏。打开 Steam 库，右键 **Slay the Spire 2 → 管理 → 浏览本地文件**。
-2. 解压 `SpireTimeMachine-v0.14.1.zip`，将里面的 `SpireTimeMachine` 文件夹复制到游戏目录的 `mods` 下。首次安装时可新建 `mods`。从旧版升级时，请一并替换以下三个文件。
+2. 解压 `SpireTimeMachine-v0.14.2.zip`，将里面的 `SpireTimeMachine` 文件夹复制到游戏目录的 `mods` 下。首次安装时可新建 `mods`。从旧版升级时，请一并替换以下三个文件。
 
    ```text
    Slay the Spire 2/
@@ -16,7 +16,7 @@
            └── SpireTimeMachine.pck
    ```
 
-3. 启动游戏。首次遇到「是否要加载模组？」时选择「加载模组」，按提示重启。也可以在 **设置 → 模组** 中检查「Spire Time Machine (尖塔时光机)」是否已启用。加载成功后，主菜单会出现「时光回溯」。
+3. 启动游戏。首次遇到「是否要加载模组？」时选择「加载模组」，按提示重启。也可以在 **设置 → 模组** 中检查「Spire Time Machine」是否已启用。加载成功后，主菜单会出现「时光回溯」。
 
 ## 使用
 
@@ -36,7 +36,7 @@
 
 ## 多人联机
 
-所有玩家先安装同一份 `SpireTimeMachine-v0.14.1.zip` 发行包。房主打开 **时光回溯 → 联机码 ▾ → 复制联机配置码**，默认会为内置条目生成以 `STM2:` 开头的紧凑配置码。队友复制整段代码后，可先选「比对剪贴板联机码差异」，再选「从剪贴板导入联机码」。建房、加入或重连时，游戏会核对模组版本、实际生效的规则指纹和补丁清单摘要。
+所有玩家先安装同一份 `SpireTimeMachine-v0.14.2.zip` 发行包。房主打开 **时光回溯 → 联机码 ▾ → 复制联机配置码**，默认会为内置条目生成以 `STM2:` 开头的紧凑配置码。队友复制整段代码后，可先选「比对剪贴板联机码差异」，再选「从剪贴板导入联机码」。建房、加入或重连时，游戏会核对模组版本、实际生效的规则指纹和补丁清单摘要。
 
 新版也能导入以 `STM1:` 开头的旧配置码。要向只支持旧格式的玩家分享预设，选择「复制旧版兼容码 (STM1)」。一起开局前，双方仍需安装同一发行包并同步配置。
 
@@ -44,9 +44,9 @@
 
 ## English quick start
 
-Spire Time Machine v0.14.1 covers 398 balance changes across five patch manifests and has been tested with the Windows version of Slay the Spire 2 v0.114.0.
+Spire Time Machine v0.14.2 covers 398 balance changes across five patch manifests and has been tested with the Windows version of Slay the Spire 2 v0.114.0.
 
-Exit the game and extract `SpireTimeMachine-v0.14.1.zip`. Copy its `SpireTimeMachine` folder into the game's `mods` directory. When upgrading, replace all three files shown above. Enable the mod in the game's mod settings, restart when prompted, and open **Time Machine** on the main menu.
+Exit the game and extract `SpireTimeMachine-v0.14.2.zip`. Copy its `SpireTimeMachine` folder into the game's `mods` directory. When upgrading, replace all three files shown above. Enable the mod in the game's mod settings, restart when prompted, and open **Time Machine** on the main menu.
 
 Choose an entry, compare the active and preview versions, then apply it before starting a run. Under **Monsters → Exoskeleton**, **Hard to Kill** caps damage at 9 before Block in both historical snapshots. In the current game it caps HP loss at 9 after Block.
 
