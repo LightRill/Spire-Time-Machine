@@ -107,7 +107,7 @@ public sealed partial class TimeMachineScreenController
         _stageBody.AddChild(CreatePatchHistoryPanel(timeline, lang));
 
         var tipLbl = CreateLabel(
-            lang == "eng"
+            IsEnglish(lang)
                 ? "Left = Active · Right = Preview · Click Apply to switch"
                 : "左侧为当前生效 · 右侧为预览 · 切换版本后点击「应用」立即生效",
             13,

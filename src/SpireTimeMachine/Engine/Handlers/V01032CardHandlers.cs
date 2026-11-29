@@ -135,9 +135,9 @@ public sealed class BeaconOfHopeV0991Handler : IBalanceRollbackHandler
             prefix: new HarmonyMethod(typeof(BeaconOfHopeV0991Handler), nameof(BeforeAfterBlockGained)));
     }
 
-    private static void AfterStackType(ref PowerStackType __result)
+    private static void AfterStackType(BeaconOfHopePower __instance, ref PowerStackType __result)
     {
-        if (_isActive())
+        if (PreviewOverrideScope.IsVersionActiveForEntity(__instance, "CARD.BEACON_OF_HOPE", _isActive, "0.99.1"))
         {
             __result = PowerStackType.Counter;
         }
@@ -2061,9 +2061,9 @@ public sealed class SwordSageV0991Handler : IBalanceRollbackHandler
         return false;
     }
 
-    private static bool BeforePowerExtraHoverTips(ref IEnumerable<IHoverTip> __result)
+    private static bool BeforePowerExtraHoverTips(SwordSagePower __instance, ref IEnumerable<IHoverTip> __result)
     {
-        if (!_isActive())
+        if (!PreviewOverrideScope.IsVersionActiveForEntity(__instance, "CARD.SWORD_SAGE", _isActive, "0.99.1"))
         {
             return true;
         }

@@ -105,7 +105,7 @@ public sealed partial class TimeMachineScreenController
         arrowLbl.HorizontalAlignment = HorizontalAlignment.Center;
         arrowBox.AddChild(arrowLbl);
         var arrowSub = CreateLabel(
-            isSameVersion ? (lang == "eng" ? "Same" : "相同") : (lang == "eng" ? "Preview" : "切换预览"),
+            isSameVersion ? (IsEnglish(lang) ? "Same" : "相同") : (IsEnglish(lang) ? "Preview" : "切换预览"),
             12,
             MutedCream);
         arrowSub.HorizontalAlignment = HorizontalAlignment.Center;
@@ -172,7 +172,7 @@ public sealed partial class TimeMachineScreenController
         _stageBody.AddChild(CreatePatchHistoryPanel(timeline, lang));
 
         var tipLbl = CreateLabel(
-            lang == "eng"
+            IsEnglish(lang)
                 ? "Left = Active · Right = Preview · Hover cards for tooltips · Click Apply to switch"
                 : "左卡为当前生效 · 右卡为预览 · 切换版本后点击「应用」立即生效",
             13,

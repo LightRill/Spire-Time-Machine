@@ -64,15 +64,17 @@ public sealed class PatchFile
 
     public string GetLocalizedTitle(string lang)
     {
-        if (Title.TryGetValue(lang, out string? value) && !string.IsNullOrWhiteSpace(value))
+        if (!string.IsNullOrWhiteSpace(lang) && Title.TryGetValue(lang, out string? value) && !string.IsNullOrWhiteSpace(value))
         {
             return value;
         }
-        if (Title.TryGetValue("zhs", out value) && !string.IsNullOrWhiteSpace(value))
+        string primary = LocaleHelper.NormalizeToSupportedLocale(lang);
+        if (Title.TryGetValue(primary, out value) && !string.IsNullOrWhiteSpace(value))
         {
             return value;
         }
-        if (Title.TryGetValue("eng", out value) && !string.IsNullOrWhiteSpace(value))
+        string secondary = primary == "eng" ? "zhs" : "eng";
+        if (Title.TryGetValue(secondary, out value) && !string.IsNullOrWhiteSpace(value))
         {
             return value;
         }
@@ -136,15 +138,17 @@ public sealed class PatchEntry
 
     public string GetLocalizedSummary(string lang)
     {
-        if (Summary.TryGetValue(lang, out string? value) && !string.IsNullOrWhiteSpace(value))
+        if (!string.IsNullOrWhiteSpace(lang) && Summary.TryGetValue(lang, out string? value) && !string.IsNullOrWhiteSpace(value))
         {
             return value;
         }
-        if (Summary.TryGetValue("zhs", out value) && !string.IsNullOrWhiteSpace(value))
+        string primary = LocaleHelper.NormalizeToSupportedLocale(lang);
+        if (Summary.TryGetValue(primary, out value) && !string.IsNullOrWhiteSpace(value))
         {
             return value;
         }
-        if (Summary.TryGetValue("eng", out value) && !string.IsNullOrWhiteSpace(value))
+        string secondary = primary == "eng" ? "zhs" : "eng";
+        if (Summary.TryGetValue(secondary, out value) && !string.IsNullOrWhiteSpace(value))
         {
             return value;
         }

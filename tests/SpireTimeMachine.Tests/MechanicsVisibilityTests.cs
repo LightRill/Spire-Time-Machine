@@ -18,8 +18,13 @@ internal static partial class Program
             && mechanics.Single(t => t.EntityKind == EntityKind.Potion).EntityId == "POTION.LIQUID_MEMORIES", "Mechanics filter must expose four powers and the potion");
         var crossbow = registry.GetTimeline("RELIC.CROSSBOW")!;
         Assert(crossbow.EntityKind == EntityKind.Ancient && registry.GetTimeline("CARD.CROSSBOW") == null
-            && TimeMachineScreenController.MatchesCategory(crossbow, TimeMachineScreenController.CategoryFilter.Card)
-            && TimeMachineScreenController.MatchesCategory(crossbow, TimeMachineScreenController.CategoryFilter.Relic), "Crossbow must resolve a single real relic from its menu entry");
+            && !TimeMachineScreenController.MatchesCategory(crossbow, TimeMachineScreenController.CategoryFilter.Card)
+            && TimeMachineScreenController.MatchesCategory(crossbow, TimeMachineScreenController.CategoryFilter.Relic)
+            && TimeMachineScreenController.MatchesCategory(crossbow, TimeMachineScreenController.CategoryFilter.Ancient),
+            "Crossbow must appear only under Relics / Ancients and never under Cards");
+        var cardNerfs = registry.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf,
+            entityFilter: t => TimeMachineScreenController.MatchesCategory(t, TimeMachineScreenController.CategoryFilter.Card));
+        Assert(!cardNerfs.ContainsKey("RELIC.CROSSBOW"), "Card presets must not include RELIC.CROSSBOW");
 
         var profiles = new ProfileManager(registry, () => null, _ => { });
         var harmony = new Harmony("yu.SpireTimeMachine.Tests.HistoricalMoveVisibility");

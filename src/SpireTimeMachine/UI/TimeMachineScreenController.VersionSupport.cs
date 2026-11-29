@@ -22,7 +22,7 @@ public sealed partial class TimeMachineScreenController
 
         if (ver.IsAheadOfTestedBaseline)
         {
-            _versionNoticeLabel.Text = lang == "eng"
+            _versionNoticeLabel.Text = IsEnglish(lang)
                 ? $"⚠ Game updated to v{ver.DisplayVersion} (mod tested through v{ver.TestedBaselineVersion}). CompatibilityGuard is active — {guard.IncompatibleCount} incompatible item(s) isolated."
                 : $"⚠ 检测到游戏已更新至 v{ver.DisplayVersion}（当前 Mod 已验证至 v{ver.TestedBaselineVersion}）。已启用兼容保护，自动隔离 {guard.IncompatibleCount} 项不兼容条目。";
             _versionNoticeBanner.Visible = true;
@@ -31,7 +31,7 @@ public sealed partial class TimeMachineScreenController
 
         if (guard.IncompatibleCount > 0)
         {
-            _versionNoticeLabel.Text = lang == "eng"
+            _versionNoticeLabel.Text = IsEnglish(lang)
                 ? $"⚠ CompatibilityGuard isolated {guard.IncompatibleCount} incompatible hook(s) on v{ver.DisplayVersion}. Other rollbacks remain safe to use."
                 : $"⚠ 兼容保护在 v{ver.DisplayVersion} 下隔离了 {guard.IncompatibleCount} 项异常条目，其余回调仍可安全使用。";
             _versionNoticeBanner.Visible = true;

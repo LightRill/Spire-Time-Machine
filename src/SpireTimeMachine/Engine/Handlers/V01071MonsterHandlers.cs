@@ -343,9 +343,9 @@ public sealed class InfestedPrismV01032Handler : IBalanceRollbackHandler
         await PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), monster.Creature, GetPulsateStrength(), monster.Creature, null);
     }
 
-    private static bool BeforeVitalSparkCanonicalVars(ref IEnumerable<DynamicVar> __result)
+    private static bool BeforeVitalSparkCanonicalVars(VitalSparkPower __instance, ref IEnumerable<DynamicVar> __result)
     {
-        if (!_isActive())
+        if (!PreviewOverrideScope.IsVersionActiveForEntity(__instance, "MONSTER.INFESTED_PRISM", _isActive, "0.103.2"))
         {
             return true;
         }
@@ -356,7 +356,7 @@ public sealed class InfestedPrismV01032Handler : IBalanceRollbackHandler
 
     private static bool BeforeVitalSparkExtraHoverTips(VitalSparkPower __instance, ref IEnumerable<IHoverTip> __result)
     {
-        if (!_isActive())
+        if (!PreviewOverrideScope.IsVersionActiveForEntity(__instance, "MONSTER.INFESTED_PRISM", _isActive, "0.103.2"))
         {
             return true;
         }

@@ -40,4 +40,4 @@
   - `AncientEventModel` 的先古祝福选项通过 `RelicOption<T>()` 包装 `RelicModel` 实例，因此绝大部分先古祝福数值改动与遗物共享同一套拦截链路。
 
 ## 4. 本地化覆写（`MegaCrit.Sts2.Core.Localization`）
-- `LocTable.GetRawText(string key)` 为所有文案取词的唯一底层通道，且支持 `LocManager.Instance.Language` 判断当前语言代码（`zhs` / `eng` 等），非常适合在 M3 挂载动态 Overlay 覆写 Tier 2/3 重做实体的旧文案。
+- `LocTable.GetRawText(string key)` 为所有文案取词的唯一底层通道，且支持 `LocManager.Instance.Language` 判断当前语言代码（`zhs` / `eng` 等），非常适合挂载动态 Overlay 覆写重做实体的历史文案。

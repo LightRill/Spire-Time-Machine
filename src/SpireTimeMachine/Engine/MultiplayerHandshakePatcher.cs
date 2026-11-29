@@ -255,7 +255,7 @@ public static class MultiplayerHandshakePatcher
             return false;
         }
 
-        bool en = !language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        bool en = !LocaleHelper.IsChineseLocale(language);
         string peerZhs = localIsHost ? "对方" : "房主";
         string peerEng = localIsHost ? "Peer" : "Host";
 

@@ -288,8 +288,8 @@ public sealed class RollbackRegistry
             new int[ordered.Length], // 0: vanilla (latest)
             ToStateVector(BuildPresetByDirections(nerfOnly)),
             ToStateVector(BuildPresetByDirections(nerfPlusMixed)),
-            ToStateVector(BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Card || t.EntityId == "RELIC.CROSSBOW")),
-            ToStateVector(BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Card || t.EntityId == "RELIC.CROSSBOW")),
+            ToStateVector(BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Card)),
+            ToStateVector(BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Card)),
             ToStateVector(BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Monster)),
             ToStateVector(BuildPresetByDirections(nerfPlusMixed, entityFilter: t => t.EntityKind == EntityKind.Monster)),
             ToStateVector(BuildPresetByDirections(nerfOnly, entityFilter: t => t.EntityKind == EntityKind.Relic || t.EntityKind == EntityKind.Ancient)),

@@ -323,7 +323,7 @@
       "entityKind": "Card",
       "group": "Fool",
       "tier": "DataOnly",
-      "directions": ["MixedLeansBuff"],
+      "directions": ["MixedNeutral"],
       "summary": {
         "zhs": "稀有度 普通→罕见，伤害 20(25)→16(17)，瞄准倍率 2→3(4)",
         "eng": "Rarity Common→Uncommon, Damage 20(25)→16(17), Aim multiplier 2→3(4)"
@@ -362,7 +362,7 @@
       "entityKind": "Card",
       "group": "Fool",
       "tier": "DataOnly",
-      "directions": ["MixedLeansBuff"],
+      "directions": ["MixedNeutral"],
       "summary": {
         "zhs": "格挡 7(9)→8(10)，荆棘 3(4)→2(3)",
         "eng": "Block 7(9)→8(10), Thorns 3(4)→2(3)"
@@ -379,7 +379,7 @@
       "entityKind": "Card",
       "group": "Fool",
       "tier": "DataOnly",
-      "directions": ["MixedLeansBuff"],
+      "directions": ["MixedNeutral"],
       "summary": {
         "zhs": "稀有度 稀有→罕见，升级由「+1 箭矢」改为「获得固有」",
         "eng": "Rarity Rare→Uncommon, upgrade changed from +1 Arrow to Innate"
@@ -398,7 +398,7 @@
       "entityKind": "Card",
       "group": "Fool",
       "tier": "DataOnly",
-      "directions": ["MixedLeansNerf"],
+      "directions": ["MixedNeutral"],
       "summary": {
         "zhs": "稀有度 罕见→稀有，瞄准 4(5)→6(8)",
         "eng": "Rarity Uncommon→Rare, Aim 4(5)→6(8)"
@@ -845,7 +845,7 @@
       "entityKind": "Card",
       "group": "Fool",
       "tier": "DataOnly",
-      "directions": ["MixedLeansBuff"],
+      "directions": ["PlayerBuff"],
       "summary": {
         "zhs": "重做：每种旋律获得 5(7) 格挡 → 基础 4(6) 格挡，每种旋律额外获得 4(6) 格挡",
         "eng": "Reworked: 5(7) Block per Melody → 4(6) base Block + 4(6) per Melody"
@@ -890,7 +890,7 @@
       "entityKind": "Card",
       "group": "Fool",
       "tier": "DataOnly",
-      "directions": ["MixedLeansNerf"],
+      "directions": ["MixedNeutral"],
       "summary": {
         "zhs": "更名重做（迅捷射击 → 双重射击）：罕见，3 伤×3(4) 次 → 普通，7(10) 伤×2 次",
         "eng": "Reworked & renamed (Rapid Shot → Twin Shot): Uncommon, 3×3(4) → Common, 7(10)×2"

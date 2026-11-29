@@ -66,6 +66,27 @@ public static class PreviewOverrideScope
         }
     }
 
+    private sealed class DreadSimHandle : IDisposable
+    {
+        private readonly bool? _previous;
+        private bool _disposed;
+
+        public DreadSimHandle(bool isDread)
+        {
+            _previous = _simulatedDreadForCurrentThread;
+            _simulatedDreadForCurrentThread = isDread;
+        }
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                _simulatedDreadForCurrentThread = _previous;
+                _disposed = true;
+            }
+        }
+    }
+
     private sealed class MonsterPreviewHandle : IDisposable
     {
         private readonly PreviewBinding? _previous;
@@ -126,6 +147,9 @@ public static class PreviewOverrideScope
     private static bool? _simulatedAscensionForCurrentThread;
 
     [ThreadStatic]
+    private static bool? _simulatedDreadForCurrentThread;
+
+    [ThreadStatic]
     private static PreviewBinding? _monsterPreviewForCurrentThread;
 
     [ThreadStatic]
@@ -138,6 +162,8 @@ public static class PreviewOverrideScope
     public static IDisposable EnterVanillaBypass() => new BypassHandle();
 
     public static IDisposable EnterAscensionSimulation(bool hasAscension) => new AscensionSimHandle(hasAscension);
+
+    public static IDisposable EnterDreadSimulation(bool isDread) => new DreadSimHandle(isDread);
 
     public static IDisposable EnterMonsterPreview(VersionSnapshot? snapshot, bool forceVanilla)
         => new MonsterPreviewHandle(snapshot, forceVanilla);
@@ -199,7 +225,19 @@ public static class PreviewOverrideScope
         return false;
     }
 
-    public static bool TryGetMonsterOverride(out MonsterOverride? monsterOverride)
+    public static bool TryGetSimulatedDread(out bool isDread)
+    {
+        if (_simulatedDreadForCurrentThread.HasValue)
+        {
+            isDread = _simulatedDreadForCurrentThread.Value;
+            return true;
+        }
+
+        isDread = false;
+        return false;
+    }
+
+    public static bool TryGetMonsterOverride(string entityId, out MonsterOverride? monsterOverride)
     {
         if (_bypassAllForCurrentThread)
         {
@@ -209,9 +247,15 @@ public static class PreviewOverrideScope
 
         if (_monsterPreviewForCurrentThread != null)
         {
-            monsterOverride = _monsterPreviewForCurrentThread.ForceVanilla
-                ? null
-                : _monsterPreviewForCurrentThread.Snapshot?.Entry.RollbackTo.Monster;
+            if (_monsterPreviewForCurrentThread.ForceVanilla || _monsterPreviewForCurrentThread.Snapshot == null)
+            {
+                monsterOverride = null;
+                return true;
+            }
+
+            monsterOverride = string.Equals(_monsterPreviewForCurrentThread.Snapshot.EntityId, entityId, StringComparison.OrdinalIgnoreCase)
+                ? _monsterPreviewForCurrentThread.Snapshot.Entry.RollbackTo.Monster
+                : null;
             return true;
         }
 
@@ -331,6 +375,44 @@ public static class PreviewOverrideScope
                    binding.Snapshot != null &&
                    string.Equals(binding.Snapshot.EntityId, ownerEntityId, StringComparison.OrdinalIgnoreCase) &&
                    string.Equals(binding.Snapshot.TargetVersion, targetVersion, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return globalIsActive();
+    }
+
+    public static bool IsHandlerActiveForEntity(
+        AbstractModel? model,
+        string ownerEntityId,
+        string handlerId,
+        Func<bool> globalIsActive,
+        string targetVersion)
+    {
+        if (_bypassAllForCurrentThread)
+        {
+            return false;
+        }
+
+        PreviewBinding? binding = null;
+        if (model != null && Bindings.TryGetValue(model, out PreviewBinding? direct))
+        {
+            binding = direct;
+        }
+        else if (_activePreviewContextForCurrentThread is PreviewBinding ctx)
+        {
+            binding = ctx;
+        }
+        else if (_monsterPreviewForCurrentThread is PreviewBinding mon)
+        {
+            binding = mon;
+        }
+
+        if (binding != null)
+        {
+            return !binding.ForceVanilla &&
+                   binding.Snapshot != null &&
+                   string.Equals(binding.Snapshot.EntityId, ownerEntityId, StringComparison.OrdinalIgnoreCase) &&
+                   (string.Equals(binding.Snapshot.TargetVersion, targetVersion, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(binding.Snapshot.Entry.RollbackTo.HandlerId, handlerId, StringComparison.OrdinalIgnoreCase));
         }
 
         return globalIsActive();

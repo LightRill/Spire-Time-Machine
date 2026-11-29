@@ -15,17 +15,25 @@ namespace SpireTimeMachine.Engine;
 
 public sealed class RunBindingStore
 {
+    public const int DefaultMaxRetainedBindings = 200;
+
     private readonly AtomicJsonStore _file;
     private readonly Dictionary<string, Dictionary<string, string>> _bindings;
     private readonly Dictionary<string, Task<bool>> _writes = new();
+    private readonly int _maxRetainedBindings;
 
-    public RunBindingStore(string path, Action<string?> reportWrite, Action<string>? warn = null)
+    public RunBindingStore(string path, Action<string?> reportWrite, Action<string>? warn = null,
+        int maxRetainedBindings = DefaultMaxRetainedBindings)
     {
+        if (maxRetainedBindings < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxRetainedBindings), "Retention limit must be at least 1.");
+        _maxRetainedBindings = maxRetainedBindings;
         _file = new AtomicJsonStore(path, json => Decode(json), reportWrite, warn);
         _bindings = Decode(_file.Read());
     }
 
     public Task WhenIdle => _file.WhenIdle;
+    internal int Count => _bindings.Count;
 
     private static Dictionary<string, Dictionary<string, string>> Decode(string? json)
     {
@@ -58,12 +66,44 @@ public sealed class RunBindingStore
 
         var snapshot = new Dictionary<string, string>(selection, StringComparer.OrdinalIgnoreCase);
         _bindings[key] = snapshot;
+        foreach (string evicted in PruneExcess(_bindings, _maxRetainedBindings, keepKey: key))
+            _writes.Remove(evicted);
         return _writes[key] = _file.UpdateAsync(json =>
         {
             var bindings = Decode(json);
             bindings[key] = snapshot;
+            PruneExcess(bindings, _maxRetainedBindings, keepKey: key);
             return JsonSerializer.Serialize(bindings);
         });
+    }
+
+    private static List<string> PruneExcess(Dictionary<string, Dictionary<string, string>> bindings, int limit, string? keepKey)
+    {
+        var evicted = new List<string>();
+        if (bindings.Count <= limit) return evicted;
+
+        int excess = bindings.Count - limit;
+        foreach (string candidate in bindings.Keys
+                     .Where(k => !string.Equals(k, keepKey, StringComparison.Ordinal))
+                     .OrderBy(ExtractStartTime)
+                     .ThenBy(k => k, StringComparer.Ordinal)
+                     .Take(excess)
+                     .ToArray())
+        {
+            if (bindings.Remove(candidate)) evicted.Add(candidate);
+        }
+        return evicted;
+    }
+
+    private static long ExtractStartTime(string key)
+    {
+        int slash = key.LastIndexOf('/');
+        if (slash >= 0 && slash + 1 < key.Length &&
+            long.TryParse(key.AsSpan(slash + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out long startTime))
+        {
+            return startTime;
+        }
+        return long.MinValue;
     }
 
     internal void RemoveCompleted(string key)

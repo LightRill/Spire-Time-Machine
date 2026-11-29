@@ -169,6 +169,7 @@ public sealed partial class TimeMachineScreenController
     private readonly Button _stageApplyButton;
     private readonly VBoxContainer _stageBody;
     private readonly UiAsyncAssetLoader _assetLoader;
+    private readonly Label _titleLabel;
     private readonly Label _headerSummaryLabel;
     private readonly Label _toastLabel;
     private string _toastMessage = string.Empty;
@@ -179,6 +180,7 @@ public sealed partial class TimeMachineScreenController
     private readonly MenuButton _shareMenuButton;
     private readonly PanelContainer _versionNoticeBanner;
     private readonly Label _versionNoticeLabel;
+    private string _builtLanguage;
 
     private readonly Dictionary<CategoryFilter, Button> _categoryButtons = new();
     private readonly Dictionary<string, RowHandle> _rowHandles = new(StringComparer.OrdinalIgnoreCase);
@@ -217,6 +219,7 @@ public sealed partial class TimeMachineScreenController
     private Control? _cachedRelicPopupRight;
 
     private static string? _cachedFontLang;
+    private static bool _cachedFontTestMode;
     private static Font? _cachedRegularLocaleFont;
     private static string? _localizedNameCacheLang;
     private static readonly Dictionary<string, string> LocalizedEntityNameCache = new(StringComparer.OrdinalIgnoreCase);
@@ -226,6 +229,7 @@ public sealed partial class TimeMachineScreenController
     private TimeMachineScreenController(NMainMenu mainMenu)
     {
         _mainMenu = mainMenu;
+        _builtLanguage = GetCurrentLanguage();
 
         _root = new Control
         {
@@ -273,9 +277,9 @@ public sealed partial class TimeMachineScreenController
         titleGroup.AddThemeConstantOverride("separation", 16);
         headerRow.AddChild(titleGroup);
 
-        var titleLbl = CreateLabel(Loc("STM_SCREEN.TITLE_SHORT", "尖塔时光机"), 32, StsColors.gold);
-        titleLbl.VerticalAlignment = VerticalAlignment.Center;
-        titleGroup.AddChild(titleLbl);
+        _titleLabel = CreateLabel(Loc("STM_SCREEN.TITLE_SHORT", "尖塔时光机"), 32, StsColors.gold);
+        _titleLabel.VerticalAlignment = VerticalAlignment.Center;
+        titleGroup.AddChild(_titleLabel);
 
         _headerSummaryLabel = CreateLabel(string.Empty, 15, MutedCream);
         _headerSummaryLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -338,7 +342,7 @@ public sealed partial class TimeMachineScreenController
             CustomMinimumSize = new Vector2(230f, 36f)
         };
         _searchEdit.AddThemeFontSizeOverride("font_size", 15);
-        _searchEdit.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
+        ApplyCachedLocaleFont(_searchEdit);
         _searchEdit.AddThemeStyleboxOverride("normal", CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.72f), PillBorderNeutral, 1, 6, 12, 4));
         _searchEdit.AddThemeStyleboxOverride("focus", CreateBoxStyle(new Color(0.11f, 0.15f, 0.22f, 0.88f), StsColors.gold, 1, 6, 12, 4));
         _searchTimer = new Godot.Timer { WaitTime = 0.12, OneShot = true, IgnoreTimeScale = true };
@@ -538,6 +542,11 @@ public sealed partial class TimeMachineScreenController
     private void Show()
     {
         CloseOverlayModal();
+        string currentLang = GetCurrentLanguage();
+        if (!string.Equals(_builtLanguage, currentLang, StringComparison.OrdinalIgnoreCase))
+        {
+            RefreshStaticLanguageChrome(currentLang);
+        }
         RebuildPresetMenu();
         PopulatePatchFilterOptions();
         PopulateDirectionFilterOptions();
@@ -560,6 +569,79 @@ public sealed partial class TimeMachineScreenController
             _backButton.Enable();
         }
         FocusSelectedRow();
+    }
+
+    private void RefreshStaticLanguageChrome(string currentLang)
+    {
+        _builtLanguage = currentLang;
+        _stagePickerLang = null;
+        DisposeCachedStageVisuals();
+
+        _titleLabel.Text = Loc("STM_SCREEN.TITLE_SHORT", "尖塔时光机");
+        ApplyCachedLocaleFont(_titleLabel);
+        ApplyCachedLocaleFont(_headerSummaryLabel);
+        ApplyCachedLocaleFont(_versionNoticeLabel);
+        ApplyCachedLocaleFont(_stageEntityNameLabel);
+        ApplyCachedLocaleFont(_stageGroupTagLabel);
+        _stagePickerLabel.Text = Loc("STM_SCREEN.PREVIEW_PICKER_LABEL", "预览:");
+        ApplyCachedLocaleFont(_stagePickerLabel);
+        ApplyCachedLocaleFont(_toastLabel);
+
+        _presetMenuButton.Text = Loc("STM_SCREEN.MENU_PRESETS", "一键预设 ▾");
+        ApplyCachedLocaleFont(_presetMenuButton);
+        SyncPopupLocaleFont(_presetMenuButton.GetPopup(), _presetMenuButton);
+
+        _shareMenuButton.Text = Loc("STM_SCREEN.MENU_COOP", "联机码 ▾");
+        ApplyCachedLocaleFont(_shareMenuButton);
+        RebuildShareMenu();
+
+        var tabLocs = new (CategoryFilter Filter, string Key, string Fallback)[]
+        {
+            (CategoryFilter.All, "STM_SCREEN.TAB_ALL", "全部"),
+            (CategoryFilter.Card, "STM_SCREEN.TAB_CARD", "卡牌"),
+            (CategoryFilter.Monster, "STM_SCREEN.TAB_MONSTER", "怪物"),
+            (CategoryFilter.Relic, "STM_SCREEN.TAB_RELIC", "遗物"),
+            (CategoryFilter.Ancient, "STM_SCREEN.TAB_ANCIENT", "先古"),
+            (CategoryFilter.Event, "STM_SCREEN.TAB_EVENT", "事件"),
+            (CategoryFilter.Mechanics, "STM_SCREEN.TAB_MECHANICS", "机制")
+        };
+        foreach (var (filter, key, fallback) in tabLocs)
+        {
+            if (_categoryButtons.TryGetValue(filter, out Button? tabBtn) && GodotObject.IsInstanceValid(tabBtn))
+            {
+                tabBtn.Text = Loc(key, fallback);
+                ApplyCachedLocaleFont(tabBtn);
+            }
+        }
+
+        _searchEdit.PlaceholderText = Loc("STM_SCREEN.SEARCH_PLACEHOLDER", "搜索名称、角色或改动...");
+        ApplyCachedLocaleFont(_searchEdit);
+
+        ApplyCachedLocaleFont(_patchFilter);
+        SyncPopupLocaleFont(_patchFilter.GetPopup(), _patchFilter);
+        ApplyCachedLocaleFont(_directionFilterPicker);
+        SyncPopupLocaleFont(_directionFilterPicker.GetPopup(), _directionFilterPicker);
+        ApplyCachedLocaleFont(_stageVersionPicker);
+        SyncPopupLocaleFont(_stageVersionPicker.GetPopup(), _stageVersionPicker);
+        ApplyCachedLocaleFont(_stageApplyButton);
+    }
+
+    private static void SyncPopupLocaleFont(PopupMenu popup, Control sourceControl)
+    {
+        if (sourceControl.HasThemeFontOverride(ThemeConstants.Label.Font))
+        {
+            Font? localeFont = sourceControl.GetThemeFont(ThemeConstants.Label.Font);
+            if (localeFont != null)
+            {
+                popup.AddThemeFontOverride("font", localeFont);
+                return;
+            }
+        }
+
+        if (popup.HasThemeFontOverride("font"))
+        {
+            popup.RemoveThemeFontOverride("font");
+        }
     }
 
     private void Back()
@@ -679,7 +761,7 @@ public sealed partial class TimeMachineScreenController
         if (resolvedList.Count == 0)
         {
             var emptyLbl = CreateLabel(
-                lang == "eng" ? "No balance entries match the current filters." : "当前筛选条件下没有匹配的平衡改动条目。",
+                IsEnglish(lang) ? "No balance entries match the current filters." : "当前筛选条件下没有匹配的平衡改动条目。",
                 16,
                 MutedCream);
             emptyLbl.HorizontalAlignment = HorizontalAlignment.Center;
@@ -817,7 +899,7 @@ public sealed partial class TimeMachineScreenController
 
         string statusText = isActive
             ? (isDisabledActive
-                ? (lang == "eng" ? "✕ Disabled" : "✕ 未启用")
+                ? (IsEnglish(lang) ? "✕ Disabled" : "✕ 未启用")
                 : $"✓ v{activeSnapshot!.TargetVersion}")
             : $"v{LatestGameVersion}";
 
@@ -912,7 +994,7 @@ public sealed partial class TimeMachineScreenController
             {
                 handle.BadgeLabel.Text = isActive
                     ? (isDisabledActive
-                        ? (lang == "eng" ? "✕ Disabled" : "✕ 未启用")
+                        ? (IsEnglish(lang) ? "✕ Disabled" : "✕ 未启用")
                         : $"✓ v{activeSnap!.TargetVersion}")
                     : $"v{LatestGameVersion}";
                 handle.BadgeLabel.AddThemeColorOverride("font_color", isDisabledActive ? BadgeNerfColor : (isActive ? ActiveTeal : MutedCream));
@@ -925,13 +1007,13 @@ public sealed partial class TimeMachineScreenController
         ProfileMutationStatus status = PatchOrchestrator.Instance.Profiles.SetEntityVersion(timeline.EntityId, targetVersion);
         if (status == ProfileMutationStatus.BlockedByActiveRun)
         {
-            ShowToast(lang == "eng" ? "Locked during an active run." : "对局进行中已锁定，请结束对局或返回主菜单后再调整。");
+            ShowToast(IsEnglish(lang) ? "Locked during an active run." : "对局进行中已锁定，请结束对局或返回主菜单后再调整。");
             RebuildPreviewStage();
             return;
         }
         if (status != ProfileMutationStatus.Applied)
         {
-            ShowToast(lang == "eng" ? "This version is unavailable." : "该版本当前不可用。");
+            ShowToast(IsEnglish(lang) ? "This version is unavailable." : "该版本当前不可用。");
             RebuildPreviewStage();
             return;
         }
@@ -952,7 +1034,7 @@ public sealed partial class TimeMachineScreenController
         }
         RefreshHeaderSummary();
         string appliedVer = targetVersion == RollbackRegistry.LatestVersionToken ? LatestGameVersion : targetVersion;
-        ShowToast(lang == "eng"
+        ShowToast(IsEnglish(lang)
             ? $"Switched {displayName} to v{appliedVer}."
             : $"已将 {displayName} 切换为 v{appliedVer}");
     }
@@ -984,7 +1066,7 @@ public sealed partial class TimeMachineScreenController
             _stageHeaderSeparator.Visible = false;
             _stageApplyTimeline = null;
             var hint = CreateLabel(
-                lang == "eng" ? "Select any entry on the left to compare Active vs Preview versions." : "点击左侧任意条目，在此对比「当前生效版本」与「预览目标版本」并应用切换。",
+                IsEnglish(lang) ? "Select any entry on the left to compare Active vs Preview versions." : "点击左侧任意条目，在此对比「当前生效版本」与「预览目标版本」并应用切换。",
                 18,
                 MutedCream);
             hint.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1049,7 +1131,7 @@ public sealed partial class TimeMachineScreenController
                 _stagePickerLang = lang;
                 _stageVersionPicker.Clear();
                 string latestLabel = timeline.IsPureAddedContentTimeline
-                    ? (lang == "eng" ? $"v{LatestGameVersion} (On)" : $"v{LatestGameVersion}（启用）")
+                    ? (IsEnglish(lang) ? $"v{LatestGameVersion} (On)" : $"v{LatestGameVersion}（启用）")
                     : $"v{LatestGameVersion}";
                 _stageVersionPicker.AddItem(latestLabel, 0);
                 _stageVersionPicker.SetItemMetadata(0, RollbackRegistry.LatestVersionToken);
@@ -1059,7 +1141,7 @@ public sealed partial class TimeMachineScreenController
                     VersionSnapshot snap = timeline.Snapshots[i];
                     int itemIdx = i + 1;
                     string itemLabel = snap.IsDisabledInVersion
-                        ? (lang == "eng" ? $"v{snap.TargetVersion} (Off)" : $"v{snap.TargetVersion}（未启用）")
+                        ? (IsEnglish(lang) ? $"v{snap.TargetVersion} (Off)" : $"v{snap.TargetVersion}（未启用）")
                         : $"v{snap.TargetVersion}";
                     _stageVersionPicker.AddItem(itemLabel, itemIdx);
                     _stageVersionPicker.SetItemMetadata(itemIdx, snap.TargetVersion);
@@ -1097,11 +1179,11 @@ public sealed partial class TimeMachineScreenController
 
         string applyText;
         if (isLockedByRun) applyText = Loc("STM_SCREEN.LOCKED_IN_RUN", "对局中已锁定");
-        else if (isIncompatible) applyText = lang == "eng" ? "Unavailable on this build" : "此版本当前不兼容";
-        else if (clearingIsolated) applyText = lang == "eng" ? "Clear unavailable selection" : "清除未生效选择，恢复最新版";
+        else if (isIncompatible) applyText = IsEnglish(lang) ? "Unavailable on this build" : "此版本当前不兼容";
+        else if (clearingIsolated) applyText = IsEnglish(lang) ? "Clear unavailable selection" : "清除未生效选择，恢复最新版";
         else if (isSameVersion) applyText = Loc("STM_SCREEN.BTN_APPLIED", "✓ 已生效");
-        else if (previewIsDisabled) applyText = lang == "eng" ? $"Disable (v{previewVersionNumber})" : $"禁用 (v{previewVersionNumber})";
-        else if (switchingDisabledToEnabled) applyText = lang == "eng" ? $"Enable (v{previewVersionNumber})" : $"启用 (v{previewVersionNumber})";
+        else if (previewIsDisabled) applyText = IsEnglish(lang) ? $"Disable (v{previewVersionNumber})" : $"禁用 (v{previewVersionNumber})";
+        else if (switchingDisabledToEnabled) applyText = IsEnglish(lang) ? $"Enable (v{previewVersionNumber})" : $"启用 (v{previewVersionNumber})";
         else applyText = Loc("STM_SCREEN.BTN_APPLY_PREFIX", "应用 v") + previewVersionNumber;
 
         _stageApplyTimeline = timeline;
@@ -1178,7 +1260,7 @@ public sealed partial class TimeMachineScreenController
         historyPanel.AddChild(histCol);
 
         histCol.AddChild(CreateLabel(
-            lang == "eng" ? "Change Log" : "改动记录",
+            IsEnglish(lang) ? "Change Log" : "改动记录",
             13,
             StsColors.gold));
 
@@ -1223,7 +1305,7 @@ public sealed partial class TimeMachineScreenController
         Color accent = isDisabled ? BadgeNerfColor : (isRolledBack ? ActiveTeal : StsColors.gold);
         string verText = isRolledBack
             ? (isDisabled
-                ? (lang == "eng" ? $"v{activeSnapshot!.TargetVersion} · Off" : $"v{activeSnapshot!.TargetVersion} · 未启用")
+                ? (IsEnglish(lang) ? $"v{activeSnapshot!.TargetVersion} · Off" : $"v{activeSnapshot!.TargetVersion} · 未启用")
                 : $"v{activeSnapshot!.TargetVersion}")
             : $"v{LatestGameVersion}";
 
@@ -1232,7 +1314,7 @@ public sealed partial class TimeMachineScreenController
 
         var badge = new PanelContainer();
         badge.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(accent.R, accent.G, accent.B, 0.18f), accent, 1, 10, 8, 2));
-        badge.AddChild(CreateLabel(lang == "eng" ? "ACTIVE" : "当前生效", 12, accent));
+        badge.AddChild(CreateLabel(IsEnglish(lang) ? "ACTIVE" : "当前生效", 12, accent));
         row.AddChild(badge);
 
         row.AddChild(CreateLabel(verText, 16, accent));
@@ -1244,7 +1326,7 @@ public sealed partial class TimeMachineScreenController
         bool isDisabled = previewSnapshot?.IsDisabledInVersion == true;
         string verText = previewSnapshot != null
             ? (isDisabled
-                ? (lang == "eng" ? $"v{previewSnapshot.TargetVersion} · Off" : $"v{previewSnapshot.TargetVersion} · 未启用")
+                ? (IsEnglish(lang) ? $"v{previewSnapshot.TargetVersion} · Off" : $"v{previewSnapshot.TargetVersion} · 未启用")
                 : $"v{previewSnapshot.TargetVersion}")
             : $"v{LatestGameVersion}";
 
@@ -1254,7 +1336,7 @@ public sealed partial class TimeMachineScreenController
         var badge = new PanelContainer();
         Color badgeColor = isDisabled ? BadgeNerfColor : (isSameVersion ? MutedCream : StsColors.gold);
         badge.AddThemeStyleboxOverride("panel", CreateBoxStyle(new Color(badgeColor.R, badgeColor.G, badgeColor.B, 0.14f), badgeColor, 1, 10, 8, 2));
-        badge.AddChild(CreateLabel(lang == "eng" ? "PREVIEW" : "预览", 12, badgeColor));
+        badge.AddChild(CreateLabel(IsEnglish(lang) ? "PREVIEW" : "预览", 12, badgeColor));
         row.AddChild(badge);
 
         row.AddChild(CreateLabel(verText, 16, isDisabled ? BadgeNerfColor : SoftCream));
@@ -1297,7 +1379,7 @@ public sealed partial class TimeMachineScreenController
         box.AddChild(icon);
 
         var title = CreateLabel(
-            lang == "eng" ? $"Not in v{disabledSnapshot.TargetVersion}" : $"v{disabledSnapshot.TargetVersion} 未加入",
+            IsEnglish(lang) ? $"Not in v{disabledSnapshot.TargetVersion}" : $"v{disabledSnapshot.TargetVersion} 未加入",
             19,
             BadgeNerfColor);
         title.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1306,13 +1388,13 @@ public sealed partial class TimeMachineScreenController
 
         string detail = timeline.EntityKind switch
         {
-            EntityKind.Card => lang == "eng"
+            EntityKind.Card => IsEnglish(lang)
                 ? $"Added in v{disabledSnapshot.IntroducedInPatch}.\nExcluded from rewards, shops, transforms, and random card generation when disabled."
                 : $"此卡牌于 v{disabledSnapshot.IntroducedInPatch} 新增。\n选择此版本后，将从战斗奖励、商店、变化与随机生成牌池中禁用。",
-            EntityKind.Ancient or EntityKind.Relic => lang == "eng"
+            EntityKind.Ancient or EntityKind.Relic => IsEnglish(lang)
                 ? $"Added in v{disabledSnapshot.IntroducedInPatch}.\nExcluded from Neow's Ancient blessing choices when disabled."
                 : $"此祝福于 v{disabledSnapshot.IntroducedInPatch} 新增。\n选择此版本后，涅奥开局祝福中将不再提供此选项。",
-            EntityKind.Event => lang == "eng"
+            EntityKind.Event => IsEnglish(lang)
                 ? $"Added in v{disabledSnapshot.IntroducedInPatch}.\nDisabled from spawning in runs when reverted."
                 : $"此事件于 v{disabledSnapshot.IntroducedInPatch} 新增。\n选择此版本后，对局中将不再触发此事件。",
             _ => disabledSnapshot.Entry.GetLocalizedSummary(lang)
@@ -1337,18 +1419,18 @@ public sealed partial class TimeMachineScreenController
     {
         ProfileManager profiles = PatchOrchestrator.Instance.Profiles;
         RollbackRegistry registry = PatchOrchestrator.Instance.Registry;
-        string lang = LocManager.Instance?.Language ?? "zhs";
+        string lang = GetCurrentLanguage();
         string lockSuffix = profiles.IsLockedByActiveRun
-            ? (lang == "eng" ? " · 🔒 Read-Only (In Run)" : " · 🔒 对局中只读")
+            ? (IsEnglish(lang) ? " · 🔒 Read-Only (In Run)" : " · 🔒 对局中只读")
             : string.Empty;
         bool saveFailed = profiles.LastStorageError != null;
         _headerSummaryLabel.AddThemeColorOverride("font_color", saveFailed || profiles.IsLockedByActiveRun ? WarnGold : MutedCream);
-        _headerSummaryLabel.Text = (lang == "eng"
+        _headerSummaryLabel.Text = (IsEnglish(lang)
             ? $"{profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} active · Co-op #{profiles.EffectiveFingerprint}"
             : $"已启用 {profiles.ActiveRollbackCount} / {registry.TimelinesByEntity.Count} 项回调 · 联机指纹 #{profiles.EffectiveFingerprint}") + lockSuffix;
         _headerSummaryLabel.TooltipText = profiles.LastStorageError ?? string.Empty;
         if (saveFailed)
-            _headerSummaryLabel.Text += lang == "eng" ? " · Save failed" : " · 写盘失败";
+            _headerSummaryLabel.Text += IsEnglish(lang) ? " · Save failed" : " · 写盘失败";
         RefreshToast();
     }
 
@@ -1361,7 +1443,7 @@ public sealed partial class TimeMachineScreenController
     private void RefreshToast()
     {
         string notice = PatchOrchestrator.Instance.Profiles.LastStorageError == null ? string.Empty
-            : LocManager.Instance?.Language == "eng" ? "Changes could not be saved to disk." : "配置写盘失败，当前修改尚未保存。";
+            : IsEnglish(GetCurrentLanguage()) ? "Changes could not be saved to disk." : "配置写盘失败，当前修改尚未保存。";
         _toastLabel.Text = _toastMessage.Length == 0 || notice.Length == 0
             ? _toastMessage + notice : _toastMessage + " · " + notice;
     }
@@ -1375,7 +1457,7 @@ public sealed partial class TimeMachineScreenController
             MouseDefaultCursorShape = Control.CursorShape.PointingHand
         };
         btn.AddThemeFontSizeOverride("font_size", 16);
-        btn.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
+        ApplyCachedLocaleFont(btn);
         btn.Pressed += () =>
         {
             _categoryFilter = filter;
@@ -1428,7 +1510,7 @@ public sealed partial class TimeMachineScreenController
         return filter switch
         {
             CategoryFilter.All => true,
-            CategoryFilter.Card => timeline.EntityKind == EntityKind.Card || timeline.EntityId == "RELIC.CROSSBOW",
+            CategoryFilter.Card => timeline.EntityKind == EntityKind.Card,
             CategoryFilter.Monster => timeline.EntityKind == EntityKind.Monster,
             CategoryFilter.Relic => timeline.EntityKind == EntityKind.Relic || timeline.EntityKind == EntityKind.Ancient,
             CategoryFilter.Ancient => timeline.EntityKind == EntityKind.Ancient ||
@@ -1563,10 +1645,10 @@ public sealed partial class TimeMachineScreenController
         {
             // Fall through.
         }
-        return lang == "eng" ? "View Upgrade" : "查看升级";
+        return IsEnglish(lang) ? "View Upgrade" : "查看升级";
     }
 
-    private static string TranslateGroup(string group, string lang)
+    internal static string TranslateGroup(string group, string lang)
     {
         // Always read character display names directly from the game's official characters.json localization table!
         string? charLocKey = group switch
@@ -1611,7 +1693,7 @@ public sealed partial class TimeMachineScreenController
             }
         }
 
-        if (lang == "eng") return group;
+        if (IsEnglish(lang)) return group;
         return group switch
         {
             "Fool" => "愚者",
@@ -1622,6 +1704,8 @@ public sealed partial class TimeMachineScreenController
             "Necrobinder" => "亡灵契约师",
             "Colorless" => "无色",
             "Ancient" => "先古",
+            "Relic" => "遗物",
+            "Curse" => "诅咒",
             "Event" => "事件",
             "Power" => "能力",
             "Potion" => "药水",
@@ -1952,20 +2036,32 @@ public sealed partial class TimeMachineScreenController
         return label;
     }
 
-    private static void ApplyCachedLocaleFont(Label label)
+    private static void ApplyCachedLocaleFont(Control control)
     {
-        string lang = LocManager.Instance?.Language ?? "zhs";
-        if (!string.Equals(_cachedFontLang, lang, StringComparison.OrdinalIgnoreCase) ||
-            _cachedRegularLocaleFont == null ||
-            !GodotObject.IsInstanceValid(_cachedRegularLocaleFont))
+        if (control.HasThemeFontOverride(ThemeConstants.Label.Font))
         {
-            label.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
+            control.RemoveThemeFontOverride(ThemeConstants.Label.Font);
+        }
+
+        string lang = GetCurrentLanguage();
+        bool testMode = MegaCrit.Sts2.Core.TestSupport.TestMode.IsOn;
+        if (!string.Equals(_cachedFontLang, lang, StringComparison.OrdinalIgnoreCase) ||
+            _cachedFontTestMode != testMode ||
+            (_cachedRegularLocaleFont != null && !GodotObject.IsInstanceValid(_cachedRegularLocaleFont)))
+        {
+            control.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
             _cachedFontLang = lang;
-            _cachedRegularLocaleFont = label.GetThemeFont("font");
+            _cachedFontTestMode = testMode;
+            _cachedRegularLocaleFont = control.HasThemeFontOverride(ThemeConstants.Label.Font)
+                ? control.GetThemeFont(ThemeConstants.Label.Font)
+                : null;
             return;
         }
 
-        label.AddThemeFontOverride("font", _cachedRegularLocaleFont);
+        if (_cachedRegularLocaleFont != null)
+        {
+            control.AddThemeFontOverride(ThemeConstants.Label.Font, _cachedRegularLocaleFont);
+        }
     }
 
     private static Button CreateActionButton(string text, Color bgColor)
@@ -1979,7 +2075,7 @@ public sealed partial class TimeMachineScreenController
         btn.AddThemeFontSizeOverride("font_size", 14);
         btn.AddThemeColorOverride("font_color", SoftCream);
         btn.AddThemeColorOverride("font_hover_color", StsColors.gold);
-        btn.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
+        ApplyCachedLocaleFont(btn);
         StyleButton(btn, bgColor, PillBorderNeutral);
         return btn;
     }
@@ -1996,7 +2092,7 @@ public sealed partial class TimeMachineScreenController
         btn.AddThemeFontSizeOverride("font_size", 15);
         btn.AddThemeColorOverride("font_color", SoftCream);
         btn.AddThemeColorOverride("font_hover_color", StsColors.gold);
-        btn.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
+        ApplyCachedLocaleFont(btn);
         StyleButton(btn, bgColor, borderColor);
         return btn;
     }
@@ -2011,7 +2107,8 @@ public sealed partial class TimeMachineScreenController
         opt.AddThemeFontSizeOverride("font_size", 14);
         opt.AddThemeColorOverride("font_color", SoftCream);
         opt.AddThemeColorOverride("font_hover_color", StsColors.gold);
-        opt.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
+        ApplyCachedLocaleFont(opt);
+        SyncPopupLocaleFont(opt.GetPopup(), opt);
         StyleButton(opt, PillBgNeutral, PillBorderNeutral);
         return opt;
     }
@@ -2044,6 +2141,20 @@ public sealed partial class TimeMachineScreenController
             ContentMarginTop = padY,
             ContentMarginBottom = padY
         };
+    }
+
+    private static bool IsEnglish(string? lang) => !LocaleHelper.IsChineseLocale(lang);
+
+    private static string GetCurrentLanguage()
+    {
+        try
+        {
+            return LocManager.Instance?.Language ?? "zhs";
+        }
+        catch
+        {
+            return "zhs";
+        }
     }
 
     private static string Loc(string key, string fallback)

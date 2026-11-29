@@ -56,9 +56,12 @@ public sealed class SicEmLegacyInstanceHandler : IBalanceRollbackHandler
         harmony.Patch(Getter, postfix: new HarmonyMethod(typeof(SicEmLegacyInstanceHandler), nameof(AfterInstanceType)));
     }
 
-    private static void AfterInstanceType(ref PowerInstanceType __result)
+    private static void AfterInstanceType(SicEmPower __instance, ref PowerInstanceType __result)
     {
-        if (_isActive()) __result = PowerInstanceType.None;
+        if (PreviewOverrideScope.IsHandlerActiveForEntity(__instance, "CARD.SIC_EM", "CARD.SIC_EM@0.111.1", _isActive, "0.111.1"))
+        {
+            __result = PowerInstanceType.None;
+        }
     }
 }
 

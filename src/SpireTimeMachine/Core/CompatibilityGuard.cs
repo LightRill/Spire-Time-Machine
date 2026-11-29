@@ -55,15 +55,46 @@ public sealed class CompatibilityGuard
     {
         var versions = timeline.Snapshots.Where(dependsOnGetter).Select(snapshot => snapshot.TargetVersion).ToArray();
         if (versions.Length == 0) return;
-        bool installed = TryInstall(parent, timeline.EntityId, versions[0], component, install, message =>
+        TryInstallForVersions(parent, timeline.EntityId, versions, component, install, logError);
+    }
+
+    internal bool TryInstallForVersions(
+        Harmony parent,
+        string entity,
+        IReadOnlyList<string> versions,
+        string component,
+        Action<Harmony> install,
+        Action<string>? logError = null)
+    {
+        if (versions.Count == 0) return true;
+        var owner = new Harmony($"{parent.Id}/stm/{entity}/{versions[0]}/{component}");
+        if (_installedOwners.Contains(owner.Id)) return true;
+
+        try
         {
-            foreach (string version in versions.Skip(1))
-                MarkIncompatible(timeline.EntityId, version, component, message);
-            logError(message);
-        });
-        if (installed)
-            foreach (string version in versions.Skip(1))
-                ClearIssue(timeline.EntityId, version, component);
+            try
+            {
+                install(owner);
+                _installedOwners.Add(owner.Id);
+            }
+            catch
+            {
+                owner.UnpatchAll(owner.Id);
+                throw;
+            }
+
+            foreach (string version in versions)
+                ClearIssue(entity, version, component);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            string shortReason = $"{ex.GetType().Name}: {ex.Message}";
+            foreach (string version in versions)
+                MarkIncompatible(entity, version, component, shortReason);
+            logError?.Invoke($"[CompatibilityGuard] Isolated failure for {entity}@{versions[0]} ({component}): {ex}");
+            return false;
+        }
     }
 
     public bool TryInstall(Harmony parent, string entity, string version, string component, Action<Harmony> install, Action<string>? logError = null)

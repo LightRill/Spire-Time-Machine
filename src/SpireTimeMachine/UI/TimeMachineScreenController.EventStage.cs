@@ -154,7 +154,7 @@ public sealed partial class TimeMachineScreenController
         content.AddChild(CreatePatchHistoryPanel(timeline, lang));
 
         var tipLbl = CreateLabel(
-            lang == "eng"
+            IsEnglish(lang)
                 ? "Left = Active · Right = Preview · Highlighted options differ between versions · Applies on next run"
                 : "左侧为当前生效 · 右侧为预览 · 高亮选项表示版本差异 · 下一局生效",
             13,
@@ -254,7 +254,7 @@ public sealed partial class TimeMachineScreenController
 
         string groupName = TranslateGroup(timeline.Group, lang);
         textCol.AddChild(CreateLabel(
-            lang == "eng" ? $"Event Scene · {groupName}" : $"事件场景 · {groupName}",
+            IsEnglish(lang) ? $"Event Scene · {groupName}" : $"事件场景 · {groupName}",
             13,
             StsColors.gold));
 
@@ -316,7 +316,7 @@ public sealed partial class TimeMachineScreenController
                     string descText = descLoc.Exists() ? descLoc.GetFormattedText() : string.Empty;
                     if (dynamicHp)
                     {
-                        descText += lang == "eng"
+                        descText += IsEnglish(lang)
                             ? $"\nExample at {exampleHp} current HP. The loss is 5% of current HP."
                             : $"\n示例按当前生命 {exampleHp} 点计算，实际损失为当前生命的 5%。";
                     }
@@ -329,7 +329,7 @@ public sealed partial class TimeMachineScreenController
                         _ => null
                     };
                     if (costKey != null && ev.DynamicVars.TryGetValue(costKey, out var price))
-                        descText += lang == "eng" ? $"\nLocked below {price.IntValue} Gold." : $"\n金币低于 {price.IntValue} 时锁定。";
+                        descText += IsEnglish(lang) ? $"\nLocked below {price.IntValue} Gold." : $"\n金币低于 {price.IntValue} 时锁定。";
 
                     items.Add(new EventOptionPreviewItem
                     {
@@ -351,16 +351,22 @@ public sealed partial class TimeMachineScreenController
     private static string? EventAvailability(EventModel ev, VersionSnapshot? snapshot, string lang)
     {
         using var scope = PreviewOverrideScope.EnterPreviewContextFor(ev);
-        bool english = lang == "eng";
+        bool english = IsEnglish(lang);
         return ev switch
         {
             WuppyInTrouble => english ? "Appears only if no player has an event pet and every player can survive the HP loss."
                 : "出现条件：所有玩家均无事件宠物，且当前生命高于本事件的生命损失。",
             ZenWeaver => english ? $"Each player needs at least {ev.DynamicVars["EmotionalAwarenessCost"].IntValue} Gold for this event to appear."
                 : $"出现条件：每名玩家至少有 {ev.DynamicVars["EmotionalAwarenessCost"].IntValue} 金币。",
+            EndlessConveyor => english
+                ? $"Each player needs at least {EndlessConveyorV0991Handler.RequiredGold(snapshot?.TargetVersion)} Gold for this event to appear."
+                : $"出现条件：每名玩家至少有 {EndlessConveyorV0991Handler.RequiredGold(snapshot?.TargetVersion)} 金币。",
             WaterloggedScriptorium => english
                 ? $"Each player needs at least {WaterloggedScriptoriumV0991Handler.RequiredGold(snapshot?.TargetVersion)} Gold for this event to appear."
                 : $"出现条件：每名玩家至少有 {WaterloggedScriptoriumV0991Handler.RequiredGold(snapshot?.TargetVersion)} 金币。",
+            WhisperingHollow => english
+                ? $"Each player needs at least {WhisperingHollowV0991Handler.RequiredGold(snapshot?.TargetVersion)} Gold for this event to appear."
+                : $"出现条件：每名玩家至少有 {WhisperingHollowV0991Handler.RequiredGold(snapshot?.TargetVersion)} 金币。",
             MorphicGrove when snapshot?.TargetVersion == "0.99.1" => english
                 ? "Each player needs at least 100 Gold. Players choose independently."
                 : "每名玩家至少有 100 金币。玩家各自选择。",
@@ -427,7 +433,7 @@ public sealed partial class TimeMachineScreenController
 
             if (changed)
             {
-                titleRow.AddChild(CreateLabel(lang == "eng" ? "Changed" : "有变动", 12, WarnGold));
+                titleRow.AddChild(CreateLabel(IsEnglish(lang) ? "Changed" : "有变动", 12, WarnGold));
             }
 
             if (!string.IsNullOrWhiteSpace(opt.Description))
@@ -440,7 +446,7 @@ public sealed partial class TimeMachineScreenController
 
         if (options.Count == 0)
         {
-            col.AddChild(CreateLabel(lang == "eng" ? "(No initial options available)" : "（无可预览的初始选项）", 13, MutedCream));
+            col.AddChild(CreateLabel(IsEnglish(lang) ? "(No initial options available)" : "（无可预览的初始选项）", 13, MutedCream));
         }
 
         return card;

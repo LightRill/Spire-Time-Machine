@@ -34,9 +34,44 @@ public sealed class LocOverlayPatcher
     // Permanent custom localization entries for mod-restored legacy models (e.g., Doormaker, Door, Hunger/Scrutiny/Grasp, Devoured/Weighted).
     private static readonly Dictionary<(string Table, string Key), Dictionary<string, string>> CustomFallbackEntries = new(TableKeyComparer.Instance);
 
+    // Mod-owned main_menu_ui keys (zhs) used when the game runs under another Chinese locale (e.g. zht),
+    // because STS2's LocManager falls back to eng whenever a mod omits a language-specific loc file.
+    private static volatile Dictionary<string, string> _chineseUiFallbackEntries = new(StringComparer.Ordinal);
+
     // Conditional dynamic localization providers (e.g., AeonglassBoss title/loss overridden to Doormaker only in non-Dread runs).
     private static readonly object ProviderGate = new();
     private static volatile Func<string, string, string, string?>[] _dynamicProviders = [];
+
+    public static void RegisterChineseUiFallback(IReadOnlyDictionary<string, string>? entries)
+    {
+        if (entries == null || entries.Count == 0)
+        {
+            _chineseUiFallbackEntries = new Dictionary<string, string>(StringComparer.Ordinal);
+            return;
+        }
+
+        var copy = new Dictionary<string, string>(entries.Count, StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> kvp in entries)
+        {
+            if (!string.IsNullOrWhiteSpace(kvp.Key) && !string.IsNullOrEmpty(kvp.Value))
+            {
+                copy[kvp.Key] = kvp.Value;
+            }
+        }
+        _chineseUiFallbackEntries = copy;
+    }
+
+    internal static string? ResolveChineseUiFallback(string table, string key, string lang)
+    {
+        if (!string.Equals(table, "main_menu_ui", StringComparison.OrdinalIgnoreCase) ||
+            !LocaleHelper.IsChineseLocale(lang) ||
+            string.Equals(lang, "zhs", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return _chineseUiFallbackEntries.TryGetValue(key, out string? value) ? value : null;
+    }
 
     public static void RegisterCustomEntry(string table, string key, string zhs, string eng)
     {
@@ -78,6 +113,11 @@ public sealed class LocOverlayPatcher
             }
         }
 
+        return ResolveCustomFallback(table, key, lang) ?? ResolveChineseUiFallback(table, key, lang);
+    }
+
+    internal static string? ResolveCustomFallback(string table, string key, string lang)
+    {
         if (CustomFallbackEntries.TryGetValue((table, key), out Dictionary<string, string>? langMap))
         {
             return PickLocalizedText(langMap, lang);
@@ -357,7 +397,10 @@ public sealed class LocOverlayPatcher
         if (TableNameField?.GetValue(table) is not string name || name.Length == 0) return null;
         string lang = GetCurrentLanguage();
         if (PreviewOverrideScope.TryGetActiveThreadPreviewBinding(out bool vanilla, out VersionSnapshot? snapshot))
-            return vanilla || snapshot == null ? null : ResolveSnapshotOverride(snapshot, name, key, lang);
+        {
+            if (vanilla || snapshot == null) return null;
+            return ResolveSnapshotOverride(snapshot, name, key, lang) ?? ResolveCustomFallback(name, key, lang);
+        }
         return ResolveActiveOverride(name, key, lang) ?? ResolveCustomOrDynamic(name, key, lang);
     }
 
@@ -391,17 +434,15 @@ public sealed class LocOverlayPatcher
         {
             yield return lang;
         }
-        if (string.Equals(lang, "zht", StringComparison.OrdinalIgnoreCase))
+        string primary = LocaleHelper.NormalizeToSupportedLocale(lang);
+        if (!string.Equals(lang, primary, StringComparison.OrdinalIgnoreCase))
         {
-            yield return "zhs";
+            yield return primary;
         }
-        if (!string.Equals(lang, "eng", StringComparison.OrdinalIgnoreCase))
+        string secondary = primary == "eng" ? "zhs" : "eng";
+        if (!string.Equals(lang, secondary, StringComparison.OrdinalIgnoreCase))
         {
-            yield return "eng";
-        }
-        if (!string.Equals(lang, "zhs", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return "zhs";
+            yield return secondary;
         }
     }
 

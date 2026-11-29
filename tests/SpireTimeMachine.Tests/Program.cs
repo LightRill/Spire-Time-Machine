@@ -92,6 +92,8 @@ internal static partial class Program
             ("Stage3_DoormakerBossAndLegacyEncounters", () => TestStage3DoormakerAndEncounters(repoRoot, patchesDir)),
             ("ContentAvailability_AddedContentToggles", () => TestContentAvailabilityAddedToggles(patchesDir)),
             ("Exhaustive_LocalizationAndArchiveParityGuard", () => TestExhaustiveLocalizationGuard(repoRoot, patchesDir)),
+            ("Audit_ManifestTruthAndGuardrails", () => TestAuditManifestGuardrails(patchesDir)),
+            ("Audit_EngineDreadPreviewAndIsolationRegressions", () => TestAuditEngineRegressions(patchesDir)),
         };
         string? filter = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         var selected = cases.Where(c => filter == null || string.Equals(c.Name, filter, StringComparison.Ordinal)).ToArray();
@@ -203,14 +205,23 @@ internal static partial class Program
         Assert(allNerfs.ContainsKey("MONSTER.TUNNELER"), "Unified PlayerNerf preset must include MONSTER.TUNNELER");
         Assert(!allNerfs.ContainsKey("CARD.UPROOT"), "PlayerNerf preset must NOT revert pure PlayerBuff CARD.UPROOT");
         Assert(!allNerfs.ContainsKey("MONSTER.AEONGLASS"), "PlayerNerf preset must NOT revert PlayerBuff MONSTER.AEONGLASS");
-        Assert(!allNerfs.ContainsKey("CARD.ARCHERY"), "Pure PlayerNerf preset must NOT include MixedLeansNerf CARD.ARCHERY");
+        Assert(!allNerfs.ContainsKey("CARD.ARCHERY"), "Pure PlayerNerf preset must NOT include MixedNeutral CARD.ARCHERY");
         Assert(!allNerfs.ContainsKey("CARD.REND"), "Pure PlayerNerf preset must NOT include MixedLeansBuff CARD.REND");
+        Assert(allNerfs.ContainsKey("CARD.BANSHEES_CRY"), "Pure PlayerNerf preset must include CARD.BANSHEES_CRY");
+        Assert(!allNerfs.ContainsKey("CARD.HARMONIC_SHIELD"), "Pure PlayerNerf preset must NOT include PlayerBuff CARD.HARMONIC_SHIELD");
+        Assert(!allNerfs.ContainsKey("CARD.PREDATOR"), "Pure PlayerNerf preset must NOT include PlayerBuff CARD.PREDATOR");
+        Assert(!allNerfs.ContainsKey("CARD.EXPECT_A_FIGHT"), "Pure PlayerNerf preset must skip CARD.EXPECT_A_FIGHT");
+        Assert(!allNerfs.ContainsKey("CARD.FUEL"), "Pure PlayerNerf preset must NOT include MixedLeansNerf CARD.FUEL");
 
         Dictionary<string, string> nerfsAndMixed = reg.BuildPresetByDirections(ChangeDirection.PlayerNerf | ChangeDirection.MixedLeansNerf);
         Assert(nerfsAndMixed.ContainsKey("CARD.MELODIC_SHOT"), "Mixed nerfs must include Melodic Shot.");
-        Assert(nerfsAndMixed.ContainsKey("CARD.ARCHERY"), "PlayerNerf | MixedLeansNerf preset must include CARD.ARCHERY");
-        Assert(!nerfsAndMixed.ContainsKey("CARD.HEAVY_SHOT"), "PlayerNerf | MixedLeansNerf must NOT include MixedLeansBuff CARD.HEAVY_SHOT");
+        Assert(nerfsAndMixed.ContainsKey("CARD.FUEL"), "PlayerNerf | MixedLeansNerf preset must include MixedLeansNerf CARD.FUEL");
+        Assert(nerfsAndMixed.ContainsKey("CARD.MY_SHINIES"), "PlayerNerf | MixedLeansNerf preset must include MixedLeansNerf CARD.MY_SHINIES");
+        Assert(!nerfsAndMixed.ContainsKey("CARD.ARCHERY"), "PlayerNerf | MixedLeansNerf must NOT include MixedNeutral CARD.ARCHERY");
+        Assert(!nerfsAndMixed.ContainsKey("CARD.TWIN_SHOT"), "PlayerNerf | MixedLeansNerf must NOT include MixedNeutral CARD.TWIN_SHOT");
+        Assert(!nerfsAndMixed.ContainsKey("CARD.HEAVY_SHOT"), "PlayerNerf | MixedLeansNerf must NOT include MixedNeutral CARD.HEAVY_SHOT");
         Assert(!nerfsAndMixed.ContainsKey("CARD.TREMBLE"), "PlayerNerf | MixedLeansNerf must NOT revert MixedLeansBuff CARD.TREMBLE");
+        Assert(!nerfsAndMixed.ContainsKey("CARD.EXPECT_A_FIGHT"), "PlayerNerf | MixedLeansNerf must skip CARD.EXPECT_A_FIGHT");
 
         Dictionary<string, string> monsterOnly = reg.BuildPresetByDirections(
             ChangeDirection.PlayerNerf,
@@ -220,13 +231,23 @@ internal static partial class Program
         Assert(!monsterOnly.ContainsKey("CARD.LULLABY"), "Monster-only preset must NOT include cards");
 
         // Verify all audited entries have the exact user-approved unified classifications
+        Assert(reg.GetTimeline("CARD.BANSHEES_CRY")!.Snapshots[0].Directions == ChangeDirection.PlayerNerf, "BANSHEES_CRY must be PlayerNerf");
+        Assert(reg.GetTimeline("CARD.HARMONIC_SHIELD")!.Snapshots[0].Directions == ChangeDirection.PlayerBuff, "HARMONIC_SHIELD must be PlayerBuff");
+        Assert(reg.GetTimeline("CARD.PREDATOR")!.Snapshots[0].Directions == ChangeDirection.PlayerBuff, "PREDATOR must be PlayerBuff");
+        Assert(reg.GetTimeline("CARD.EXPECT_A_FIGHT")!.FindByTargetVersion("0.111.1")!.Entry.PresetTargetVersion == "skip", "EXPECT_A_FIGHT must declare presetTargetVersion=skip");
+        Assert(reg.GetTimeline("CARD.ARCHERY")!.Snapshots[0].Directions == ChangeDirection.MixedNeutral, "ARCHERY must be MixedNeutral");
+        Assert(reg.GetTimeline("CARD.TWIN_SHOT")!.Snapshots[0].Directions == ChangeDirection.MixedNeutral, "TWIN_SHOT must be MixedNeutral");
+        Assert(reg.GetTimeline("CARD.FUEL")!.Snapshots[0].Directions == ChangeDirection.MixedLeansNerf, "FUEL must be MixedLeansNerf");
+        Assert(reg.GetTimeline("CARD.MY_SHINIES")!.Snapshots[0].Directions == ChangeDirection.MixedLeansNerf, "MY_SHINIES must remain MixedLeansNerf");
+        Assert(reg.GetTimeline("CARD.HEAVY_SHOT")!.Snapshots[0].Directions == ChangeDirection.MixedNeutral, "HEAVY_SHOT must be MixedNeutral");
+        Assert(reg.GetTimeline("CARD.CHO_BARBS")!.Snapshots[0].Directions == ChangeDirection.MixedNeutral, "CHO_BARBS must be MixedNeutral");
+        Assert(reg.GetTimeline("CARD.QUIVER")!.Snapshots[0].Directions == ChangeDirection.MixedNeutral, "QUIVER must be MixedNeutral");
+        Assert(reg.GetTimeline("CARD.ASTRAL_PULSE")!.Snapshots[0].Directions == ChangeDirection.MixedNeutral, "ASTRAL_PULSE must be MixedNeutral");
+        Assert(reg.GetTimeline("CARD.TAUNT")!.Snapshots[0].Directions == ChangeDirection.MixedNeutral, "TAUNT must be MixedNeutral");
+        Assert(reg.GetTimeline("CARD.THE_SEALED_THRONE")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "THE_SEALED_THRONE must be MixedLeansBuff");
+        Assert(reg.GetTimeline("CARD.TRASH_TO_TREASURE")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "TRASH_TO_TREASURE must be MixedLeansBuff");
         Assert(reg.GetTimeline("CARD.TREMBLE")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "TREMBLE (enemy Vulnerable 2(3)->3(4) + Exhaust) must be MixedLeansBuff");
-        Assert(reg.GetTimeline("CARD.HEAVY_SHOT")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "HEAVY_SHOT must be MixedLeansBuff");
         Assert(reg.GetTimeline("CARD.REND")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "REND must be MixedLeansBuff");
-        Assert(reg.GetTimeline("CARD.TAUNT")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "TAUNT must be MixedLeansBuff");
-        Assert(reg.GetTimeline("CARD.ARCHERY")!.Snapshots[0].Directions == ChangeDirection.MixedLeansNerf, "ARCHERY must be MixedLeansNerf");
-        Assert(reg.GetTimeline("CARD.QUIVER")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "QUIVER must be MixedLeansBuff");
-        Assert(reg.GetTimeline("CARD.CHO_BARBS")!.Snapshots[0].Directions == ChangeDirection.MixedLeansBuff, "CHO_BARBS must be MixedLeansBuff");
         Assert(reg.GetTimeline("MONSTER.AXEBOT")!.FindByTargetVersion("0.111.1")!.Directions == ChangeDirection.MixedNeutral, "AXEBOT v0.113.0 must be MixedNeutral");
 
         Dictionary<string, string> pin111 = reg.BuildPresetPinToVersion("0.111.1");

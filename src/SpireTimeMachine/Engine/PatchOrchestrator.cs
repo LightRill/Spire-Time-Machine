@@ -25,6 +25,7 @@ public sealed class PatchOrchestrator
 {
     private const string ProfilePath = "user://spire_time_machine/profile.json";
     private const string BuiltInPatchesResDir = "res://SpireTimeMachine/data/patches";
+    private const string BuiltInZhsUiLocResPath = "res://SpireTimeMachine/localization/zhs/main_menu_ui.json";
 
     public static PatchOrchestrator Instance { get; } = new();
 
@@ -62,6 +63,7 @@ public sealed class PatchOrchestrator
         _harmony = harmony;
         VersionReport = GameVersionDetector.DetectLiveReport();
         LoadBuiltInPatchManifests();
+        LoadChineseUiFallback();
 
         string storagePath = ProjectSettings.GlobalizePath(ProfilePath);
         _profileFile = new AtomicJsonStore(storagePath, json => ProfileManager.ReadProfile(json),
@@ -259,7 +261,6 @@ public sealed class PatchOrchestrator
                     "Engine.Card.LocalKeywords" => payload.Card?.AddKeywords is { Count: > 0 } || payload.Card?.RemoveKeywords is { Count: > 0 },
                     "Engine.Card.UpgradeInternal" => payload.Card?.HasCustomUpgrade == true,
                     "Engine.Relic.DynamicVars" => payload.Relic?.CanonicalVars is { Count: > 0 },
-                    "Engine.Relic.Rarity" => !string.IsNullOrEmpty(payload.Relic?.Rarity),
                     "Engine.Ancient.DynamicVars" => payload.EventCanonicalVars is { Count: > 0 },
                     "Engine.Power.HistoricalCardPresentation" => payload.HandlerId is "CARD.BLADE_OF_INK@0.99.1"
                         or "CARD.DRUM_OF_BATTLE@0.103.2" or "CARD.OUTBREAK@0.107.1",
@@ -308,6 +309,25 @@ public sealed class PatchOrchestrator
         }
 
         Registry.LoadFromJsonStrings(jsonContents);
+    }
+
+    private static void LoadChineseUiFallback()
+    {
+        try
+        {
+            using Godot.FileAccess? file = Godot.FileAccess.Open(BuiltInZhsUiLocResPath, Godot.FileAccess.ModeFlags.Read);
+            if (file == null)
+            {
+                return;
+            }
+
+            Dictionary<string, string>? entries = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(file.GetAsText());
+            LocOverlayPatcher.RegisterChineseUiFallback(entries);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModEntry.ModId}] Could not load zhs UI localization fallback: {ex.Message}");
+        }
     }
 
     private void RegisterBuiltInHandlers()
@@ -494,10 +514,14 @@ public sealed class PatchOrchestrator
     private void InstallSingleHandler(Harmony harmony, IBalanceRollbackHandler handler, Action<string> logError)
     {
         // One physical gameplay hook may serve snapshots that have different data overrides.
-        var boundVersions = (Registry.GetTimeline(handler.EntityId)?.Snapshots ?? [])
-            .Where(s => string.Equals(s.Entry.RollbackTo.HandlerId, handler.HandlerId, StringComparison.OrdinalIgnoreCase))
-            .Select(s => s.TargetVersion).Append(handler.TargetVersion).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        bool installed = Guard.TryInstall(harmony, handler.EntityId, handler.TargetVersion, handler.HandlerId, scoped =>
+        var boundVersions = new[] { handler.TargetVersion }
+            .Concat((Registry.GetTimeline(handler.EntityId)?.Snapshots ?? [])
+                .Where(s => string.Equals(s.Entry.RollbackTo.HandlerId, handler.HandlerId, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.TargetVersion))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        Guard.TryInstallForVersions(harmony, handler.EntityId, boundVersions, handler.HandlerId, scoped =>
         {
             if (!handler.CheckCompatibility(out string? reason))
             {
@@ -510,13 +534,7 @@ public sealed class PatchOrchestrator
                 return active != null && (string.Equals(active.TargetVersion, handler.TargetVersion, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(active.Entry.RollbackTo.HandlerId, handler.HandlerId, StringComparison.OrdinalIgnoreCase));
             });
-        }, message =>
-        {
-            foreach (string version in boundVersions) Guard.MarkIncompatible(handler.EntityId, version, handler.HandlerId, message);
-            logError(message);
-        });
-        if (installed)
-            foreach (string version in boundVersions) Guard.ClearIssue(handler.EntityId, version, handler.HandlerId);
+        }, logError);
     }
 
     private static bool IsRunCurrentlyInProgress()

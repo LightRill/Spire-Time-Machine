@@ -70,7 +70,7 @@
       "entityId": "MONSTER.AXEBOT",
       "className": "Axebot",
       "entityKind": "Monster",
-      "group": "Act2",
+      "group": "Act3",
       "tier": "DataOnly",
       "directions": ["MixedNeutral"],
       "summary": {
@@ -193,8 +193,8 @@
       "tier": "DataOnly",
       "directions": ["PlayerBuff"],
       "summary": {
-        "zhs": "抽牌群伤 2(3)→3(4)",
-        "eng": "Damage per card drawn 2(3)→3(4)"
+        "zhs": "抽牌群伤 2→3（升级维持固有）",
+        "eng": "Damage per card drawn 2→3 (Upgrade keeps Innate)"
       },
       "rollbackTo": {
         "card": {
@@ -240,6 +240,7 @@
       "group": "Ironclad",
       "tier": "FullRework",
       "directions": ["MixedNeutral"],
+      "presetTargetVersion": "skip",
       "summary": {
         "zhs": "重做：获得 15(16) 格挡，每点力量额外获得 5(8) 格挡 → 获得 15(20) 格挡，手牌中攻击牌耗能减 1",
         "eng": "Reworked: 15(16) Block + 5(8) per Strength → 15(20) Block + Attacks in Hand cost 1 less until played"
@@ -492,7 +493,7 @@
       "entityId": "RELIC.POWER_CELL",
       "className": "PowerCell",
       "entityKind": "Relic",
-      "group": "Relic",
+      "group": "Defect",
       "tier": "BehaviorPatch",
       "directions": [
         "PlayerBuff"

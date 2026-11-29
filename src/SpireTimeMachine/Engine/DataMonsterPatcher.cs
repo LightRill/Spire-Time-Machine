@@ -19,10 +19,37 @@ namespace SpireTimeMachine.Engine;
 /// </summary>
 public sealed class DataMonsterPatcher
 {
-    private readonly record struct PatchedPropertyBinding(string EntityId, string PropertyName, bool IsMinHp, bool IsMaxHp);
+    private readonly record struct PatchedPropertyBinding(
+        Type MonsterType,
+        string EntityId,
+        string PropertyName,
+        bool IsMinHp,
+        bool IsMaxHp,
+        string OwnerId);
 
     private static ProfileManager? _profiles;
-    private static readonly Dictionary<MethodBase, PatchedPropertyBinding> Bindings = new();
+    private static readonly object BindingsGate = new();
+    private static readonly Dictionary<MethodBase, List<PatchedPropertyBinding>> Bindings = new();
+
+    static DataMonsterPatcher()
+    {
+        CompatibilityGuard.OwnerTreeUninstalled += parent =>
+        {
+            string prefix = parent.Id + "/stm/";
+            lock (BindingsGate)
+            {
+                foreach (MethodBase key in Bindings.Keys.ToArray())
+                {
+                    List<PatchedPropertyBinding> list = Bindings[key];
+                    list.RemoveAll(b => b.OwnerId == parent.Id || b.OwnerId.StartsWith(prefix, StringComparison.Ordinal));
+                    if (list.Count == 0)
+                    {
+                        Bindings.Remove(key);
+                    }
+                }
+            }
+        };
+    }
 
     public void Install(Harmony harmony, RollbackRegistry registry, ProfileManager profiles, CompatibilityGuard guard)
     {
@@ -40,6 +67,12 @@ public sealed class DataMonsterPatcher
                     new[] { typeof(AscensionLevel), typeof(int), typeof(int) })
                 ?? throw new MissingMethodException(nameof(AscensionHelper), nameof(AscensionHelper.GetValueIfAscension));
             scoped.Patch(getValInt, prefix: new HarmonyMethod(typeof(DataMonsterPatcher), nameof(BeforeGetValueIfAscensionInt)));
+
+            MethodInfo? isDread = AccessTools.Method(typeof(AscensionHelper), nameof(AscensionHelper.IsDread), Type.EmptyTypes);
+            if (isDread != null)
+            {
+                scoped.Patch(isDread, prefix: new HarmonyMethod(typeof(DataMonsterPatcher), nameof(BeforeIsDread)));
+            }
         }, msg => LogErrorSafe(msg));
 
         Assembly sts2Assembly = typeof(MonsterModel).Assembly;
@@ -68,7 +101,7 @@ public sealed class DataMonsterPatcher
                     snap => snap.Entry.RollbackTo.Monster is { } monster && needed(monster), scoped =>
                     {
                         var monsterType = sts2Assembly.GetType($"MegaCrit.Sts2.Core.Models.Monsters.{timeline.ClassName}", throwOnError: true)!;
-                        PatchIntProperty(scoped, postfix, monsterType, timeline.EntityId, property, isMinHp, isMaxHp);
+                        PatchIntProperty(scoped, harmony.Id, postfix, monsterType, timeline.EntityId, property, isMinHp, isMaxHp);
                     }, LogErrorSafe);
             }
         }
@@ -76,6 +109,7 @@ public sealed class DataMonsterPatcher
 
     private static void PatchIntProperty(
         Harmony harmony,
+        string parentOwnerId,
         MethodInfo postfix,
         Type monsterType,
         string entityId,
@@ -93,12 +127,36 @@ public sealed class DataMonsterPatcher
             throw new MissingMemberException(monsterType.FullName, propertyName);
         }
 
-        bool alreadyPatchedByOwner = Harmony.GetPatchInfo(getter)?.Postfixes.Any(p => p.owner == harmony.Id) == true;
-        if (!alreadyPatchedByOwner)
+        string ownerPrefix = parentOwnerId + "/stm/";
+        bool alreadyPatchedInTree = Harmony.GetPatchInfo(getter)?.Postfixes.Any(p =>
+            p.PatchMethod == postfix &&
+            (p.owner == parentOwnerId || p.owner.StartsWith(ownerPrefix, StringComparison.Ordinal))) == true;
+        if (!alreadyPatchedInTree)
         {
             harmony.Patch(getter, postfix: new HarmonyMethod(postfix));
         }
-        Bindings[getter] = new PatchedPropertyBinding(entityId, propertyName, isMinHp, isMaxHp);
+        var binding = new PatchedPropertyBinding(monsterType, entityId, propertyName, isMinHp, isMaxHp, harmony.Id);
+        lock (BindingsGate)
+        {
+            if (!Bindings.TryGetValue(getter, out List<PatchedPropertyBinding>? list))
+            {
+                list = new List<PatchedPropertyBinding>();
+                Bindings[getter] = list;
+            }
+
+            int existing = list.FindIndex(b =>
+                b.MonsterType == monsterType &&
+                string.Equals(b.EntityId, entityId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(b.OwnerId, harmony.Id, StringComparison.Ordinal));
+            if (existing >= 0)
+            {
+                list[existing] = binding;
+            }
+            else
+            {
+                list.Add(binding);
+            }
+        }
     }
 
     private static bool BeforeHasAscension(ref bool __result)
@@ -121,15 +179,111 @@ public sealed class DataMonsterPatcher
         return true;
     }
 
+    private static bool BeforeIsDread(ref bool __result)
+    {
+        if (PreviewOverrideScope.TryGetSimulatedDread(out bool simulatedDread))
+        {
+            __result = simulatedDread;
+            return false;
+        }
+        if (PreviewOverrideScope.TryGetSimulatedAscension(out _))
+        {
+            __result = false;
+            return false;
+        }
+        return true;
+    }
+
+    private static bool TryResolveBinding(MethodBase originalMethod, object? instance, out PatchedPropertyBinding binding)
+    {
+        lock (BindingsGate)
+        {
+            if (!Bindings.TryGetValue(originalMethod, out List<PatchedPropertyBinding>? list) || list.Count == 0)
+            {
+                binding = default;
+                return false;
+            }
+
+            if (instance == null)
+            {
+                if (list.Count == 1)
+                {
+                    binding = list[0];
+                    return true;
+                }
+                binding = default;
+                return false;
+            }
+
+            Type instanceType = instance.GetType();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].MonsterType == instanceType)
+                {
+                    binding = list[i];
+                    return true;
+                }
+            }
+
+            PatchedPropertyBinding? bestBase = null;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Type candidateType = list[i].MonsterType;
+                if (candidateType.IsAssignableFrom(instanceType) &&
+                    (bestBase == null || bestBase.Value.MonsterType.IsAssignableFrom(candidateType)))
+                {
+                    bestBase = list[i];
+                }
+            }
+            if (bestBase.HasValue)
+            {
+                binding = bestBase.Value;
+                return true;
+            }
+
+            if (list.Count == 1 &&
+                originalMethod.DeclaringType is { IsAbstract: true } declaringType &&
+                declaringType != typeof(MonsterModel) &&
+                declaringType.IsAssignableFrom(instanceType))
+            {
+                binding = list[0];
+                return true;
+            }
+
+            binding = default;
+            return false;
+        }
+    }
+
+    private static bool IsDreadActiveSafe()
+    {
+        if (PreviewOverrideScope.TryGetSimulatedDread(out bool simulatedDread))
+        {
+            return simulatedDread;
+        }
+        if (PreviewOverrideScope.TryGetSimulatedAscension(out _))
+        {
+            return false;
+        }
+        try
+        {
+            return AscensionHelper.IsDread();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static void AfterMonsterIntPropertyGet(MethodBase __originalMethod, object? __instance, ref int __result)
     {
-        if (!Bindings.TryGetValue(__originalMethod, out PatchedPropertyBinding binding))
+        if (!TryResolveBinding(__originalMethod, __instance, out PatchedPropertyBinding binding))
         {
             return;
         }
 
         MonsterOverride? ov;
-        if (PreviewOverrideScope.TryGetMonsterOverride(out MonsterOverride? previewOverride))
+        if (PreviewOverrideScope.TryGetMonsterOverride(binding.EntityId, out MonsterOverride? previewOverride))
         {
             ov = previewOverride;
         }
@@ -187,6 +341,11 @@ public sealed class DataMonsterPatcher
             {
                 value += extraVal;
             }
+        }
+
+        if (spec.DreadDelta is int dreadDelta and not 0 && IsDreadActiveSafe())
+        {
+            value += dreadDelta;
         }
 
         __result = value;

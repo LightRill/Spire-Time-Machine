@@ -47,7 +47,7 @@ public sealed partial class TimeMachineScreenController
         title.HorizontalAlignment = HorizontalAlignment.Center;
         column.AddChild(title);
         string ruleKey = $"STM_SCREEN.RULE.{id.Entry}.{snapshot?.TargetVersion ?? "latest"}";
-        string fallback = snapshot?.Entry.GetLocalizedSummary(lang) ?? (lang == "eng" ? "Current game rule" : "当前游戏规则");
+        string fallback = snapshot?.Entry.GetLocalizedSummary(lang) ?? (IsEnglish(lang) ? "Current game rule" : "当前游戏规则");
         var rule = CreateLabel(Loc(ruleKey, fallback), 17, SoftCream);
         rule.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         column.AddChild(rule);

@@ -1156,7 +1156,7 @@
       "entityId": "CARD.SEEKER_STRIKE",
       "className": "SeekerStrike",
       "entityKind": "Card",
-      "group": "Regent",
+      "group": "Colorless",
       "tier": "DataOnly",
       "directions": [
         "PlayerBuff"
@@ -1276,7 +1276,7 @@
       "group": "Necrobinder",
       "tier": "DataOnly",
       "directions": [
-        "MixedLeansNerf"
+        "PlayerNerf"
       ],
       "summary": {
         "zhs": "基础费用 6→9，升级效果由「伤害 +6 (33→39)」改为「费用 -2 (9→7)」",
@@ -1546,7 +1546,7 @@
       "entityId": "CARD.VOID_FORM",
       "className": "VoidForm",
       "entityKind": "Card",
-      "group": "Defect",
+      "group": "Regent",
       "tier": "DataOnly",
       "directions": [
         "PlayerNerf"
@@ -1639,7 +1639,7 @@
       "entityId": "CARD.BREAK",
       "className": "Break",
       "entityKind": "Card",
-      "group": "Ancient",
+      "group": "Ironclad",
       "tier": "DataOnly",
       "directions": [
         "PlayerBuff"
@@ -1963,7 +1963,7 @@
     {
       "entityId": "RELIC.LEAFY_POULTICE",
       "className": "LeafyPoultice",
-      "entityKind": "Relic",
+      "entityKind": "Ancient",
       "group": "Ancient",
       "tier": "DataOnly",
       "directions": [
@@ -2086,7 +2086,7 @@
     {
       "entityId": "RELIC.PRECARIOUS_SHEARS",
       "className": "PrecariousShears",
-      "entityKind": "Relic",
+      "entityKind": "Ancient",
       "group": "Ancient",
       "tier": "DataOnly",
       "directions": [
@@ -2117,7 +2117,7 @@
     {
       "entityId": "RELIC.PRESERVED_FOG",
       "className": "PreservedFog",
-      "entityKind": "Relic",
+      "entityKind": "Ancient",
       "group": "Ancient",
       "tier": "DataOnly",
       "directions": [
@@ -2264,7 +2264,7 @@
     {
       "entityId": "RELIC.TRI_BOOMERANG",
       "className": "TriBoomerang",
-      "entityKind": "Relic",
+      "entityKind": "Ancient",
       "group": "Ancient",
       "tier": "FullRework",
       "directions": [
@@ -2701,7 +2701,16 @@
         "eng": "Normal encounter partner changed from Bowlbug (Egg/Silk) to Turn-1 Dazed Chomper"
       },
       "rollbackTo": {
-        "handlerId": "MONSTER.TUNNELER@0.99.1"
+        "handlerId": "MONSTER.TUNNELER@0.99.1",
+        "monster": {
+          "intProperties": {
+            "FromBelowDamage": {
+              "base": 23,
+              "ascension": 26,
+              "ascensionLevel": "DeadlyEnemies"
+            }
+          }
+        }
       }
     },
     {
@@ -2925,7 +2934,7 @@
       "entityId": "EVENT.DENSE_VEGETATION",
       "className": "DenseVegetation",
       "entityKind": "Event",
-      "group": "Event",
+      "group": "Act1",
       "tier": "FullRework",
       "directions": [
         "MixedLeansNerf"
@@ -2957,7 +2966,7 @@
       "entityId": "EVENT.ENDLESS_CONVEYOR",
       "className": "EndlessConveyor",
       "entityKind": "Event",
-      "group": "Event",
+      "group": "Act1",
       "tier": "BehaviorPatch",
       "directions": [
         "PlayerNerf"
@@ -2987,7 +2996,7 @@
       "entityId": "EVENT.MORPHIC_GROVE",
       "className": "MorphicGrove",
       "entityKind": "Event",
-      "group": "Event",
+      "group": "Act1",
       "tier": "BehaviorPatch",
       "directions": [
         "PlayerNerf"
@@ -3012,7 +3021,7 @@
       "entityId": "EVENT.SPIRIT_GRAFTER",
       "className": "SpiritGrafter",
       "entityKind": "Event",
-      "group": "Event",
+      "group": "Act2",
       "tier": "FullRework",
       "directions": [
         "MixedLeansNerf"
@@ -3042,7 +3051,7 @@
       "entityId": "EVENT.WATERLOGGED_SCRIPTORIUM",
       "className": "WaterloggedScriptorium",
       "entityKind": "Event",
-      "group": "Event",
+      "group": "Act1",
       "tier": "BehaviorPatch",
       "directions": [
         "PlayerBuff"
@@ -3065,7 +3074,7 @@
       "entityId": "EVENT.WHISPERING_HOLLOW",
       "className": "WhisperingHollow",
       "entityKind": "Event",
-      "group": "Event",
+      "group": "Act1",
       "tier": "BehaviorPatch",
       "directions": [
         "PlayerBuff"
@@ -3237,7 +3246,7 @@
       "entityId": "EVENT.ROUND_TEA_PARTY",
       "className": "RoundTeaParty",
       "entityKind": "Event",
-      "group": "Event",
+      "group": "Act3",
       "tier": "BehaviorPatch",
       "directions": [
         "MixedNeutral"

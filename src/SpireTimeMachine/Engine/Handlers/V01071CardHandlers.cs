@@ -279,15 +279,18 @@ public sealed class PactsEndV01032Handler : IBalanceRollbackHandler
 
     private static void AfterIsPlayable(CardModel __instance, ref bool __result)
     {
-        if (__instance is PactsEnd card && _isActive() && card.Owner != null && card.CombatState != null)
+        if (__instance is PactsEnd card &&
+            PreviewOverrideScope.IsVersionActiveForEntity(card, "CARD.PACTS_END", _isActive, "0.103.2") &&
+            card.Owner != null &&
+            card.CombatState != null)
         {
             __result = CardPile.GetCards(card.Owner, PileType.Exhaust).Count() >= card.DynamicVars.Cards.IntValue;
         }
     }
 
-    private static void AfterShouldGlowGold(ref bool __result)
+    private static void AfterShouldGlowGold(PactsEnd __instance, ref bool __result)
     {
-        if (_isActive())
+        if (PreviewOverrideScope.IsVersionActiveForEntity(__instance, "CARD.PACTS_END", _isActive, "0.103.2"))
         {
             __result = false;
         }
@@ -797,9 +800,9 @@ public sealed class SwordSageV01032Handler : IBalanceRollbackHandler
         return false;
     }
 
-    private static bool BeforePowerExtraHoverTips(ref IEnumerable<IHoverTip> __result)
+    private static bool BeforePowerExtraHoverTips(SwordSagePower __instance, ref IEnumerable<IHoverTip> __result)
     {
-        if (!_isActive())
+        if (!PreviewOverrideScope.IsVersionActiveForEntity(__instance, "CARD.SWORD_SAGE", _isActive, "0.103.2"))
         {
             return true;
         }

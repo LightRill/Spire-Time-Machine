@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Buffers.Text;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -306,10 +307,7 @@ public static class ProfileShareCode
             else
             {
                 int bodyLen = packet.Length - HeaderBytes;
-                if (bodyLen > MaxPayloadBytes)
-                    throw new ShareCodeBudgetException("Share code payload exceeds the size limit.");
-                rawBody = new byte[bodyLen];
-                if (bodyLen > 0) Buffer.BlockCopy(packet, HeaderBytes, rawBody, 0, bodyLen);
+                rawBody = bodyLen > 0 ? packet.AsSpan(HeaderBytes, bodyLen).ToArray() : Array.Empty<byte>();
             }
 
             var timelines = table.Entries;
@@ -571,42 +569,25 @@ public static class ProfileShareCode
     }
 
     private static string ToBase64Url(byte[] bytes)
-    {
-        return Convert.ToBase64String(bytes)
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
-    }
+        => Base64Url.EncodeToString(bytes);
 
     private static byte[] FromBase64Url(string base64Url)
     {
-        string base64 = base64Url.Replace('-', '+').Replace('_', '/');
-        int mod = base64.Length % 4;
-        if (mod == 1)
+        ReadOnlySpan<char> chars = base64Url.AsSpan();
+        if (chars.Length % 4 == 1)
             throw new FormatException("Invalid Base64Url length.");
-        if (mod != 0)
-        {
-            base64 = base64.PadRight(base64.Length + (4 - mod), '=');
-        }
-        if (base64.Length > (MaxCompressedBytes + 2) / 3 * 4)
+        if (chars.Length > (MaxCompressedBytes + 2) / 3 * 4)
             throw new ShareCodeBudgetException("Compressed share code exceeds the size limit.");
-        byte[] bytes = Convert.FromBase64String(base64);
-        if (bytes.Length > MaxCompressedBytes)
+        int maxDecodedLength = Base64Url.GetMaxDecodedLength(chars.Length);
+        if (maxDecodedLength > MaxCompressedBytes)
             throw new ShareCodeBudgetException("Compressed share code exceeds the size limit.");
-        return bytes;
-    }
 
-    internal static bool TryReadSelection(JsonProperty property, out string id, out string version)
-    {
-        id = property.Name.Trim().ToUpperInvariant();
-        version = string.Empty;
-        if (id.Length == 0 || property.Name.Length > MaxEntityIdLength || property.Value.ValueKind != JsonValueKind.String)
-            return false;
-        string? value = property.Value.GetString();
-        if (value is null || value.Length > MaxVersionLength)
-            return false;
-        version = VersionComparer.Normalize(value);
-        return version.Length != 0;
+        byte[] buffer = new byte[maxDecodedLength];
+        if (!Base64Url.TryDecodeFromChars(chars, buffer, out int bytesWritten))
+            throw new FormatException("Invalid Base64Url share code payload.");
+        if (bytesWritten > MaxCompressedBytes)
+            throw new ShareCodeBudgetException("Compressed share code exceeds the size limit.");
+        return bytesWritten == buffer.Length ? buffer : buffer[..bytesWritten];
     }
 
     private static string SerializeCanonicalSelection(IReadOnlyDictionary<string, string> selection)

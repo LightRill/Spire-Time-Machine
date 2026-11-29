@@ -99,24 +99,20 @@ public sealed class RocketV0991Handler : IBalanceRollbackHandler
 }
 
 /// <summary>
-/// v0.103.2 -> v0.99.1: All three Decimillipede segments (Front, Middle, Back) share DecimillipedeSegment's
-/// initial HP range 42-48 (A8: 48-56) instead of 40-46 (A8: 46-52).
-/// Verified line-for-line against decompiled v0.99.1 DecimillipedeSegment.cs.
+/// v0.103.2 -> v0.99.1: Provides shared bestiary move names for all three Decimillipede segments
+/// (Front, Middle, Back). Shared initial HP range (42-48 / A8: 48-56) is patched directly by DataMonsterPatcher.
 /// </summary>
 public sealed class DecimillipedeV0991Handler : IBalanceRollbackHandler
 {
-    private static Func<bool> _isActive = static () => false;
-
     public string HandlerId => "MONSTER.DECIMILLIPEDE_SEGMENT_FRONT@0.99.1";
     public string EntityId => "MONSTER.DECIMILLIPEDE_SEGMENT_FRONT";
     public string TargetVersion => "0.99.1";
 
     public bool CheckCompatibility(out string? reason)
     {
-        if (AccessTools.PropertyGetter(typeof(DecimillipedeSegment), nameof(DecimillipedeSegment.MinInitialHp)) == null ||
-            AccessTools.PropertyGetter(typeof(DecimillipedeSegment), nameof(DecimillipedeSegment.MaxInitialHp)) == null)
+        if (AccessTools.DeclaredMethod(typeof(MonsterModel), "GetBestiaryMoveName", [typeof(string)]) == null)
         {
-            reason = "Missing DecimillipedeSegment.MinInitialHp or MaxInitialHp.";
+            reason = "Missing MonsterModel.GetBestiaryMoveName.";
             return false;
         }
         reason = null;
@@ -125,15 +121,7 @@ public sealed class DecimillipedeV0991Handler : IBalanceRollbackHandler
 
     public void Install(Harmony harmony, Func<bool> isActive)
     {
-        _isActive = isActive;
-
-        harmony.Patch(
-            AccessTools.PropertyGetter(typeof(DecimillipedeSegment), nameof(DecimillipedeSegment.MinInitialHp))!,
-            postfix: new HarmonyMethod(typeof(DecimillipedeV0991Handler), nameof(AfterMinInitialHp)));
-        harmony.Patch(
-            AccessTools.PropertyGetter(typeof(DecimillipedeSegment), nameof(DecimillipedeSegment.MaxInitialHp))!,
-            postfix: new HarmonyMethod(typeof(DecimillipedeV0991Handler), nameof(AfterMaxInitialHp)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(MonsterModel), "GetBestiaryMoveName", [typeof(string)]),
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(MonsterModel), "GetBestiaryMoveName", [typeof(string)])!,
             postfix: new HarmonyMethod(typeof(DecimillipedeV0991Handler), nameof(AfterBestiaryMoveName)));
     }
 
@@ -143,22 +131,6 @@ public sealed class DecimillipedeV0991Handler : IBalanceRollbackHandler
         if (__instance is not DecimillipedeSegment || __result.Exists()) return;
         var shared = new LocString("monsters", $"DECIMILLIPEDE_SEGMENT.moves.{moveId}.title");
         if (shared.Exists()) __result = shared;
-    }
-
-    private static void AfterMinInitialHp(DecimillipedeSegment __instance, ref int __result)
-    {
-        if (PreviewOverrideScope.IsVersionActiveForEntity(__instance, "MONSTER.DECIMILLIPEDE_SEGMENT_FRONT", _isActive, "0.99.1"))
-        {
-            __result = AscensionHelper.GetValueIfAscension(AscensionLevel.ToughEnemies, 48, 42);
-        }
-    }
-
-    private static void AfterMaxInitialHp(DecimillipedeSegment __instance, ref int __result)
-    {
-        if (PreviewOverrideScope.IsVersionActiveForEntity(__instance, "MONSTER.DECIMILLIPEDE_SEGMENT_FRONT", _isActive, "0.99.1"))
-        {
-            __result = AscensionHelper.GetValueIfAscension(AscensionLevel.ToughEnemies, 56, 48);
-        }
     }
 }
 

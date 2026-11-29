@@ -51,9 +51,31 @@ internal static partial class Program
             && diffs.Any(d => d.EntityId == other)
             && diffs.Any(d => d.EntityId == known && d.IsIncompatibleLocally), "Compare every decoded entry before local filtering");
         Assert(profiles.ImportShareCode(code, out var imported, out _) == ProfileMutationStatus.Applied
-            && imported.AppliedCount == 1 && imported.SkippedUnknown.Count == 0
+            && imported.AppliedCount == 1
             && imported.Isolated.SequenceEqual(new[] {known + "@" + version}), "Surface isolated selections on import");
         Assert(profiles.SelectedVersions.ContainsKey(known) && !profiles.EffectiveSelectedVersions.ContainsKey(known), "Bulk input keeps isolation");
+        // ExportShareCode encodes EffectiveSelectedVersions (omitting locally quarantined entries) so it aligns 100% with EffectiveFingerprint.
+        string exportedWhileIsolated = profiles.ExportShareCode();
+        Assert(ProfileShareCode.TryDecode(exportedWhileIsolated, registry, out var decWhileIsolated, out _)
+            && decWhileIsolated.Count == 1
+            && !decWhileIsolated.ContainsKey(known)
+            && decWhileIsolated.TryGetValue(other, out string? otherVer) && otherVer == version
+            && ProfileShareCode.ComputeFingerprint(decWhileIsolated) == profiles.EffectiveFingerprint,
+            "ExportShareCode must encode only EffectiveSelectedVersions and match EffectiveFingerprint");
+        Assert(profiles.CompareWithShareCode(exportedWhileIsolated, out string selfFp, out var selfDiffs, out _)
+            && selfDiffs.Count == 0 && selfFp == profiles.EffectiveFingerprint,
+            "Comparing against our own exported code must report zero differences even with quarantined local preferences");
+
+        // Obsolete non-registry keys persisted in local profile.json must be ignored during CompareWithShareCode.
+        string obsoleteDisk = "{\"selectedVersionByEntity\":{\"CARD.OBSOLETE_REMOVED_ENTRY\":\"0.99.1\",\"" + other + "\":\"" + version + "\"}}";
+        var obsoleteProfiles = new ProfileManager(registry, () => obsoleteDisk, _ => { });
+        obsoleteProfiles.Load();
+        Assert(obsoleteProfiles.SelectedVersions.ContainsKey("CARD.OBSOLETE_REMOVED_ENTRY")
+            && !obsoleteProfiles.EffectiveSelectedVersions.ContainsKey("CARD.OBSOLETE_REMOVED_ENTRY"),
+            "Obsolete local keys stay out of EffectiveSelectedVersions");
+        Assert(obsoleteProfiles.CompareWithShareCode(exportedWhileIsolated, out _, out var obsoleteDiffs, out _)
+            && obsoleteDiffs.Count == 0,
+            "CompareWithShareCode must ignore obsolete local keys not present in the registry");
         var futureRegistry = new RollbackRegistry();
         futureRegistry.LoadFromPatchFiles(registry.PatchFiles.Append(new PatchFile
         {
@@ -82,6 +104,34 @@ internal static partial class Program
             && boundDiffs.Count == 0 && boundChecksum == profiles.Fingerprint, "Compare against the same run represented by the exported code");
         profiles.ExitRunOverride();
         Assert(writes == beforeOverride && profiles.EffectiveSelectedVersions.Count == 2, "Leaving a run restores the menu without writing the bound rules");
+
+        // Concurrent quarantined selection + active run override: ExportShareCode and CompareWithShareCode
+        // must both operate on EffectiveSelectedVersions (omitting the quarantined run-bound entry) and match EffectiveFingerprint.
+        compatible = false;
+        profiles.RebuildActiveSnapshots();
+        profiles.EnterRunOverride(new Dictionary<string, string> { [known] = version, [other] = version });
+        try
+        {
+            string runExported = profiles.ExportShareCode();
+            Assert(ProfileShareCode.TryDecode(runExported, registry, out var decRun, out _)
+                && decRun.Count == 1
+                && !decRun.ContainsKey(known)
+                && decRun.TryGetValue(other, out string? runOtherVer) && runOtherVer == version
+                && ProfileShareCode.ComputeFingerprint(decRun) == profiles.EffectiveFingerprint,
+                "Run override with quarantined entry must export only EffectiveSelectedVersions matching EffectiveFingerprint");
+            Assert(profiles.CompareWithShareCode(runExported, out string runSelfFp, out var runSelfDiffs, out _)
+                && runSelfDiffs.Count == 0 && runSelfFp == profiles.EffectiveFingerprint,
+                "CompareWithShareCode against own run-override export must report zero diffs even when quarantined");
+            Assert(profiles.CompareWithShareCode(code, out _, out var runPeerDiffs, out _)
+                && runPeerDiffs.Count == 1 && runPeerDiffs[0].EntityId == known && runPeerDiffs[0].IsIncompatibleLocally,
+                "CompareWithShareCode during quarantined run override must still flag peer's incompatible entry");
+        }
+        finally
+        {
+            profiles.ExitRunOverride();
+            compatible = true;
+            profiles.RebuildActiveSnapshots();
+        }
 
         string rawBefore = profiles.Fingerprint;
         string deflateBombCode = MakeDeflateBombCode(registry);
@@ -212,6 +262,9 @@ internal static partial class Program
         foreach (var (input, expected) in new[] {
             (" ", ShareCodeErrorKind.Empty), (new string('A', ProfileShareCode.MaxCodeLength + 1), ShareCodeErrorKind.TooLong),
             ("unrecognized", ShareCodeErrorKind.InvalidFormat), ("STM1:00000000:AAAA", ShareCodeErrorKind.InvalidFormat),
+            ("STM2:A", ShareCodeErrorKind.InvalidFormat), ("STM2:AAAA+AAA", ShareCodeErrorKind.InvalidFormat),
+            ("STM2:AAAA=", ShareCodeErrorKind.InvalidFormat),
+            ("STM2:" + new string('A', ProfileShareCode.MaxCodeLength), ShareCodeErrorKind.TooLong),
             (otherManifest, ShareCodeErrorKind.ManifestMismatch), (tamperedV2, ShareCodeErrorKind.ChecksumMismatch),
             (deflateBombCode, ShareCodeErrorKind.BudgetExceeded), ("STM2:AA", ShareCodeErrorKind.MalformedPayload) })
         {

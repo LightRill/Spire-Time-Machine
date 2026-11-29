@@ -126,12 +126,12 @@
       "entityId": "MONSTER.AXEBOT",
       "className": "Axebot",
       "entityKind": "Monster",
-      "group": "Act2",
+      "group": "Act3",
       "tier": "DataOnly",
       "directions": ["PlayerNerf"],
       "summary": {
-        "zhs": "上勾锤击 12(14)→14(18)，两连击 9(10)→10(11)，复活不再加 10 最大生命，生命 70-78(A8:76-86)",
-        "eng": "Hammer Uppercut 12(14)→14(18), One-Two 9(10)→10(11), no +10 Max HP on respawn, HP 70-78(76-86)"
+        "zhs": "上勾锤击 12(14)→14(18)，两连击 9(10)→10(11)，新增每次复活 +10 最大生命（旧版生命 70-78 / A8:76-86）",
+        "eng": "Hammer Uppercut 12(14)→14(18), One-Two 9(10)→10(11), added +10 Max HP per respawn (was 70-78 / A8:76-86 HP)"
       },
       "rollbackTo": {
         "monster": {
@@ -196,7 +196,7 @@
       "entityId": "MONSTER.GLOBE_HEAD",
       "className": "GlobeHead",
       "entityKind": "Monster",
-      "group": "Act2",
+      "group": "Act3",
       "tier": "DataOnly",
       "directions": ["PlayerNerf"],
       "summary": {
@@ -215,7 +215,7 @@
       "entityId": "MONSTER.LOUSE_PROGENITOR",
       "className": "LouseProgenitor",
       "entityKind": "Monster",
-      "group": "Act1",
+      "group": "Act2",
       "tier": "DataOnly",
       "directions": ["PlayerNerf"],
       "summary": {
@@ -234,7 +234,7 @@
       "entityId": "MONSTER.SOUL_FYSH",
       "className": "SoulFysh",
       "entityKind": "Monster",
-      "group": "Act2",
+      "group": "Act1",
       "tier": "DataOnly",
       "directions": ["PlayerNerf"],
       "summary": {
@@ -263,7 +263,7 @@
       "rollbackTo": {
         "monster": {
           "intProperties": {
-            "StrongTackleDamage": { "base": 18, "ascension": 19, "ascensionLevel": "DeadlyEnemies" },
+            "StrongTackleDamage": { "base": 18, "ascension": 19, "ascensionLevel": "DeadlyEnemies", "dreadDelta": 5 },
             "WeakTackleDamage": { "base": 14, "ascension": 15, "ascensionLevel": "DeadlyEnemies" },
             "TackleDamage": { "base": 18, "ascension": 19, "ascensionLevel": "DeadlyEnemies" }
           }
@@ -351,7 +351,7 @@
       "entityKind": "Card",
       "group": "Ironclad",
       "tier": "DataOnly",
-      "directions": ["MixedLeansBuff"],
+      "directions": ["MixedNeutral"],
       "summary": {
         "zhs": "格挡 7(8)→6(7)，稀有度 罕见→普通",
         "eng": "Block 7(8)→6(7), Rarity Uncommon→Common"
@@ -1594,7 +1594,7 @@
       "entityKind": "Card",
       "group": "Defect",
       "tier": "BehaviorPatch",
-      "directions": ["PlayerNerf"],
+      "directions": ["MixedLeansNerf"],
       "summary": {
         "zhs": "移除抽 1(2) 张牌效果，升级由多抽 1 张改为多得 1 点能量",
         "eng": "Removed Draw 1(2); upgrade changed from +1 Draw to +1 Energy"

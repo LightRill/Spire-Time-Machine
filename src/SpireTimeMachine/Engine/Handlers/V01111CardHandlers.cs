@@ -368,9 +368,9 @@ public sealed class TankV01071Handler : IBalanceRollbackHandler
             postfix: new HarmonyMethod(typeof(TankV01071Handler), nameof(AfterTankPowerCanonicalVars)));
     }
 
-    private static void AfterTankPowerCanonicalVars(ref IEnumerable<DynamicVar> __result)
+    private static void AfterTankPowerCanonicalVars(TankPower __instance, ref IEnumerable<DynamicVar> __result)
     {
-        if (!_isActive())
+        if (!PreviewOverrideScope.IsVersionActiveForEntity(__instance, "CARD.TANK", _isActive, "0.107.1"))
         {
             return;
         }
@@ -1130,9 +1130,9 @@ public sealed class WellLaidPlansV01071Handler : IBalanceRollbackHandler
         await PowerCmd.Apply<WellLaidPlansPower>(choiceContext, card.Owner.Creature, card.DynamicVars["RetainAmount"].BaseValue, card.Owner.Creature, card);
     }
 
-    private static void AfterPowerStackType(ref PowerStackType __result)
+    private static void AfterPowerStackType(WellLaidPlansPower __instance, ref PowerStackType __result)
     {
-        if (_isActive())
+        if (PreviewOverrideScope.IsVersionActiveForEntity(__instance, "CARD.WELL_LAID_PLANS", _isActive, "0.107.1"))
         {
             __result = PowerStackType.Counter;
         }

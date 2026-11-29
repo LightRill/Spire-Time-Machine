@@ -207,7 +207,7 @@ public sealed partial class TimeMachineScreenController
         content.AddChild(CreatePatchHistoryPanel(timeline, lang));
 
         var tipLbl = CreateLabel(
-            lang == "eng"
+            IsEnglish(lang)
                 ? "Green = lower monster stat · Red = higher monster stat · Applies on next run"
                 : "绿字 = 怪物数值降低 · 红字 = 怪物数值提高 · 下一局生效",
             13,
@@ -262,8 +262,8 @@ public sealed partial class TimeMachineScreenController
             ascHpColor = PickMonsterDiffColor(stats.AscMinHp, compareAgainst.AscMinHp, lowerIsBetterForPlayer: true);
         }
 
-        col.AddChild(CreateDossierStatLine(lang == "eng" ? "Base HP" : "普通初始生命", baseHpText, baseHpColor, highlightHp));
-        col.AddChild(CreateDossierStatLine(lang == "eng" ? "Ascension A8 HP" : "进阶 A8 生命", ascHpText, ascHpColor, highlightHp));
+        col.AddChild(CreateDossierStatLine(IsEnglish(lang) ? "Base HP" : "普通初始生命", baseHpText, baseHpColor, highlightHp));
+        col.AddChild(CreateDossierStatLine(IsEnglish(lang) ? "Ascension A8 HP" : "进阶 A8 生命", ascHpText, ascHpColor, highlightHp));
 
         if (trackedProps.Count > 0)
         {
@@ -281,13 +281,14 @@ public sealed partial class TimeMachineScreenController
                 Color valColor = SoftCream;
                 if (compareAgainst != null && compareAgainst.Props.TryGetValue(propName, out var prev))
                 {
+                    bool lowerIsBetterForPlayer = !string.Equals(propName, "SkulkingColonyHardenedShell", StringComparison.Ordinal);
                     if (cur.BaseVal != prev.BaseVal)
                     {
-                        valColor = PickMonsterDiffColor(cur.BaseVal, prev.BaseVal, lowerIsBetterForPlayer: true);
+                        valColor = PickMonsterDiffColor(cur.BaseVal, prev.BaseVal, lowerIsBetterForPlayer);
                     }
                     else if (cur.AscVal != prev.AscVal)
                     {
-                        valColor = PickMonsterDiffColor(cur.AscVal, prev.AscVal, lowerIsBetterForPlayer: true);
+                        valColor = PickMonsterDiffColor(cur.AscVal, prev.AscVal, lowerIsBetterForPlayer);
                     }
                     else if (!string.Equals(cur.CustomText, prev.CustomText, StringComparison.Ordinal))
                     {
@@ -442,8 +443,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool beforeBlock = snapshot?.Entry.RollbackTo.HandlerId == HistoricalPowerHandlers.ExoskeletonDamageCapHandlerId;
                     string cap = beforeBlock
-                        ? (lang == "eng" ? "Damage capped at 9 before Block" : "格挡前伤害上限 9")
-                        : (lang == "eng" ? "HP loss capped at 9 after Block" : "格挡后生命损失上限 9");
+                        ? (IsEnglish(lang) ? "Damage capped at 9 before Block" : "格挡前伤害上限 9")
+                        : (IsEnglish(lang) ? "HP loss capped at 9 after Block" : "格挡后生命损失上限 9");
                     bundle.Props[propName] = (null, null, cap);
                     continue;
                 }
@@ -456,8 +457,8 @@ public sealed partial class TimeMachineScreenController
                                   ov.IntProperties.TryGetValue("RespawnMaxHpBonus", out MonsterIntValue? spec) &&
                                   spec.Base == 0;
                     bundle.Props[propName] = zeroed
-                        ? (0, 0, lang == "eng" ? "0 (Disabled)" : "0（复活不加血）")
-                        : (10, 10, lang == "eng" ? "+10 / Respawn" : "每次复活 +10");
+                        ? (0, 0, IsEnglish(lang) ? "0 (Disabled)" : "0（复活不加血）")
+                        : (10, 10, IsEnglish(lang) ? "+10 / Respawn" : "每次复活 +10");
                     continue;
                 }
 
@@ -465,8 +466,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is103
-                        ? (null, null, lang == "eng" ? "2 Axebots · Random AI (+4 Str Sharpen, 1 Wk/Fr)" : "两台机器人 · 随机AI（打磨+4力、1弱1脆）")
-                        : (null, null, lang == "eng" ? "1 Axebot · Alternating (2 Weak / 2 Frail)" : "单台机器人 · 固定交替（2弱2脆）");
+                        ? (null, null, IsEnglish(lang) ? "2 Axebots · Random AI (+4 Str Sharpen, 1 Wk/Fr)" : "两台机器人 · 随机AI（打磨+4力、1弱1脆）")
+                        : (null, null, IsEnglish(lang) ? "1 Axebot · Alternating (2 Weak / 2 Frail)" : "单台机器人 · 固定交替（2弱2脆）");
                     continue;
                 }
 
@@ -474,8 +475,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is103
-                        ? (null, null, lang == "eng" ? "1st hit/turn gives attacker +1 Energy" : "每回合首击给攻击者 +1 能量")
-                        : (null, null, lang == "eng" ? "Afflicts Skills with Tainted (2 / A9:3)" : "技能牌附加污秽（2 / A9:3）");
+                        ? (null, null, IsEnglish(lang) ? "1st hit/turn gives attacker +1 Energy" : "每回合首击给攻击者 +1 能量")
+                        : (null, null, IsEnglish(lang) ? "Afflicts Skills with Tainted (2 / A9:3)" : "技能牌附加污秽（2 / A9:3）");
                     continue;
                 }
 
@@ -484,15 +485,15 @@ public sealed partial class TimeMachineScreenController
                     string? ver = snapshot?.TargetVersion;
                     if (string.Equals(ver, "0.103.2", StringComparison.OrdinalIgnoreCase))
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng" ? "Radiate 16(A9:18) + 16(18) Blk" : "辐射 16(A9:18)伤 + 16(18)格挡");
+                        bundle.Props[propName] = (null, null, IsEnglish(lang) ? "Radiate 16(A9:18) + 16(18) Blk" : "辐射 16(A9:18)伤 + 16(18)格挡");
                     }
                     else if (string.Equals(ver, "0.111.1", StringComparison.OrdinalIgnoreCase))
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng" ? "Radiate 11(A9:13) + 11(13) Blk" : "辐射 11(A9:13)伤 + 11(13)格挡");
+                        bundle.Props[propName] = (null, null, IsEnglish(lang) ? "Radiate 11(A9:13) + 11(13) Blk" : "辐射 11(A9:13)伤 + 11(13)格挡");
                     }
                     else
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng" ? "Jab 15(A9:17) dmg" : "刺击 15(A9:17)伤");
+                        bundle.Props[propName] = (null, null, IsEnglish(lang) ? "Jab 15(A9:17) dmg" : "刺击 15(A9:17)伤");
                     }
                     continue;
                 }
@@ -502,15 +503,15 @@ public sealed partial class TimeMachineScreenController
                     string? ver = snapshot?.TargetVersion;
                     if (string.Equals(ver, "0.103.2", StringComparison.OrdinalIgnoreCase))
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng" ? "Pulsate 20(22) Blk + 4(5) Str" : "脉动 20(A8:22)格挡 + 4(A9:5)力量");
+                        bundle.Props[propName] = (null, null, IsEnglish(lang) ? "Pulsate 20(22) Blk + 4(5) Str" : "脉动 20(A8:22)格挡 + 4(A9:5)力量");
                     }
                     else if (string.Equals(ver, "0.111.1", StringComparison.OrdinalIgnoreCase))
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng" ? "Pulsate 8(10) + 20(22) Blk" : "脉动 8(10)伤 + 20(A8:22)格挡");
+                        bundle.Props[propName] = (null, null, IsEnglish(lang) ? "Pulsate 8(10) + 20(22) Blk" : "脉动 8(10)伤 + 20(A8:22)格挡");
                     }
                     else
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng" ? "Pulsate 8(10) + 1 Vuln" : "脉动 8(10)伤 + 1 易伤");
+                        bundle.Props[propName] = (null, null, IsEnglish(lang) ? "Pulsate 8(10) + 1 Vuln" : "脉动 8(10)伤 + 1 易伤");
                     }
                     continue;
                 }
@@ -519,8 +520,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is103
-                        ? (15, 15, lang == "eng" ? "15 dmg / turn" : "每回合最多 15 伤")
-                        : (20, 20, lang == "eng" ? "20 dmg / turn" : "每回合最多 20 伤");
+                        ? (15, 15, IsEnglish(lang) ? "15 dmg / turn" : "每回合最多 15 伤")
+                        : (20, 20, IsEnglish(lang) ? "20 dmg / turn" : "每回合最多 20 伤");
                     continue;
                 }
 
@@ -529,19 +530,19 @@ public sealed partial class TimeMachineScreenController
                     string? ver = snapshot?.TargetVersion;
                     if (string.Equals(ver, "0.99.1", StringComparison.OrdinalIgnoreCase))
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "Smash 9(11)+4 Dazed → Zoom 16(17) → Inertia 10(13) Blk+3 Str → Super Crab 6(7)×2"
                             : "重击 9(11)+4晕眩 → 猛冲 16(17) → 惯性 10(13)挡+3力 → 超级蟹 6(7)×2");
                     }
                     else if (string.Equals(ver, "0.103.2", StringComparison.OrdinalIgnoreCase))
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "T1 Smash 12(13) → T2 Zoom + 10(13) Blk → Inertia → Stabs"
                             : "T1 重击 12(13) → T2 猛冲 + 10(13)格挡 → 惯性 → 刺击");
                     }
                     else
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "T1/T2 Zoom 14(16) (no Block) → Inertia → Stabs"
                             : "T1/T2 连续猛冲 14(16)（无格挡）→ 惯性 → 刺击");
                     }
@@ -553,19 +554,19 @@ public sealed partial class TimeMachineScreenController
                     string? ver = snapshot?.TargetVersion;
                     if (string.Equals(ver, "0.99.1", StringComparison.OrdinalIgnoreCase))
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "T1 Ram 10(11)+2 Wound → Even Haunt (2 Wk/Fr/Vuln) · Odd Random"
                             : "T1 撞击速度 10(11)+2伤口 → 偶数回合闹鬼(2弱/脆/易) · 奇数随机");
                     }
                     else if (string.Equals(ver, "0.103.2", StringComparison.OrdinalIgnoreCase))
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "T1 5 Dazed → Random (Ram 10/11+1 Wk, Swipe, Stomp)"
                             : "T1 5晕眩 → 随机（撞击速度10/11+1弱、扫击、践踏）");
                     }
                     else
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "T1 3 Weak + 5 Dazed → Swipe / Stomp loop"
                             : "T1 3虚弱 + 5晕眩 → 严格交替扫击/践踏");
                     }
@@ -576,8 +577,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is103
-                        ? (null, null, lang == "eng" ? "Ready → Strong → Fast (1 Weak)" : "准备 → 强力拳 → 快速拳（1 虚弱）")
-                        : (null, null, lang == "eng" ? "Ready → Fast (1 Frail) → Strong" : "准备 → 快速拳（1 脆弱）→ 强力拳");
+                        ? (null, null, IsEnglish(lang) ? "Ready → Strong → Fast (1 Weak)" : "准备 → 强力拳 → 快速拳（1 虚弱）")
+                        : (null, null, IsEnglish(lang) ? "Ready → Fast (1 Frail) → Strong" : "准备 → 快速拳（1 脆弱）→ 强力拳");
                     continue;
                 }
 
@@ -585,8 +586,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is103 = string.Equals(snapshot?.TargetVersion, "0.103.2", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is103
-                        ? (null, null, lang == "eng" ? "+3 Str per player hit" : "每命中 1 名玩家获得 +3 力量")
-                        : (null, null, lang == "eng" ? "Flat +3 Str per hit wave" : "每次攻击最多获得 +3 力量");
+                        ? (null, null, IsEnglish(lang) ? "+3 Str per player hit" : "每命中 1 名玩家获得 +3 力量")
+                        : (null, null, IsEnglish(lang) ? "Flat +3 Str per hit wave" : "每次攻击最多获得 +3 力量");
                     continue;
                 }
 
@@ -594,8 +595,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is991
-                        ? (5, 5, lang == "eng" ? "+5 Str + 99 Block" : "+5 力量 + 99 格挡")
-                        : (6, 6, lang == "eng" ? "+6 Str + 99 Block" : "+6 力量 + 99 格挡");
+                        ? (5, 5, IsEnglish(lang) ? "+5 Str + 99 Block" : "+5 力量 + 99 格挡")
+                        : (6, 6, IsEnglish(lang) ? "+6 Str + 99 Block" : "+6 力量 + 99 格挡");
                     continue;
                 }
 
@@ -603,8 +604,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is991
-                        ? (48, 56, lang == "eng" ? "Front/Mid/Back: 42-48 (A8: 48-56)" : "前/中/后三节同步：42-48 (A8: 48-56)")
-                        : (46, 52, lang == "eng" ? "Front/Mid/Back: 40-46 (A8: 46-52)" : "前/中/后三节同步：40-46 (A8: 46-52)");
+                        ? (48, 56, IsEnglish(lang) ? "Front/Mid/Back: 42-48 (A8: 48-56)" : "前/中/后三节同步：42-48 (A8: 48-56)")
+                        : (46, 52, IsEnglish(lang) ? "Front/Mid/Back: 40-46 (A8: 46-52)" : "前/中/后三节同步：40-46 (A8: 46-52)");
                     continue;
                 }
 
@@ -612,8 +613,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is991
-                        ? (5, 5, lang == "eng" ? "Escalates 1 → 2 → 3 → 4 → 5 Gas Bombs" : "递增召唤 1 → 2 → 3 → 4 → 5 只瓦斯弹")
-                        : (1, 1, lang == "eng" ? "Always 1 Gas Bomb" : "固定召唤 1 只瓦斯弹");
+                        ? (5, 5, IsEnglish(lang) ? "Escalates 1 → 2 → 3 → 4 → 5 Gas Bombs" : "递增召唤 1 → 2 → 3 → 4 → 5 只瓦斯弹")
+                        : (1, 1, IsEnglish(lang) ? "Always 1 Gas Bomb" : "固定召唤 1 只瓦斯弹");
                     continue;
                 }
 
@@ -621,8 +622,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is991
-                        ? (7, 7, lang == "eng" ? "7 Vigor" : "7 层活力")
-                        : (6, 6, lang == "eng" ? "6 Vigor" : "6 层活力");
+                        ? (7, 7, IsEnglish(lang) ? "7 Vigor" : "7 层活力")
+                        : (6, 6, IsEnglish(lang) ? "6 Vigor" : "6 层活力");
                     continue;
                 }
 
@@ -630,8 +631,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is991
-                        ? (null, null, lang == "eng" ? "Alternates Multi-Claw ↔ Pounce 30(A9:32)" : "多爪与猛扑 30(A9:32) 交替")
-                        : (null, null, lang == "eng" ? "Loops escalating Multi-Claw every turn" : "每回合连续释放递增多爪");
+                        ? (null, null, IsEnglish(lang) ? "Alternates Multi-Claw ↔ Pounce 30(A9:32)" : "多爪与猛扑 30(A9:32) 交替")
+                        : (null, null, IsEnglish(lang) ? "Loops escalating Multi-Claw every turn" : "每回合连续释放递增多爪");
                     continue;
                 }
 
@@ -639,14 +640,14 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is991
-                        ? (15, 17, lang == "eng" ? "Flat 15 (A9: 17)" : "固定 15 (A9: 17)")
-                        : (13, 15, lang == "eng" ? "13 (A9: 15) + own Dexterity" : "13 (A9: 15) + 自身敏捷");
+                        ? (15, 17, IsEnglish(lang) ? "Flat 15 (A9: 17)" : "固定 15 (A9: 17)")
+                        : (13, 15, IsEnglish(lang) ? "13 (A9: 15) + own Dexterity" : "13 (A9: 15) + 自身敏捷");
                     continue;
                 }
 
                 if (string.Equals(propName, "EbbDamage", StringComparison.Ordinal) && (isDoormaker1032 || isDoormaker991))
                 {
-                    bundle.Props[propName] = (null, null, lang == "eng" ? "— (N/A)" : "—（不适用）");
+                    bundle.Props[propName] = (null, null, IsEnglish(lang) ? "— (N/A)" : "—（不适用）");
                     continue;
                 }
 
@@ -654,19 +655,19 @@ public sealed partial class TimeMachineScreenController
                 {
                     if (isDoormaker991)
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "Door + Doormaker"
                             : "门扉 + 门扉缔造者");
                     }
                     else if (isDoormaker1032)
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "Doormaker (3-Phase)"
                             : "门扉缔造者（三阶段）");
                     }
                     else
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng" ? "Aeonglass" : "永世沙漏");
+                        bundle.Props[propName] = (null, null, IsEnglish(lang) ? "Aeonglass" : "永世沙漏");
                     }
                     continue;
                 }
@@ -675,19 +676,19 @@ public sealed partial class TimeMachineScreenController
                 {
                     if (isDoormaker991)
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "Break Door (155/165) → Boss emerges 3 turns → revives Door (+20/25 HP, +3/4 Str)"
                             : "门扉 155(A8:165) 破门后本体现身 3 回合；退回时复活门扉（每轮 +20/25 血、+3/4 力）");
                     }
                     else if (isDoormaker1032)
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "T1 Invincible Door → cycles Hunger (Exhaust), Scrutiny (No extra draw), Grasp (-1E)"
                             : "T1 闭门无敌，随后循环 饥饿(吞噬消耗) / 细看(禁额外抽) / 紧握(沉重-1能)");
                     }
                     else
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "3 Artifact · Withering Presence · escalating Wither"
                             : "3 层人工制品 · 凋萎光环 · 递增凋萎牌");
                     }
@@ -698,20 +699,20 @@ public sealed partial class TimeMachineScreenController
                 {
                     if (isDoormaker991)
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "Door: 25(28) → 15×2 → 20+3(4) Str\nBoss: Shout → 31(34) → 40(45)+5 Str"
                             : "门扉：25(28) → 15×2 → 20+3(4)力\n本体：喊话 → 激光 31(34) → 回去 40(45)+5力");
                     }
                     else if (isDoormaker1032)
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "Open → Hunger 30(35) → Scrutiny 24(26) → Grasp 10(11)×2 + 3(4) Str"
                             : "开启 → 饥饿 30(35) → 细看 24(26) → 紧握 10(11)×2 + 3(4)力");
                     }
                     else
                     {
                         string ebbStr = string.Equals(snapshot?.TargetVersion, "0.107.1", StringComparison.OrdinalIgnoreCase) ? "26(32)" : "22(26)";
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? $"Ebb {ebbStr}+33 Blk → Lasers 11(12)×2 → Wither + Str"
                             : $"消退 {ebbStr}+33挡 → 激光 11(12)×2 → 凋萎+加力");
                     }
@@ -722,13 +723,13 @@ public sealed partial class TimeMachineScreenController
                 {
                     if (isDoormaker1032 || isDoormaker991)
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "Standard only (1/3 Act 3 pool); Dread keeps Aeonglass"
                             : "仅普通模式（1/3 概率）；恐惧模式保留永世沙漏");
                     }
                     else
                     {
-                        bundle.Props[propName] = (null, null, lang == "eng"
+                        bundle.Props[propName] = (null, null, IsEnglish(lang)
                             ? "Standard & Dread (with Aeonglass Dominion)"
                             : "普通模式 & 恐惧模式（附带永世沙漏支配）");
                     }
@@ -739,8 +740,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is991
-                        ? (null, null, lang == "eng" ? "Calcified Cultist + Toadpole" : "钙化邪教徒 + 棘蝌蚪")
-                        : (null, null, lang == "eng" ? "Calcified Cultist + Seapunk" : "钙化邪教徒 + 海洋朋克");
+                        ? (null, null, IsEnglish(lang) ? "Calcified Cultist + Toadpole" : "钙化邪教徒 + 棘蝌蚪")
+                        : (null, null, IsEnglish(lang) ? "Calcified Cultist + Seapunk" : "钙化邪教徒 + 海洋朋克");
                     continue;
                 }
 
@@ -748,8 +749,8 @@ public sealed partial class TimeMachineScreenController
                 {
                     bool is991 = string.Equals(snapshot?.TargetVersion, "0.99.1", StringComparison.OrdinalIgnoreCase);
                     bundle.Props[propName] = is991
-                        ? (null, null, lang == "eng" ? "Tunneler + Bowlbug (Egg / Silk)" : "钻地虫 + 碗虫（卵 / 丝）")
-                        : (null, null, lang == "eng" ? "Tunneler + Chomper (T1 Dazed)" : "钻地虫 + 咬虫（首回合晕眩）");
+                        ? (null, null, IsEnglish(lang) ? "Tunneler + Bowlbug (Egg / Silk)" : "钻地虫 + 碗虫（卵 / 丝）")
+                        : (null, null, IsEnglish(lang) ? "Tunneler + Chomper (T1 Dazed)" : "钻地虫 + 咬虫（首回合晕眩）");
                     continue;
                 }
 
@@ -831,9 +832,7 @@ public sealed partial class TimeMachineScreenController
         }
 
         // Reuse the already-instantiated Spine showcase when toggling preview versions on the same monster!
-        if (_cachedMonsterShowcasePanel != null &&
-            GodotObject.IsInstanceValid(_cachedMonsterShowcasePanel) &&
-            string.Equals(_cachedMonsterShowcaseEntityId, timeline.EntityId, StringComparison.OrdinalIgnoreCase))
+        if (_cachedMonsterShowcasePanel != null && GodotObject.IsInstanceValid(_cachedMonsterShowcasePanel))
         {
             _cachedMonsterShowcasePanel.GetParent()?.RemoveChild(_cachedMonsterShowcasePanel);
             parent.AddChild(_cachedMonsterShowcasePanel);
@@ -888,7 +887,7 @@ public sealed partial class TimeMachineScreenController
 
             if (!string.IsNullOrWhiteSpace(visualsPath) && !PreloadManager.Cache.ContainsKey(visualsPath))
             {
-                var loadingLbl = CreateLabel(lang == "eng" ? "Loading visual..." : "加载模型中...", 13, MutedCream);
+                var loadingLbl = CreateLabel(IsEnglish(lang) ? "Loading visual..." : "加载模型中...", 13, MutedCream);
                 center.AddChild(loadingLbl);
 
                 void Complete(PackedScene? scene)
@@ -1126,7 +1125,7 @@ public sealed partial class TimeMachineScreenController
     {
         if (MonsterPropertyLabels.TryGetValue(propName, out (string Zhs, string Eng) pair))
         {
-            return lang == "eng" ? pair.Eng : pair.Zhs;
+            return IsEnglish(lang) ? pair.Eng : pair.Zhs;
         }
         return propName;
     }

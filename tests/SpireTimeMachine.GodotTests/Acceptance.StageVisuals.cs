@@ -171,6 +171,22 @@ public partial class Acceptance
             Check(captions.SequenceEqual(new[] { Availability(55), Availability(gold) }),
                 $"{lang}: Scriptorium must show the gold threshold of each pane (latest vs {era})");
         }
+        await Show("EVENT.ENDLESS_CONVEYOR", "0.99.1");
+        Check(Texts().SequenceEqual(new[] { Availability(120), Availability(105) }) ||
+              (Texts().Contains(Availability(120)) && Texts().Contains(Availability(105))),
+            $"{lang}: EndlessConveyor must display 120 vs 105 Gold spawn thresholds");
+        await Show("EVENT.WHISPERING_HOLLOW", "0.99.1");
+        Check(Texts().Contains(Availability(44)) && Texts().Contains(Availability(50)),
+            $"{lang}: WhisperingHollow must display 44 vs 50 Gold spawn thresholds");
+
+        // Verify SkulkingColony Hardened Shell diff color: 20 (latest) -> 15 (0.103.2) is worse for player (red, not green!)
+        await Show("MONSTER.SKULKING_COLONY", "0.103.2");
+        Label? shell15 = body.FindChildren("*", "Label", true, false).OfType<Label>()
+            .FirstOrDefault(l => l.IsVisibleInTree() && l.Text == (en ? "15 dmg / turn" : "每回合最多 15 伤"));
+        Check(shell15 != null, $"{lang}: Missing SkulkingColony 15 dmg/turn label");
+        Color shellColor = shell15!.GetThemeColor("font_color");
+        Check(shellColor.R > shellColor.G + 0.3f,
+            $"{lang}: SkulkingColony Hardened Shell cap 20 -> 15 must be colored red (worse for player), got {shellColor}");
         if (en) VerifyScriptoriumGoldThresholds();
         const string component = "test-missing-component";
         var apply = ScreenField<Button>(screen, "_stageApplyButton");

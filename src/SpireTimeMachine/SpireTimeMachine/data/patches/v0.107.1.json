@@ -390,7 +390,7 @@
       "group": "Silent",
       "tier": "DataOnly",
       "directions": [
-        "MixedLeansBuff"
+        "PlayerBuff"
       ],
       "summary": {
         "zhs": "稀有度由「罕见」降为「普通」",
@@ -432,7 +432,7 @@
       "group": "Regent",
       "tier": "DataOnly",
       "directions": [
-        "MixedLeansBuff"
+        "MixedNeutral"
       ],
       "summary": {
         "zhs": "群体伤害由单段 14(18) 改为两段 6(8)×2",
@@ -524,7 +524,7 @@
       "group": "Regent",
       "tier": "DataOnly",
       "directions": [
-        "MixedNeutral"
+        "MixedLeansBuff"
       ],
       "summary": {
         "zhs": "升级效果由「获得固有」改为「费用 -1」（1 费 3 星 → 0 费 3 星）",
@@ -1457,7 +1457,8 @@
             "SlipperyAmt": {
               "base": 9,
               "ascension": 9,
-              "ascensionLevel": "ToughEnemies"
+              "ascensionLevel": "ToughEnemies",
+              "dreadDelta": 2
             },
             "DismemberDamage": {
               "base": 27,

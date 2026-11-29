@@ -788,6 +788,8 @@ public sealed class DenseVegetationV0991Handler : IBalanceRollbackHandler
 public sealed class EndlessConveyorV0991Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
+    private const int HistoricalGold = 105;
+    internal static int RequiredGold(string? targetVersion) => targetVersion == "0.99.1" ? HistoricalGold : 120;
 
     public string HandlerId => "EVENT.ENDLESS_CONVEYOR@0.99.1";
     public string EntityId => "EVENT.ENDLESS_CONVEYOR";
@@ -813,14 +815,14 @@ public sealed class EndlessConveyorV0991Handler : IBalanceRollbackHandler
             prefix: new HarmonyMethod(typeof(EndlessConveyorV0991Handler), nameof(BeforeIsAllowed)));
     }
 
-    private static bool BeforeIsAllowed(IRunState runState, ref bool __result)
+    private static bool BeforeIsAllowed(EndlessConveyor __instance, IRunState runState, ref bool __result)
     {
-        if (!_isActive())
+        if (!PreviewOverrideScope.IsVersionActiveForEntity(__instance, "EVENT.ENDLESS_CONVEYOR", _isActive, "0.99.1"))
         {
             return true;
         }
 
-        __result = runState.Players.All(p => p.Gold >= 105);
+        __result = runState.Players.All(p => p.Gold >= HistoricalGold);
         return false;
     }
 }
@@ -1017,9 +1019,9 @@ public sealed class WaterloggedScriptoriumV0991Handler : IBalanceRollbackHandler
             prefix: new HarmonyMethod(typeof(WaterloggedScriptoriumV0991Handler), nameof(BeforeIsAllowed)));
     }
 
-    private static bool BeforeIsAllowed(IRunState runState, ref bool __result)
+    private static bool BeforeIsAllowed(WaterloggedScriptorium __instance, IRunState runState, ref bool __result)
     {
-        if (!_isActive())
+        if (!PreviewOverrideScope.IsVersionActiveForEntity(__instance, "EVENT.WATERLOGGED_SCRIPTORIUM", _isActive, "0.99.1"))
         {
             return true;
         }
@@ -1037,6 +1039,8 @@ public sealed class WaterloggedScriptoriumV0991Handler : IBalanceRollbackHandler
 public sealed class WhisperingHollowV0991Handler : IBalanceRollbackHandler
 {
     private static Func<bool> _isActive = static () => false;
+    private const int HistoricalGold = 50;
+    internal static int RequiredGold(string? targetVersion) => targetVersion == "0.99.1" ? HistoricalGold : 44;
 
     public string HandlerId => "EVENT.WHISPERING_HOLLOW@0.99.1";
     public string EntityId => "EVENT.WHISPERING_HOLLOW";
@@ -1066,19 +1070,19 @@ public sealed class WhisperingHollowV0991Handler : IBalanceRollbackHandler
             prefix: new HarmonyMethod(typeof(WhisperingHollowV0991Handler), nameof(BeforeCalculateVars)));
     }
 
-    private static bool BeforeIsAllowed(IRunState runState, ref bool __result)
+    private static bool BeforeIsAllowed(WhisperingHollow __instance, IRunState runState, ref bool __result)
     {
-        if (!_isActive())
+        if (!PreviewOverrideScope.IsVersionActiveForEntity(__instance, "EVENT.WHISPERING_HOLLOW", _isActive, "0.99.1"))
         {
             return true;
         }
 
-        __result = runState.Players.All(p => p.Gold >= 50);
+        __result = runState.Players.All(p => p.Gold >= HistoricalGold);
         return false;
     }
 
-    private static bool BeforeCalculateVars()
+    private static bool BeforeCalculateVars(WhisperingHollow __instance)
     {
-        return !_isActive();
+        return !PreviewOverrideScope.IsVersionActiveForEntity(__instance, "EVENT.WHISPERING_HOLLOW", _isActive, "0.99.1");
     }
 }

@@ -20,11 +20,10 @@ public sealed class ProfileDiffEntry
     public string EntityId { get; init; } = string.Empty;
     public string LocalVersion { get; init; } = RollbackRegistry.LatestVersionToken;
     public string RemoteVersion { get; init; } = RollbackRegistry.LatestVersionToken;
-    public bool IsUnknownLocally { get; init; }
     public bool IsIncompatibleLocally { get; init; }
 }
 
-public sealed record ProfileImportResult(int AppliedCount, IReadOnlyList<string> SkippedUnknown, IReadOnlyList<string> Isolated);
+public sealed record ProfileImportResult(int AppliedCount, IReadOnlyList<string> Isolated);
 
 /// <summary>
 /// Manages active rollback selections, persistence, run-lock safety, and fast O(1) lookup snapshots
@@ -48,7 +47,7 @@ public sealed class ProfileManager
     private readonly object _profileGate = new();
     private long _revision;
     internal Task PendingProfileUpdate { get; private set; } = Task.CompletedTask;
-    private IReadOnlyDictionary<string, string>? _runOverride;
+    private volatile IReadOnlyDictionary<string, string>? _runOverride;
     private sealed record EffectiveProfile(FrozenDictionary<string, VersionSnapshot> Snapshots,
         FrozenDictionary<string, string> Versions, string Fingerprint);
     private volatile EffectiveProfile _effective = new(FrozenDictionary<string, VersionSnapshot>.Empty,
@@ -150,11 +149,24 @@ public sealed class ProfileManager
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (JsonProperty property in element.EnumerateObject())
         {
-            if (ProfileShareCode.TryReadSelection(property, out string id, out string version) &&
+            if (TryReadSelection(property, out string id, out string version) &&
                 !version.Equals(RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase))
                 result[id] = version;
         }
         return result;
+    }
+
+    private static bool TryReadSelection(JsonProperty property, out string id, out string version)
+    {
+        id = property.Name.Trim().ToUpperInvariant();
+        version = string.Empty;
+        if (id.Length == 0 || property.Name.Length > ProfileShareCode.MaxEntityIdLength || property.Value.ValueKind != JsonValueKind.String)
+            return false;
+        string? value = property.Value.GetString();
+        if (value is null || value.Length > ProfileShareCode.MaxVersionLength)
+            return false;
+        version = VersionComparer.Normalize(value);
+        return version.Length != 0;
     }
 
     public VersionSnapshot? GetActiveSnapshot(string entityId)
@@ -255,7 +267,7 @@ public sealed class ProfileManager
 
     public string ExportShareCode()
     {
-        return ProfileShareCode.Encode(CurrentSelection, _registry);
+        return ProfileShareCode.Encode(EffectiveSelectedVersions, _registry);
     }
 
     public ProfileMutationStatus ImportShareCode(string shareCode, out string? error)
@@ -267,7 +279,7 @@ public sealed class ProfileManager
     public ProfileMutationStatus ImportShareCode(string shareCode, out ProfileImportResult result, out string? error,
         out ShareCodeErrorKind kind)
     {
-        result = new ProfileImportResult(0, Array.Empty<string>(), Array.Empty<string>());
+        result = new ProfileImportResult(0, Array.Empty<string>());
         error = null;
         if (IsLockedByActiveRun)
         {
@@ -281,17 +293,15 @@ public sealed class ProfileManager
             return ProfileMutationStatus.InvalidInput;
         }
 
-        var unknown = new List<string>();
         var isolated = new List<string>();
         foreach (var (id, version) in decoded.OrderBy(x => x.Key, StringComparer.Ordinal))
         {
             if (version.Equals(RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase)) continue;
-            if (_registry.GetTimeline(id)?.FindByTargetVersion(version) == null) unknown.Add($"{id}@{version}");
-            else if (!_isSnapshotHealthy(id, version)) isolated.Add($"{id}@{version}");
+            if (!_isSnapshotHealthy(id, version)) isolated.Add($"{id}@{version}");
         }
         ProfileMutationStatus status = ApplySelection(decoded);
         if (status == ProfileMutationStatus.Applied)
-            result = new ProfileImportResult(ActiveRollbackCount, unknown, isolated);
+            result = new ProfileImportResult(ActiveRollbackCount, isolated);
         else if (status == ProfileMutationStatus.BlockedByActiveRun)
         {
             error = "Cannot import configuration while a run is in progress.";
@@ -391,25 +401,24 @@ public sealed class ProfileManager
         }
 
         remoteFingerprint = ProfileShareCode.ComputeFingerprint(decoded);
-        var allKeys = new SortedSet<string>(CurrentSelection.Keys, StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, string> localEffective = EffectiveSelectedVersions;
+        var allKeys = new SortedSet<string>(localEffective.Keys, StringComparer.OrdinalIgnoreCase);
         allKeys.UnionWith(decoded.Keys);
 
         foreach (string entityId in allKeys)
         {
-            string localVer = CurrentSelection.GetValueOrDefault(entityId, RollbackRegistry.LatestVersionToken);
+            string localVer = localEffective.GetValueOrDefault(entityId, RollbackRegistry.LatestVersionToken);
             string remoteVer = decoded.GetValueOrDefault(entityId, RollbackRegistry.LatestVersionToken);
             bool remoteRequestsRollback = !remoteVer.Equals(RollbackRegistry.LatestVersionToken, StringComparison.OrdinalIgnoreCase);
-            bool unknown = remoteRequestsRollback && _registry.GetTimeline(entityId)?.FindByTargetVersion(remoteVer) == null;
-            bool isolated = remoteRequestsRollback && !unknown && !_isSnapshotHealthy(entityId, remoteVer);
+            bool isolated = remoteRequestsRollback && !_isSnapshotHealthy(entityId, remoteVer);
 
-            if (unknown || isolated || !string.Equals(localVer, remoteVer, StringComparison.OrdinalIgnoreCase))
+            if (isolated || !string.Equals(localVer, remoteVer, StringComparison.OrdinalIgnoreCase))
             {
                 diffs.Add(new ProfileDiffEntry
                 {
                     EntityId = entityId,
                     LocalVersion = localVer,
                     RemoteVersion = remoteVer,
-                    IsUnknownLocally = unknown,
                     IsIncompatibleLocally = isolated
                 });
             }
@@ -485,7 +494,12 @@ public sealed class ProfileManager
     }
 
     public void RebuildActiveSnapshots()
-        => _effective = BuildEffectiveProfile(CurrentSelection);
+    {
+        lock (_profileGate)
+        {
+            _effective = BuildEffectiveProfile(CurrentSelection);
+        }
+    }
 
     public string GetEffectiveFingerprint(IReadOnlyDictionary<string, string> selection)
         => BuildEffectiveProfile(selection).Fingerprint;
@@ -513,14 +527,21 @@ public sealed class ProfileManager
 
     internal IReadOnlyDictionary<string, string>? SwapRunOverride(IReadOnlyDictionary<string, string>? selection)
     {
-        var previous = _runOverride;
-        var next = selection?.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
-        if (ReferenceEquals(previous, next)) return previous;
+        IReadOnlyDictionary<string, string>? previous;
+        IReadOnlyDictionary<string, string>? next = selection?.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        EffectiveProfile before;
 
-        var before = _effective;
-        var after = BuildEffectiveProfile(next ?? SelectedVersions);
-        _runOverride = next;
-        _effective = after;
+        lock (_profileGate)
+        {
+            previous = _runOverride;
+            if (ReferenceEquals(previous, next)) return previous;
+
+            before = _effective;
+            var after = BuildEffectiveProfile(next ?? SelectedVersions);
+            _runOverride = next;
+            _effective = after;
+        }
+
         try
         {
             ProfileChanged?.Invoke();
@@ -528,8 +549,14 @@ public sealed class ProfileManager
         }
         catch
         {
-            _runOverride = previous;
-            _effective = before;
+            lock (_profileGate)
+            {
+                if (ReferenceEquals(_runOverride, next))
+                {
+                    _runOverride = previous;
+                    _effective = before;
+                }
+            }
             throw;
         }
         return previous;

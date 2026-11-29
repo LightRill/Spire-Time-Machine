@@ -28,9 +28,6 @@ public sealed partial class TimeMachineScreenController
     {
         PopupMenu popup = menuButton.GetPopup();
         popup.AddThemeFontSizeOverride("font_size", 15);
-        Font? localeFont = menuButton.GetThemeFont("font");
-        if (localeFont != null) popup.AddThemeFontOverride("font", localeFont);
-
         popup.IdPressed += OnPresetMenuIdPressed;
         RebuildPresetMenu();
     }
@@ -45,12 +42,13 @@ public sealed partial class TimeMachineScreenController
         PopupMenu popup = _presetMenuButton.GetPopup();
         popup.Clear();
         _menuCustomPresetNames.Clear();
+        SyncPopupLocaleFont(popup, _presetMenuButton);
 
-        string lang = LocManager.Instance?.Language ?? "zhs";
+        string lang = GetCurrentLanguage();
 
         string defaultLabel = VersionComparer.Instance.Compare(LatestGameVersion, VersionRangeMatcher.TestedBaselineGameVersion) == 0
             ? Loc("STM_SCREEN.PRESET_DEFAULT", "恢复默认 (v0.114.0)")
-            : (lang == "eng" ? $"Reset Default (v{LatestGameVersion})" : $"恢复默认 (v{LatestGameVersion})");
+            : (IsEnglish(lang) ? $"Reset Default (v{LatestGameVersion})" : $"恢复默认 (v{LatestGameVersion})");
         popup.AddItem(defaultLabel, 0);
         popup.AddSeparator();
         popup.AddItem(Loc("STM_SCREEN.PRESET_ALL_NERFS", "撤回全部「不利」"), 1);
@@ -78,7 +76,7 @@ public sealed partial class TimeMachineScreenController
             foreach (KeyValuePair<string, Dictionary<string, string>> kvp in saved.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
             {
                 _menuCustomPresetNames.Add(kvp.Key);
-                string countText = lang == "eng" ? $"{kvp.Value.Count} item(s)" : $"{kvp.Value.Count} 项";
+                string countText = IsEnglish(lang) ? $"{kvp.Value.Count} item(s)" : $"{kvp.Value.Count} 项";
                 popup.AddItem($"★ {kvp.Key} ({countText})", PresetIdCustomBase + idx);
                 idx++;
             }
@@ -155,19 +153,29 @@ public sealed partial class TimeMachineScreenController
     private void ConfigureShareMenu(MenuButton menuButton)
     {
         PopupMenu popup = menuButton.GetPopup();
-        popup.Clear();
         popup.AddThemeFontSizeOverride("font_size", 15);
-        Font? localeFont = menuButton.GetThemeFont("font");
-        if (localeFont != null) popup.AddThemeFontOverride("font", localeFont);
-        popup.AddItem(Loc("STM_SCREEN.COPY_CODE", "复制联机配置码"), 0);
-        popup.AddItem(Loc("STM_SCREEN.IMPORT_CODE", "从剪贴板导入联机码"), 1);
-        popup.AddItem(Loc("STM_SCREEN.COMPARE_CODE", "比对剪贴板联机码差异"), 2);
         popup.IdPressed += id =>
         {
             if (id == 0) OnCopyShareCode();
             else if (id == 1) OnImportShareCodeFromClipboard();
             else if (id == 2) OnCompareShareCodeFromClipboard();
         };
+        RebuildShareMenu();
+    }
+
+    private void RebuildShareMenu()
+    {
+        if (_shareMenuButton == null || !GodotObject.IsInstanceValid(_shareMenuButton))
+        {
+            return;
+        }
+
+        PopupMenu popup = _shareMenuButton.GetPopup();
+        popup.Clear();
+        SyncPopupLocaleFont(popup, _shareMenuButton);
+        popup.AddItem(Loc("STM_SCREEN.COPY_CODE", "复制联机配置码"), 0);
+        popup.AddItem(Loc("STM_SCREEN.IMPORT_CODE", "从剪贴板导入联机码"), 1);
+        popup.AddItem(Loc("STM_SCREEN.COMPARE_CODE", "比对剪贴板联机码差异"), 2);
     }
 
     private void ApplyPreset(Func<ProfileMutationStatus> action, string? customPresetName = null)
@@ -177,13 +185,13 @@ public sealed partial class TimeMachineScreenController
 
         if (status == ProfileMutationStatus.BlockedByActiveRun)
         {
-            ShowToast(lang == "eng" ? "Locked during an active run." : "对局进行中已锁定配置修改。");
+            ShowToast(IsEnglish(lang) ? "Locked during an active run." : "对局进行中已锁定配置修改。");
             return;
         }
 
         if (status != ProfileMutationStatus.Applied)
         {
-            ShowToast(lang == "eng" ? "Failed to apply preset." : "应用预设失败。");
+            ShowToast(IsEnglish(lang) ? "Failed to apply preset." : "应用预设失败。");
             return;
         }
 
@@ -209,13 +217,13 @@ public sealed partial class TimeMachineScreenController
         int active = PatchOrchestrator.Instance.Profiles.ActiveRollbackCount;
         if (!string.IsNullOrEmpty(customPresetName))
         {
-            ShowToast(lang == "eng"
+            ShowToast(IsEnglish(lang)
                 ? $"Loaded preset '{customPresetName}': {active} rollback(s) active."
                 : $"已加载自定义预设「{customPresetName}」：当前共启用 {active} 项回调");
         }
         else
         {
-            ShowToast(lang == "eng"
+            ShowToast(IsEnglish(lang)
                 ? $"Preset applied: {active} rollback(s) active."
                 : $"已应用预设：当前共启用 {active} 项回调（进入图鉴或开新局即刻生效）");
         }
@@ -227,7 +235,7 @@ public sealed partial class TimeMachineScreenController
         string code = profiles.ExportShareCode();
         DisplayServer.ClipboardSet(code);
         string lang = LocManager.Instance?.Language ?? "zhs";
-        ShowToast(lang == "eng"
+        ShowToast(IsEnglish(lang)
             ? $"Copied configuration. Local handshake #{PatchOrchestrator.Instance.Profiles.EffectiveFingerprint}."
             : $"已复制配置码。本地握手指纹 #{PatchOrchestrator.Instance.Profiles.EffectiveFingerprint}。");
     }
@@ -263,15 +271,15 @@ public sealed partial class TimeMachineScreenController
                 RebuildPreviewStage();
             }
             RefreshHeaderSummary();
-            string summary = lang == "eng"
+            string summary = IsEnglish(lang)
                 ? $"Applied {result.AppliedCount}. Handshake #{profiles.EffectiveFingerprint}."
                 : $"已应用 {result.AppliedCount} 项。握手指纹 #{profiles.EffectiveFingerprint}。";
-            if (result.SkippedUnknown.Count > 0 || result.Isolated.Count > 0)
+            if (result.Isolated.Count > 0)
             {
-                string sample = string.Join(", ", result.SkippedUnknown.Concat(result.Isolated).Take(2));
-                summary += lang == "eng"
-                    ? $" Unknown entries skipped: {result.SkippedUnknown.Count}. Incompatible: {result.Isolated.Count}. {sample}"
-                    : $" 跳过未知项 {result.SkippedUnknown.Count} 项，隔离不兼容项 {result.Isolated.Count} 项。{sample}";
+                string sample = string.Join(", ", result.Isolated.Take(2));
+                summary += IsEnglish(lang)
+                    ? $" Incompatible: {result.Isolated.Count}. {sample}"
+                    : $" 隔离不兼容项 {result.Isolated.Count} 项。{sample}";
             }
             ShowToast(summary);
             return true;
@@ -308,7 +316,7 @@ public sealed partial class TimeMachineScreenController
 
         if (diffs.Count == 0)
         {
-            ShowToast(lang == "eng"
+            ShowToast(IsEnglish(lang)
                 ? $"Share code selections match. Local handshake #{profiles.EffectiveFingerprint}."
                 : $"分享码中的配置项相同。本地握手指纹 #{profiles.EffectiveFingerprint}。");
             return;
@@ -318,7 +326,7 @@ public sealed partial class TimeMachineScreenController
         ShowOverlayModal(title, 620f, body =>
         {
             body.AddChild(CreateLabel(
-                lang == "eng"
+                IsEnglish(lang)
                     ? $"Local handshake #{profiles.EffectiveFingerprint} · Peer code checksum #{remoteFp} · {diffs.Count} difference(s)"
                     : $"本地握手指纹 #{profiles.EffectiveFingerprint} · 对端配置码校验值 #{remoteFp} · 共 {diffs.Count} 项差异",
                 14,
@@ -341,8 +349,7 @@ public sealed partial class TimeMachineScreenController
             {
                 EntityTimeline? tl = registry.GetTimeline(diff.EntityId);
                 string name = tl != null ? ResolveLocalizedEntityName(tl) : diff.EntityId;
-                if (diff.IsUnknownLocally) name += lang == "eng" ? " (unknown locally)" : "（本地未知条目或版本）";
-                else if (diff.IsIncompatibleLocally) name += lang == "eng" ? " (incompatible locally)" : "（本地不兼容）";
+                if (diff.IsIncompatibleLocally) name += IsEnglish(lang) ? " (incompatible locally)" : "（本地不兼容）";
                 string localVer = diff.LocalVersion == RollbackRegistry.LatestVersionToken ? $"v{LatestGameVersion}" : $"v{diff.LocalVersion}";
                 string remoteVer = diff.RemoteVersion == RollbackRegistry.LatestVersionToken ? $"v{LatestGameVersion}" : $"v{diff.RemoteVersion}";
 
@@ -357,8 +364,8 @@ public sealed partial class TimeMachineScreenController
                 nameLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 row.AddChild(nameLbl);
 
-                string localPrefix = lang == "eng" ? "You: " : "你: ";
-                string remotePrefix = lang == "eng" ? "Peer: " : "对方: ";
+                string localPrefix = IsEnglish(lang) ? "You: " : "你: ";
+                string remotePrefix = IsEnglish(lang) ? "Peer: " : "对方: ";
                 row.AddChild(CreateLabel(localPrefix + localVer, 13, ActiveTeal));
                 row.AddChild(CreateLabel("➔", 13, MutedCream));
                 row.AddChild(CreateLabel(remotePrefix + remoteVer, 13, WarnGold));
@@ -400,7 +407,7 @@ public sealed partial class TimeMachineScreenController
         ShowOverlayModal(Loc("STM_SCREEN.MODAL_SAVE_PRESET_TITLE", "保存当前配置为预设"), 480f, body =>
         {
             body.AddChild(CreateLabel(
-                lang == "eng"
+                IsEnglish(lang)
                     ? $"Current config: {profiles.ActiveRollbackCount} rollback(s) · Handshake #{profiles.EffectiveFingerprint}"
                     : $"当前配置：共启用 {profiles.ActiveRollbackCount} 项回调 · 握手指纹 #{profiles.EffectiveFingerprint}",
                 14,
@@ -415,7 +422,7 @@ public sealed partial class TimeMachineScreenController
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
             };
             nameEdit.AddThemeFontSizeOverride("font_size", 15);
-            nameEdit.ApplyLocaleFontSubstitution(FontType.Regular, ThemeConstants.Label.Font);
+            ApplyCachedLocaleFont(nameEdit);
             nameEdit.AddThemeStyleboxOverride("normal", CreateBoxStyle(new Color(0.08f, 0.11f, 0.16f, 0.90f), PillBorderNeutral, 1, 6, 12, 6));
             nameEdit.AddThemeStyleboxOverride("focus", CreateBoxStyle(new Color(0.11f, 0.15f, 0.22f, 0.96f), StsColors.gold, 1, 6, 12, 6));
             body.AddChild(nameEdit);
@@ -431,13 +438,13 @@ public sealed partial class TimeMachineScreenController
                 {
                     RebuildPresetMenu();
                     CloseOverlayModal();
-                    ShowToast(lang == "eng"
+                    ShowToast(IsEnglish(lang)
                         ? $"Added custom preset '{rawName}'."
                         : $"已添加自定义预设「{rawName}」。");
                 }
                 else
                 {
-                    hintLbl.Text = lang == "eng" ? (err ?? "Invalid name.") : "请输入有效的预设名称（1–40 字）。";
+                    hintLbl.Text = IsEnglish(lang) ? (err ?? "Invalid name.") : "请输入有效的预设名称（1–40 字）。";
                 }
             }
 
@@ -475,7 +482,7 @@ public sealed partial class TimeMachineScreenController
             if (items.Count == 0)
             {
                 body.AddChild(CreateLabel(
-                    lang == "eng" ? "No custom presets saved yet." : "尚未保存任何自定义预设。",
+                    IsEnglish(lang) ? "No custom presets saved yet." : "尚未保存任何自定义预设。",
                     14,
                     MutedCream));
             }
@@ -509,7 +516,7 @@ public sealed partial class TimeMachineScreenController
                     infoCol.AddThemeConstantOverride("separation", 2);
                     infoCol.AddChild(CreateLabel($"★ {presetName}", 15, StsColors.gold));
                     infoCol.AddChild(CreateLabel(
-                        lang == "eng" ? $"{count} active rollback(s)" : $"包含 {count} 项回调",
+                        IsEnglish(lang) ? $"{count} active rollback(s)" : $"包含 {count} 项回调",
                         12,
                         MutedCream));
                     row.AddChild(infoCol);
@@ -534,7 +541,7 @@ public sealed partial class TimeMachineScreenController
                     {
                         profiles.DeleteSavedPreset(presetName);
                         RebuildPresetMenu();
-                        ShowToast(lang == "eng" ? $"Deleted preset '{presetName}'." : $"已删除自定义预设「{presetName}」");
+                        ShowToast(IsEnglish(lang) ? $"Deleted preset '{presetName}'." : $"已删除自定义预设「{presetName}」");
                         OpenManagePresetsDialog();
                     };
                     row.AddChild(delBtn);

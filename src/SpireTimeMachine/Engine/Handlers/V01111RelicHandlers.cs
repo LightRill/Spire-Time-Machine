@@ -88,7 +88,9 @@ public sealed class MeatCleaverV01071Handler : IBalanceRollbackHandler
 
     private static void AfterGetDescription(CookRestSiteOption __instance, LocString __result)
     {
-        if (_isActive() && __instance.IsEnabled && __result != null)
+        if (PreviewOverrideScope.IsVersionActiveForEntity(null, "RELIC.MEAT_CLEAVER", _isActive, "0.107.1") &&
+            __instance.IsEnabled &&
+            __result != null)
         {
             __result.Add("MaxHp", 9m);
         }
@@ -426,7 +428,8 @@ public sealed class DiamondDiademV01071Handler : IBalanceRollbackHandler
 
     private static void AfterRelicShowCounter(RelicModel __instance, ref bool __result)
     {
-        if (__instance is DiamondDiadem && _isActive())
+        if (__instance is DiamondDiadem diadem &&
+            PreviewOverrideScope.IsVersionActiveForEntity(diadem, "RELIC.DIAMOND_DIADEM", _isActive, "0.107.1"))
         {
             __result = CombatManager.Instance.IsInProgress;
         }
@@ -434,7 +437,8 @@ public sealed class DiamondDiademV01071Handler : IBalanceRollbackHandler
 
     private static void AfterRelicDisplayAmount(RelicModel __instance, ref int __result)
     {
-        if (__instance is DiamondDiadem diadem && _isActive())
+        if (__instance is DiamondDiadem diadem &&
+            PreviewOverrideScope.IsVersionActiveForEntity(diadem, "RELIC.DIAMOND_DIADEM", _isActive, "0.107.1"))
         {
             __result = States.TryGetValue(diadem, out DiademState? state) ? state.CardsPlayedThisTurn : 0;
         }

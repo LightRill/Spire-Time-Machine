@@ -81,6 +81,13 @@ public sealed class MonsterIntValue
     /// </summary>
     [JsonPropertyName("addInstanceProperty")]
     public string? AddInstanceProperty { get; set; }
+
+    /// <summary>
+    /// Optional flat delta added on top of the historical base/ascension value when Dread mode
+    /// (<c>AscensionHelper.IsDread()</c>) is active (e.g. +2 Slippery on Vantom, +5 StrongTackle on TorchHeadAmalgam).
+    /// </summary>
+    [JsonPropertyName("dreadDelta")]
+    public int? DreadDelta { get; set; }
 }
 
 public sealed class MonsterOverride
