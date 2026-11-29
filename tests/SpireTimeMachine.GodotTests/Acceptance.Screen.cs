@@ -88,10 +88,8 @@ public partial class Acceptance
             viewport.AddChild(root);
             root.Visible = true;
             var shareMenu = ScreenField<MenuButton>(screen, "_shareMenuButton").GetPopup();
-            int legacyIndex = shareMenu.GetItemIndex(3);
-            Check(shareMenu.GetItemId(0) == 0 && legacyIndex > 0 &&
-                shareMenu.GetItemText(legacyIndex) == (lang == "eng" ? "Copy Legacy Code (STM1)" : "复制旧版兼容码 (STM1)"),
-                $"{lang}: missing localized legacy export or incorrect default co-op action");
+            Check(shareMenu.ItemCount == 3 && shareMenu.GetItemId(0) == 0 && shareMenu.GetItemIndex(3) == -1,
+                $"{lang}: unexpected co-op menu layout (count={shareMenu.ItemCount})");
             var back = ScreenField<NBackButton>(screen, "_backButton");
             Check(back.IsNodeReady(), "The native menu back button did not enter the scene tree");
             back.Enable();

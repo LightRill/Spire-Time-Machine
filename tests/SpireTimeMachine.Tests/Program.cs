@@ -289,6 +289,26 @@ internal static partial class Program
 
     private static void TestShareCode()
     {
+        var reg = new RollbackRegistry();
+        reg.LoadFromPatchFiles([
+            new PatchFile
+            {
+                PatchVersion = "0.111.1",
+                PreviousVersion = "0.107.1",
+                Entries =
+                [
+                    new PatchEntry { EntityId = "CARD.REND" },
+                    new PatchEntry { EntityId = "MONSTER.AXEBOT" }
+                ]
+            },
+            new PatchFile
+            {
+                PatchVersion = "0.114.0",
+                PreviousVersion = "0.113.0",
+                Entries = [new PatchEntry { EntityId = "CARD.LULLABY" }]
+            }
+        ]);
+
         var mapA = new Dictionary<string, string>
         {
             ["CARD.REND"] = "0.107.1",
@@ -307,17 +327,24 @@ internal static partial class Program
         string fpB = ProfileShareCode.ComputeFingerprint(mapB);
         Assert(fpA == fpB && fpA.Length == 8, $"Deterministic fingerprint mismatch: {fpA} vs {fpB}");
 
-        string code = ProfileShareCode.Encode(mapA);
-        Assert(code.StartsWith($"STM1:{fpA}:"), $"Unexpected share code prefix: {code}");
+        string code = ProfileShareCode.Encode(mapA, reg);
+        Assert(code.StartsWith("STM2:", StringComparison.Ordinal), $"Unexpected share code prefix: {code}");
 
-        bool ok = ProfileShareCode.TryDecode(code, out Dictionary<string, string> decoded, out string? error);
+        bool ok = ProfileShareCode.TryDecode(code, reg, out Dictionary<string, string> decoded, out string? error);
         Assert(ok && error == null, $"Decode failed: {error}");
         Assert(decoded.Count == 3 && decoded["CARD.REND"] == "0.107.1", "Decoded selection mismatch");
 
-        // Tamper checksum
-        string tampered = code.Replace(fpA, "DEADBEEF");
-        bool badOk = ProfileShareCode.TryDecode(tampered, out _, out string? badErr);
-        Assert(!badOk && badErr != null && badErr.Contains("Checksum"), "Tampered share code must fail checksum");
+        // Tamper CRC32 byte in STM2 header
+        byte[] packet = System.Buffers.Text.Base64Url.DecodeFromChars(code.AsSpan(5));
+        packet[4] ^= 1;
+        string tampered = "STM2:" + System.Buffers.Text.Base64Url.EncodeToString(packet);
+        bool badOk = ProfileShareCode.TryDecode(tampered, reg, out _, out string? badErr, out var badKind);
+        Assert(!badOk && badKind == ShareCodeErrorKind.ChecksumMismatch && badErr != null && badErr.Contains("Checksum"),
+            "Tampered share code must fail checksum");
+
+        // Legacy STM1 format is no longer supported
+        bool legacyOk = ProfileShareCode.TryDecode($"STM1:{fpA}:AAAA", reg, out _, out _, out var legacyKind);
+        Assert(!legacyOk && legacyKind == ShareCodeErrorKind.InvalidFormat, "Legacy STM1 codes must be rejected as InvalidFormat");
     }
 
     private static void TestProfileManager(string patchesDir)

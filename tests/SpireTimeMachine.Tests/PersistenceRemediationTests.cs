@@ -246,7 +246,7 @@ internal static partial class Program
         await second.PendingProfileUpdate;
         Assert(second.SavedPresets.Count == 3 && second.SelectedVersions.Count == 0, "Deleting a preset preserves the latest selection and other presets");
         second.ImportShareCode(SpireTimeMachine.Core.Models.ProfileShareCode.Encode(
-            new Dictionary<string, string> { [card] = cardVersion }), out _);
+            new Dictionary<string, string> { [card] = cardVersion }, registry), out _);
         await second.PendingProfileUpdate;
         Assert(second.SavedPresets.Count == 3 && second.GetSelectedVersionOrLatest(card) == cardVersion,
             "Import replaces only the selection");

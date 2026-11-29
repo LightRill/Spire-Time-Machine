@@ -57,15 +57,13 @@ internal sealed class ShareCodeCodecTable
 }
 
 /// <summary>
-/// Encodes and decodes share codes (ultra-compact registry-indexed "STM2:&lt;payload&gt;" and
-/// backward-compatible self-describing "STM1:&lt;hash8&gt;:&lt;payload&gt;") and computes
+/// Encodes and decodes compact registry-indexed "STM2:&lt;payload&gt;" share codes and computes
 /// deterministic 8-hex-character fingerprints for co-op multiplayer configuration alignment.
 /// </summary>
 public static class ProfileShareCode
 {
-    private const string PrefixV1 = "STM1";
-    private const string PrefixV2 = "STM2";
-    private const int V2HeaderBytes = 9; // 4B tableHash + 4B canonicalCrc32 + 1B mode
+    private const string Prefix = "STM2";
+    private const int HeaderBytes = 9; // 4B tableHash + 4B canonicalCrc32 + 1B mode
     private const byte FlagDeflated = 0x80;
     private const byte FlagDense = 0x40;
     private const byte BasePresetMask = 0x3F;
@@ -112,27 +110,20 @@ public static class ProfileShareCode
     }
 
     /// <summary>
-    /// Legacy self-describing STM1 encoder (no registry required).
+    /// Encodes registry-known rollback selections as a compact STM2 share code.
+    /// Unknown entities or snapshot versions are omitted so exported codes stay valid and self-consistent.
     /// </summary>
-    public static string Encode(IReadOnlyDictionary<string, string> selection)
-    {
-        return EncodeV1(selection);
-    }
-
-    /// <summary>
-    /// High-density STM2 encoder when every selected entity/version belongs to <paramref name="registry"/>;
-    /// falls back cleanly to self-describing STM1 if <paramref name="registry"/> is null/empty or unknown entries exist.
-    /// </summary>
-    public static string Encode(IReadOnlyDictionary<string, string> selection, RollbackRegistry? registry)
+    public static string Encode(IReadOnlyDictionary<string, string> selection, RollbackRegistry registry)
     {
         ShareCodeCodecTable? table = registry?.CodecTable;
         if (table == null || table.Entries.IsEmpty)
         {
-            return EncodeV1(selection);
+            throw new ArgumentException("A loaded RollbackRegistry is required to encode an STM2 share code.", nameof(registry));
         }
 
         var timelines = table.Entries;
         var targetStates = new int[timelines.Length];
+        var encodedSelection = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (KeyValuePair<string, string> kvp in selection)
         {
@@ -149,8 +140,7 @@ public static class ProfileShareCode
             string normalizedId = kvp.Key.Trim().ToUpperInvariant();
             if (!table.EntityIndices.TryGetValue(normalizedId, out int idx))
             {
-                // Preserve unknown/future entities losslessly via STM1.
-                return EncodeV1(selection);
+                continue;
             }
 
             var versions = timelines[idx].TargetVersions;
@@ -166,14 +156,14 @@ public static class ProfileShareCode
 
             if (stateIdx == 0)
             {
-                // Preserve unknown snapshot versions losslessly via STM1.
-                return EncodeV1(selection);
+                continue;
             }
 
             targetStates[idx] = stateIdx;
+            encodedSelection[timelines[idx].EntityId] = versions[stateIdx - 1];
         }
 
-        string canonical = SerializeCanonicalSelection(selection);
+        string canonical = SerializeCanonicalSelection(encodedSelection);
         uint crc = ComputeCrc32(Encoding.UTF8.GetBytes(canonical));
 
         // Evaluate all compact candidates (sparse delta from each built-in preset + dense bit-packed vector, raw & deflated)
@@ -220,31 +210,16 @@ public static class ProfileShareCode
         }
 
         byte[] body = bestBody ?? Array.Empty<byte>();
-        byte[] packet = new byte[V2HeaderBytes + body.Length];
+        byte[] packet = new byte[HeaderBytes + body.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(0, 4), table.TableHash);
         BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(4, 4), crc);
         packet[8] = bestMode;
         if (body.Length > 0)
         {
-            Buffer.BlockCopy(body, 0, packet, V2HeaderBytes, body.Length);
+            Buffer.BlockCopy(body, 0, packet, HeaderBytes, body.Length);
         }
 
-        return $"{PrefixV2}:{ToBase64Url(packet)}";
-    }
-
-    private static string EncodeV1(IReadOnlyDictionary<string, string> selection)
-    {
-        string canonical = SerializeCanonicalSelection(selection);
-        byte[] rawBytes = Encoding.UTF8.GetBytes(canonical);
-        string hash = ComputeCrc32(rawBytes).ToString("X8");
-
-        using var ms = new MemoryStream();
-        using (var gzip = new GZipStream(ms, CompressionLevel.Optimal, leaveOpen: true))
-        {
-            gzip.Write(rawBytes, 0, rawBytes.Length);
-        }
-
-        return $"{PrefixV1}:{hash}:{ToBase64Url(ms.ToArray())}";
+        return $"{Prefix}:{ToBase64Url(packet)}";
     }
 
     public static bool TryDecode(string? shareCode, out Dictionary<string, string> selection, out string? error)
@@ -286,41 +261,18 @@ public static class ProfileShareCode
         }
 
         string trimmed = shareCode.Trim();
-        if (trimmed.StartsWith(PrefixV2 + ":", StringComparison.Ordinal))
+        if (!trimmed.StartsWith(Prefix + ":", StringComparison.Ordinal))
         {
-            return TryDecodeV2(trimmed, registry, out selection, out error, out kind);
-        }
-        if (trimmed.StartsWith(PrefixV1 + ":", StringComparison.Ordinal))
-        {
-            return TryDecodeV1(trimmed, out selection, out error, out kind);
+            error = "Invalid share code format (expected STM2:<payload>).";
+            kind = ShareCodeErrorKind.InvalidFormat;
+            return false;
         }
 
-        error = "Invalid share code format (expected STM2:<payload> or STM1:<hash>:<payload>).";
-        kind = ShareCodeErrorKind.InvalidFormat;
-        return false;
-    }
-
-    private static ShareCodeErrorKind DecodeErrorKind(Exception ex) => ex switch
-    {
-        ShareCodeBudgetException => ShareCodeErrorKind.BudgetExceeded,
-        FormatException => ShareCodeErrorKind.InvalidFormat,
-        _ => ShareCodeErrorKind.MalformedPayload
-    };
-
-    private static bool TryDecodeV2(
-        string trimmed,
-        RollbackRegistry? explicitRegistry,
-        out Dictionary<string, string> selection,
-        out string? error,
-        out ShareCodeErrorKind kind)
-    {
-        selection = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        error = null;
         kind = ShareCodeErrorKind.MalformedPayload;
 
         try
         {
-            string b64Payload = trimmed[(PrefixV2.Length + 1)..];
+            string b64Payload = trimmed[(Prefix.Length + 1)..];
             if (b64Payload.Length == 0)
             {
                 error = "Invalid STM2 share code: empty payload.";
@@ -328,7 +280,7 @@ public static class ProfileShareCode
             }
 
             byte[] packet = FromBase64Url(b64Payload);
-            if (packet.Length < V2HeaderBytes)
+            if (packet.Length < HeaderBytes)
             {
                 error = "Invalid STM2 share code: truncated header.";
                 return false;
@@ -338,7 +290,7 @@ public static class ProfileShareCode
             uint expectedCrc = BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(4, 4));
             byte modeByte = packet[8];
 
-            var table = explicitRegistry == null ? LookupTable(tableHash) : explicitRegistry.CodecTable;
+            var table = registry == null ? LookupTable(tableHash) : registry.CodecTable;
             if (table == null || table.TableHash != tableHash || table.Entries.IsEmpty)
             {
                 error = "Share code belongs to a different Spire Time Machine version or patch manifest.";
@@ -349,15 +301,15 @@ public static class ProfileShareCode
             byte[] rawBody;
             if ((modeByte & FlagDeflated) != 0)
             {
-                rawBody = InflateRaw(packet, V2HeaderBytes, packet.Length - V2HeaderBytes);
+                rawBody = InflateRaw(packet, HeaderBytes, packet.Length - HeaderBytes);
             }
             else
             {
-                int bodyLen = packet.Length - V2HeaderBytes;
+                int bodyLen = packet.Length - HeaderBytes;
                 if (bodyLen > MaxPayloadBytes)
                     throw new ShareCodeBudgetException("Share code payload exceeds the size limit.");
                 rawBody = new byte[bodyLen];
-                if (bodyLen > 0) Buffer.BlockCopy(packet, V2HeaderBytes, rawBody, 0, bodyLen);
+                if (bodyLen > 0) Buffer.BlockCopy(packet, HeaderBytes, rawBody, 0, bodyLen);
             }
 
             var timelines = table.Entries;
@@ -409,59 +361,12 @@ public static class ProfileShareCode
         }
     }
 
-    private static bool TryDecodeV1(string trimmed, out Dictionary<string, string> selection, out string? error,
-        out ShareCodeErrorKind kind)
+    private static ShareCodeErrorKind DecodeErrorKind(Exception ex) => ex switch
     {
-        selection = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        error = null;
-
-        string[] parts = trimmed.Split(':', 3);
-        if (parts.Length != 3 || parts[0] != PrefixV1 || parts[1].Length != 8 || !parts[1].All(Uri.IsHexDigit))
-        {
-            error = "Invalid share code format (expected STM1:<hash>:<payload>).";
-            kind = ShareCodeErrorKind.InvalidFormat;
-            return false;
-        }
-
-        try
-        {
-            byte[] compressed = FromBase64Url(parts[2]);
-            using var input = new MemoryStream(compressed);
-            using var gzip = new GZipStream(input, CompressionMode.Decompress);
-            byte[] rawBytes = ReadBoundedPayload(gzip, MaxPayloadBytes);
-            string computedHash = ComputeCrc32(rawBytes).ToString("X8");
-            if (!string.Equals(computedHash, parts[1], StringComparison.OrdinalIgnoreCase))
-            {
-                error = $"Checksum mismatch (expected {parts[1]}, got {computedHash}).";
-                kind = ShareCodeErrorKind.ChecksumMismatch;
-                return false;
-            }
-
-            using var doc = JsonDocument.Parse(rawBytes);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
-                throw new InvalidDataException("Expected an object of entity selections.");
-            var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (JsonProperty property in doc.RootElement.EnumerateObject())
-            {
-                if (parsed.Count >= MaxEntries)
-                    throw new ShareCodeBudgetException("Too many share code entries.");
-                if (property.Name.Length > MaxEntityIdLength ||
-                    (property.Value.ValueKind == JsonValueKind.String && property.Value.GetString()!.Length > MaxVersionLength))
-                    throw new ShareCodeBudgetException("An entity ID or version exceeds the size limit.");
-                if (!TryReadSelection(property, out string id, out string version) || !parsed.TryAdd(id, version))
-                    throw new InvalidDataException("Invalid or duplicate entity selection.");
-            }
-            selection = parsed;
-            kind = ShareCodeErrorKind.None;
-            return true;
-        }
-        catch (Exception ex)
-        {
-            error = $"Failed to decode share code: {ex.Message}";
-            kind = DecodeErrorKind(ex);
-            return false;
-        }
-    }
+        ShareCodeBudgetException => ShareCodeErrorKind.BudgetExceeded,
+        FormatException => ShareCodeErrorKind.InvalidFormat,
+        _ => ShareCodeErrorKind.MalformedPayload
+    };
 
     private static byte[] EncodeSparseDelta(ImmutableArray<int> baseStates, int[] targetStates)
     {

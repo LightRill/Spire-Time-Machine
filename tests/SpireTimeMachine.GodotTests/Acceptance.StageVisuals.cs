@@ -73,9 +73,19 @@ public partial class Acceptance
         var registry = new RollbackRegistry();
         registry.LoadFromPatchFiles(PatchOrchestrator.Instance.Registry.PatchFiles.SkipLast(1));
         string mismatch = ProfileShareCode.Encode(new Dictionary<string, string>(), registry);
-        string legacy = profiles.ExportLegacyShareCode();
-        string checksum = legacy[..5] + (legacy[5] == '0' ? "1" : "0") + legacy[6..];
-        string large = ProfileShareCode.Encode(new Dictionary<string, string> { [new string('A', ProfileShareCode.MaxEntityIdLength + 1)] = "1" });
+        string current = profiles.ExportShareCode();
+        byte[] checksumPacket = System.Buffers.Text.Base64Url.DecodeFromChars(current.AsSpan(5));
+        checksumPacket[4] ^= 1;
+        string checksum = "STM2:" + System.Buffers.Text.Base64Url.EncodeToString(checksumPacket);
+        using var bombStream = new System.IO.MemoryStream();
+        using (var deflate = new System.IO.Compression.DeflateStream(bombStream, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+            deflate.Write(new byte[ProfileShareCode.MaxPayloadBytes + 1]);
+        byte[] bombBody = bombStream.ToArray();
+        byte[] bombPacket = new byte[9 + bombBody.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bombPacket.AsSpan(0, 4), PatchOrchestrator.Instance.Registry.ShareCodeTableHash);
+        bombPacket[8] = 0x80;
+        Buffer.BlockCopy(bombBody, 0, bombPacket, 9, bombBody.Length);
+        string large = "STM2:" + System.Buffers.Text.Base64Url.EncodeToString(bombPacket);
         var toast = ScreenField<Label>(screen, "_toastLabel");
         bool en = lang == "eng";
         foreach (var (code, expected) in new[]
@@ -83,6 +93,7 @@ public partial class Acceptance
             (string.Empty, en ? "clipboard is empty" : "剪贴板为空"),
             (new string('A', ProfileShareCode.MaxCodeLength + 1), en ? "text is too long" : "文字过长"),
             ("ordinary text", en ? "including its STM2:" : "包含开头的 STM2:"),
+            ("STM1:00000000:AAAA", en ? "including its STM2:" : "包含开头的 STM2:"),
             (mismatch, en ? "different patch manifest" : "补丁清单与本地不同"),
             (checksum, en ? "failed its checksum" : "校验失败"),
             (large, en ? "supported data limits" : "数据超出支持的范围"),
@@ -100,7 +111,7 @@ public partial class Acceptance
         profiles.EnterRunOverride(profiles.SelectedVersions);
         try
         {
-            ScreenCall(screen, "ApplyShareCode", legacy);
+            ScreenCall(screen, "ApplyShareCode", current);
             Check(toast.Text.Contains(en ? "Return to the main menu" : "返回主菜单后再导入"),
                 $"{lang}: an active run must explain how to unlock imports");
         }

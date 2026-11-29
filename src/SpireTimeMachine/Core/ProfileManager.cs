@@ -258,8 +258,6 @@ public sealed class ProfileManager
         return ProfileShareCode.Encode(CurrentSelection, _registry);
     }
 
-    public string ExportLegacyShareCode() => ProfileShareCode.Encode(CurrentSelection);
-
     public ProfileMutationStatus ImportShareCode(string shareCode, out string? error)
         => ImportShareCode(shareCode, out _, out error);
 

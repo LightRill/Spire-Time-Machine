@@ -31,19 +31,39 @@ internal static partial class Program
         profiles.LoadSavedPreset("VALID", out _);
         Assert(profiles.GetActiveSnapshot(known) == null && profiles.SelectedVersions.ContainsKey(known), "Loading a preset may not enable an isolated snapshot");
 
-        var remote = new Dictionary<string, string> { [known] = version, [other] = version, [future] = "0.200.0" };
-        string code = ProfileShareCode.Encode(remote);
+        static string MakeDeflateBombCode(RollbackRegistry reg)
+        {
+            using var ms = new MemoryStream();
+            using (var deflate = new DeflateStream(ms, CompressionLevel.SmallestSize, leaveOpen: true))
+                deflate.Write(new byte[ProfileShareCode.MaxPayloadBytes + 1]);
+            byte[] body = ms.ToArray();
+            byte[] packet = new byte[9 + body.Length];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(0, 4), reg.ShareCodeTableHash);
+            packet[8] = 0x80; // FlagDeflated | preset 0
+            Buffer.BlockCopy(body, 0, packet, 9, body.Length);
+            return "STM2:" + Base64Url.EncodeToString(packet);
+        }
+
+        var remote = new Dictionary<string, string> { [known] = version, [other] = version };
+        string code = ProfileShareCode.Encode(remote, registry);
         Assert(profiles.CompareWithShareCode(code, out string checksum, out var diffs, out _)
             && checksum == ProfileShareCode.ComputeFingerprint(remote)
-            && diffs.Any(d => d.EntityId == future && d.IsUnknownLocally)
+            && diffs.Any(d => d.EntityId == other)
             && diffs.Any(d => d.EntityId == known && d.IsIncompatibleLocally), "Compare every decoded entry before local filtering");
         Assert(profiles.ImportShareCode(code, out var imported, out _) == ProfileMutationStatus.Applied
-            && imported.AppliedCount == 1 && imported.SkippedUnknown.SequenceEqual(new[] {future + "@0.200.0"})
-            && imported.Isolated.SequenceEqual(new[] {known + "@" + version}), "Surface skipped and isolated selections");
+            && imported.AppliedCount == 1 && imported.SkippedUnknown.Count == 0
+            && imported.Isolated.SequenceEqual(new[] {known + "@" + version}), "Surface isolated selections on import");
         Assert(profiles.SelectedVersions.ContainsKey(known) && !profiles.EffectiveSelectedVersions.ContainsKey(known), "Bulk input keeps isolation");
-        var unavailableVersion = new Dictionary<string, string> { [known] = "0.200.0" };
-        Assert(profiles.CompareWithShareCode(ProfileShareCode.Encode(unavailableVersion), out _, out var unknownDiff, out _)
-            && unknownDiff.Any(d => d.EntityId == known && d.IsUnknownLocally), "An unknown version of a known entity is still a difference");
+        var futureRegistry = new RollbackRegistry();
+        futureRegistry.LoadFromPatchFiles(registry.PatchFiles.Append(new PatchFile
+        {
+            PatchVersion = "0.201.0",
+            PreviousVersion = "0.200.0",
+            Entries = [new PatchEntry { EntityId = future }]
+        }));
+        string futureCode = ProfileShareCode.Encode(new Dictionary<string, string> { [future] = "0.200.0" }, futureRegistry);
+        Assert(!profiles.CompareWithShareCode(futureCode, out _, out _, out _, out var futureKind)
+            && futureKind == ShareCodeErrorKind.ManifestMismatch, "A share code from a different manifest must report ManifestMismatch");
         compatible = true;
         profiles.RebuildActiveSnapshots();
         Assert(profiles.GetActiveSnapshot(known) != null && profiles.EffectiveFingerprint == profiles.Fingerprint, "Re-enable the saved choice after compatibility is restored");
@@ -64,15 +84,13 @@ internal static partial class Program
         Assert(writes == beforeOverride && profiles.EffectiveSelectedVersions.Count == 2, "Leaving a run restores the menu without writing the bound rules");
 
         string rawBefore = profiles.Fingerprint;
-        var tooMany = Enumerable.Range(0, ProfileShareCode.MaxEntries + 1).ToDictionary(i => "C." + i, _ => version);
+        string deflateBombCode = MakeDeflateBombCode(registry);
         foreach (string bad in new[] {
             new string(' ', ProfileShareCode.MaxCodeLength + 1) + code,
-            ProfileShareCode.Encode(tooMany),
-            ProfileShareCode.Encode(new Dictionary<string,string>{{new string('A', ProfileShareCode.MaxEntityIdLength + 1),version}}),
-            ProfileShareCode.Encode(new Dictionary<string,string>{{known,new string('x', ProfileShareCode.MaxVersionLength + 1)}}),
-            ProfileShareCode.Encode(new Dictionary<string,string>{{known,new string('x', ProfileShareCode.MaxPayloadBytes + 1)}})
+            deflateBombCode,
+            "STM1:00000000:AAAA"
         })
-            Assert(profiles.ImportShareCode(bad, out _) == ProfileMutationStatus.InvalidInput && profiles.Fingerprint == rawBefore, "Budget rejection must leave the active profile untouched");
+            Assert(profiles.ImportShareCode(bad, out _) == ProfileMutationStatus.InvalidInput && profiles.Fingerprint == rawBefore, "Budget and format rejection must leave the active profile untouched");
 
         int notifications = 0;
         profiles.StorageErrorChanged += () => notifications++;
@@ -82,12 +100,11 @@ internal static partial class Program
         profiles.ReportStorageError(null);
         Assert(profiles.LastStorageError == null && notifications == 2, "Successful persistence clears the failure");
 
-        // Compact STM2 high-density share code verification (presets, preset+tweaks, worst-case random, manifest guard, STM1 compat)
+        // Compact STM2 high-density share code verification (presets, preset+tweaks, worst-case random, manifest guard)
         var allNerfs = registry.BuildPresetByDirections(ChangeDirection.PlayerNerf);
-        string stm1Nerfs = ProfileShareCode.Encode(allNerfs);
         string stm2Nerfs = ProfileShareCode.Encode(allNerfs, registry);
-        Assert(stm2Nerfs.StartsWith("STM2:", StringComparison.Ordinal) && stm2Nerfs.Length <= 20 && stm2Nerfs.Length * 10 < stm1Nerfs.Length,
-            $"STM2 exact preset must be <= 20 chars (got STM2={stm2Nerfs.Length} vs STM1={stm1Nerfs.Length})");
+        Assert(stm2Nerfs.StartsWith("STM2:", StringComparison.Ordinal) && stm2Nerfs.Length <= 20,
+            $"STM2 exact preset must be <= 20 chars (got STM2={stm2Nerfs.Length})");
         Assert(ProfileShareCode.TryDecode(stm2Nerfs, registry, out var decNerfs, out string? decErr) && decErr == null &&
                ProfileShareCode.ComputeFingerprint(decNerfs) == ProfileShareCode.ComputeFingerprint(allNerfs) &&
                decNerfs.Count == allNerfs.Count,
@@ -116,10 +133,9 @@ internal static partial class Program
             int choice = rng.Next(tl.Snapshots.Count + 1);
             if (choice > 0) randomMix[tl.EntityId] = tl.Snapshots[choice - 1].TargetVersion;
         }
-        string stm1Rand = ProfileShareCode.Encode(randomMix);
         string stm2Rand = ProfileShareCode.Encode(randomMix, registry);
-        Assert(stm2Rand.StartsWith("STM2:", StringComparison.Ordinal) && stm2Rand.Length <= 96 && stm2Rand.Length * 8 < stm1Rand.Length,
-            $"STM2 worst-case random mix must be <= 96 chars (got STM2={stm2Rand.Length} vs STM1={stm1Rand.Length})");
+        Assert(stm2Rand.StartsWith("STM2:", StringComparison.Ordinal) && stm2Rand.Length <= 96,
+            $"STM2 worst-case random mix must be <= 96 chars (got STM2={stm2Rand.Length})");
         Assert(ProfileShareCode.TryDecode(stm2Rand, registry, out var decRand, out _) &&
                decRand.Count == randomMix.Count &&
                ProfileShareCode.ComputeFingerprint(decRand) == ProfileShareCode.ComputeFingerprint(randomMix),
@@ -169,27 +185,35 @@ internal static partial class Program
             "Evicted historical tables expire while a live registry's table remains available for implicit decoding");
         GC.KeepAlive(registry);
 
-        // Unknown future entity falls back losslessly to STM1
-        var withFuture = new Dictionary<string, string>(allNerfs, StringComparer.OrdinalIgnoreCase) { ["CARD.FUTURE_CARD"] = "0.200.0" };
-        string fallbackCode = ProfileShareCode.Encode(withFuture, registry);
-        Assert(fallbackCode.StartsWith("STM1:", StringComparison.Ordinal) &&
-               ProfileShareCode.TryDecode(fallbackCode, registry, out var decFuture, out _) &&
-               decFuture["CARD.FUTURE_CARD"] == "0.200.0",
-            "Unknown entity must fall back cleanly to STM1");
+        // Unknown/stale entities and unknown snapshot versions are safely omitted during STM2 encoding
+        var withFuture = new Dictionary<string, string>(allNerfs, StringComparer.OrdinalIgnoreCase)
+        {
+            ["CARD.FUTURE_CARD"] = "0.200.0",
+            [known] = "0.200.0"
+        };
+        string filteredCode = ProfileShareCode.Encode(withFuture, registry);
+        Assert(filteredCode.StartsWith("STM2:", StringComparison.Ordinal) &&
+               ProfileShareCode.TryDecode(filteredCode, registry, out var decFiltered, out _) &&
+               !decFiltered.ContainsKey("CARD.FUTURE_CARD") &&
+               !decFiltered.ContainsKey(known) &&
+               decFiltered.Count == allNerfs.Count - (allNerfs.ContainsKey(known) ? 1 : 0),
+            "Unknown entities and versions must be omitted cleanly without falling back to STM1");
+        bool threwOnEmptyRegistry = false;
+        try { ProfileShareCode.Encode(allNerfs, new RollbackRegistry()); }
+        catch (ArgumentException) { threwOnEmptyRegistry = true; }
+        Assert(threwOnEmptyRegistry, "Encoding STM2 without a loaded registry must throw ArgumentException");
 
-        // ProfileManager.ExportShareCode produces STM2 and imports both STM2 & legacy STM1
+        // ProfileManager.ExportShareCode produces compact STM2 and rejects invalid/legacy inputs with typed diagnostics
         profiles.ApplySelection(allNerfs);
         string exported = profiles.ExportShareCode();
         Assert(exported.StartsWith("STM2:", StringComparison.Ordinal) && exported.Length <= 20,
             $"ProfileManager.ExportShareCode should emit compact STM2 (got {exported})");
         string otherManifest = ProfileShareCode.Encode(new Dictionary<string, string>(), altRegistry);
-        string oversizedIdCode = ProfileShareCode.Encode(new Dictionary<string, string>
-            { [new string('A', ProfileShareCode.MaxEntityIdLength + 1)] = version });
         foreach (var (input, expected) in new[] {
             (" ", ShareCodeErrorKind.Empty), (new string('A', ProfileShareCode.MaxCodeLength + 1), ShareCodeErrorKind.TooLong),
-            ("unrecognized", ShareCodeErrorKind.InvalidFormat), (otherManifest, ShareCodeErrorKind.ManifestMismatch),
-            (tamperedV2, ShareCodeErrorKind.ChecksumMismatch), (oversizedIdCode, ShareCodeErrorKind.BudgetExceeded),
-            ("STM2:AA", ShareCodeErrorKind.MalformedPayload) })
+            ("unrecognized", ShareCodeErrorKind.InvalidFormat), ("STM1:00000000:AAAA", ShareCodeErrorKind.InvalidFormat),
+            (otherManifest, ShareCodeErrorKind.ManifestMismatch), (tamperedV2, ShareCodeErrorKind.ChecksumMismatch),
+            (deflateBombCode, ShareCodeErrorKind.BudgetExceeded), ("STM2:AA", ShareCodeErrorKind.MalformedPayload) })
         {
             string before = profiles.Fingerprint;
             Assert(!profiles.CompareWithShareCode(input, out _, out _, out var compareError, out var compareKind) &&
@@ -206,21 +230,11 @@ internal static partial class Program
                 okKind == ShareCodeErrorKind.None && okReason == null, "Active runs lock imports and permit read-only comparison");
         }
         finally { profiles.ExitRunOverride(); }
-        string legacyExport = profiles.ExportLegacyShareCode();
-        Assert(legacyExport.StartsWith("STM1:", StringComparison.Ordinal) &&
-            ProfileShareCode.TryDecode(legacyExport, out var legacySelection, out _) &&
-            ProfileShareCode.TryDecode(exported, out var defaultSelection, out _) &&
-            legacySelection.OrderBy(p => p.Key).SequenceEqual(defaultSelection.OrderBy(p => p.Key)) &&
-            ProfileShareCode.ComputeFingerprint(legacySelection) == profiles.Fingerprint,
-            "Legacy export is self-describing and shares the default export's exact selections and fingerprint");
-        profiles.ResetAllToLatest();
-        Assert(profiles.ImportShareCode(stm1Nerfs, out _) == ProfileMutationStatus.Applied && profiles.ActiveRollbackCount == allNerfs.Count,
-            "Legacy STM1 import must remain 100% compatible");
         profiles.ResetAllToLatest();
         Assert(profiles.ImportShareCode(exported, out _) == ProfileMutationStatus.Applied && profiles.ActiveRollbackCount == allNerfs.Count,
             "Compact STM2 import must restore exact selection");
         TestStm2ProtocolBoundaries();
-        Console.WriteLine($"       STM2 compactness verified: preset {stm1Nerfs.Length}->{stm2Nerfs.Length} chars, +5 tweaks {stm2Tweaked.Length} chars, random {randomMix.Count} items {stm1Rand.Length}->{stm2Rand.Length} chars.");
+        Console.WriteLine($"       STM2 compactness verified: preset {stm2Nerfs.Length} chars, +5 tweaks {stm2Tweaked.Length} chars, random {randomMix.Count} items {stm2Rand.Length} chars.");
     }
 
     private static void TestStm2ProtocolBoundaries()

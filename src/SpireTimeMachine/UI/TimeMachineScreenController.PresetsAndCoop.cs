@@ -160,13 +160,11 @@ public sealed partial class TimeMachineScreenController
         Font? localeFont = menuButton.GetThemeFont("font");
         if (localeFont != null) popup.AddThemeFontOverride("font", localeFont);
         popup.AddItem(Loc("STM_SCREEN.COPY_CODE", "复制联机配置码"), 0);
-        popup.AddItem(Loc("STM_SCREEN.COPY_LEGACY_CODE", "复制旧版兼容码 (STM1)"), 3);
         popup.AddItem(Loc("STM_SCREEN.IMPORT_CODE", "从剪贴板导入联机码"), 1);
         popup.AddItem(Loc("STM_SCREEN.COMPARE_CODE", "比对剪贴板联机码差异"), 2);
         popup.IdPressed += id =>
         {
             if (id == 0) OnCopyShareCode();
-            else if (id == 3) OnCopyShareCode(legacy: true);
             else if (id == 1) OnImportShareCodeFromClipboard();
             else if (id == 2) OnCompareShareCodeFromClipboard();
         };
@@ -223,10 +221,10 @@ public sealed partial class TimeMachineScreenController
         }
     }
 
-    private void OnCopyShareCode(bool legacy = false)
+    private void OnCopyShareCode()
     {
         var profiles = PatchOrchestrator.Instance.Profiles;
-        string code = legacy ? profiles.ExportLegacyShareCode() : profiles.ExportShareCode();
+        string code = profiles.ExportShareCode();
         DisplayServer.ClipboardSet(code);
         string lang = LocManager.Instance?.Language ?? "zhs";
         ShowToast(lang == "eng"
@@ -287,7 +285,7 @@ public sealed partial class TimeMachineScreenController
     {
         ShareCodeErrorKind.Empty => Loc("STM_SCREEN.SHARE_ERROR_EMPTY", "The clipboard is empty. Copy a co-op code first."),
         ShareCodeErrorKind.TooLong => Loc("STM_SCREEN.SHARE_ERROR_TOO_LONG", "The clipboard text is too long. Copy just the co-op code."),
-        ShareCodeErrorKind.InvalidFormat => Loc("STM_SCREEN.SHARE_ERROR_FORMAT", "Copy the full co-op code, including its STM2: or STM1: prefix."),
+        ShareCodeErrorKind.InvalidFormat => Loc("STM_SCREEN.SHARE_ERROR_FORMAT", "Copy the full co-op code, including its STM2: prefix."),
         ShareCodeErrorKind.ManifestMismatch => Loc("STM_SCREEN.SHARE_ERROR_MANIFEST", "This code uses a different patch manifest. Both players need to install the same Spire Time Machine package."),
         ShareCodeErrorKind.ChecksumMismatch => Loc("STM_SCREEN.SHARE_ERROR_CHECKSUM", "The code failed its checksum. Copy the full code again."),
         ShareCodeErrorKind.BudgetExceeded => Loc("STM_SCREEN.SHARE_ERROR_BUDGET", "This co-op configuration exceeds the supported data limits."),
